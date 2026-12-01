@@ -115,6 +115,73 @@ func requireCreatedOnceNamingNoConversation(t *testing.T, agents *fakeClaudeAgen
 	}
 }
 
+func TestAStoppedAgentWhoseConversationWasNeverSavedIsRecreatedNotAttached(t *testing.T) {
+	agents := newFakeClaudeAgents()
+	app, launches, emits := agentTestApp(t, agents)
+	id := startAgentOrchestrator(t, app, "erun")
+	first := agents.named(id)[0]
+	mustNoErr(t, agents.Stop(first.ID), "stop the agent before it ran a turn")
+
+	app.shutdown(context.Background())
+	reopened := newTestApp(*app.deps)
+	t.Cleanup(func() { reopened.shutdown(context.Background()) })
+	reopened.SetEmitter(emits.fn())
+	_, err := reopened.StartOrchestrator(id, 80, 24)
+	mustNoErr(t, err, "StartOrchestrator on a stopped agent with no conversation")
+
+	got := agents.named(id)
+	if len(got) != 1 || got[0].ID == first.ID {
+		t.Fatalf("expected the stopped agent replaced, got %+v", got)
+	}
+	if all := launches.all(); all[len(all)-1] != got[0].ID {
+		t.Fatalf("expected the desktop to attach to the new agent, not %s, got %v", first.ID, all)
+	}
+	if created := lastAgentCreate(t, reopened); argValue(created, "--resume") != "" {
+		t.Fatalf("a conversation that is not on disk cannot be resumed, got %v", created)
+	}
+	if msg := notificationMessages(emits); !strings.Contains(msg, "conversation is not on disk") || !strings.Contains(msg, "starts a new one") {
+		t.Fatalf("expected the operator told the agent was replaced with a new conversation, got %q", msg)
+	}
+}
+
+func TestAStoppedAgentWithASavedConversationIsAttachedNotRecreated(t *testing.T) {
+	agents := newFakeClaudeAgents()
+	app, launches, _ := agentTestApp(t, agents)
+	id := startAgentOrchestrator(t, app, "erun")
+	first := agents.named(id)[0]
+	stageOrchestratorConversation(t, first.SessionID)
+	mustNoErr(t, agents.Stop(first.ID), "stop the agent")
+
+	app.StopOrchestratorSession(id)
+	_, err := app.StartOrchestrator(id, 80, 24)
+	mustNoErr(t, err, "StartOrchestrator on a stopped agent with its conversation")
+
+	if got := agents.named(id); len(got) != 1 || got[0].ID != first.ID {
+		t.Fatalf("expected the stopped agent kept, got %+v", got)
+	}
+	if all := launches.all(); all[len(all)-1] != first.ID {
+		t.Fatalf("expected the desktop to attach to %s, got %v", first.ID, all)
+	}
+}
+
+func TestAnAgentRecreatedBeforeItsFirstTurnStartsANewConversation(t *testing.T) {
+	agents := newFakeClaudeAgents(
+		ClaudeAgent{ID: "07d0ffec", PID: 81118, Kind: "background", Name: "erun", SessionID: "186d2cd9-013a-4e0e-98cf-b76294806741"},
+	)
+	app, _, emits := agentTestApp(t, agents)
+	id := startAgentOrchestrator(t, app, "erun")
+
+	if created := lastAgentCreate(t, app); argValue(created, "--resume") != "" {
+		t.Fatalf("a conversation that is not on disk cannot be resumed, got %v", created)
+	}
+	if got := agents.named(id); len(got) != 1 || got[0].ID == "07d0ffec" {
+		t.Fatalf("expected the foreign agent replaced, got %+v", got)
+	}
+	if msg := notificationMessages(emits); !strings.Contains(msg, "not started by erun") || !strings.Contains(msg, "starts a new one") {
+		t.Fatalf("expected the operator told the replacement starts a new conversation, got %q", msg)
+	}
+}
+
 func TestAnAgentIsFoundByItsExactNameOnly(t *testing.T) {
 	agents := newFakeClaudeAgents(
 		ClaudeAgent{ID: "11111111", PID: 1, Kind: "background", Name: "erun-ui", SessionID: "s1"},
@@ -163,6 +230,7 @@ func TestAnAgentErunDidNotCreateIsRecreatedOnItsConversation(t *testing.T) {
 		ClaudeAgent{ID: "07d0ffec", PID: 81118, Kind: "background", Name: "erun", SessionID: "186d2cd9-013a-4e0e-98cf-b76294806741"},
 	)
 	app, launches, emits := agentTestApp(t, agents)
+	stageOrchestratorConversation(t, "186d2cd9-013a-4e0e-98cf-b76294806741")
 	id := startAgentOrchestrator(t, app, "erun")
 
 	got := agents.named(id)
@@ -187,6 +255,7 @@ func TestMovingEffortToMaxRecreatesTheAgentOnItsCurrentConversation(t *testing.T
 	id := startAgentOrchestrator(t, app, "erun")
 	first := agents.named(id)[0]
 	agents.clear(first.ID, "b4196e75-0000-4000-8000-000000000000")
+	stageOrchestratorConversation(t, "b4196e75-0000-4000-8000-000000000000")
 
 	_, err := orchcmd.SetOrchestratorEffort(core.Context{}, app.deps.store, model.SetOrchestratorEffortParams{OrchestratorID: id, Effort: "max"})
 	mustNoErr(t, err, "SetOrchestratorEffort")
@@ -214,6 +283,7 @@ func TestARestartAppliesSettingsWithoutRecreatingTheAgent(t *testing.T) {
 	app, _, emits := agentTestApp(t, agents)
 	id := startAgentOrchestrator(t, app, "erun")
 	agentID := agents.named(id)[0].ID
+	stageOrchestratorConversation(t, agents.named(id)[0].SessionID)
 
 	_, err := orchcmd.SetOrchestratorModel(core.Context{}, app.deps.store, model.SetOrchestratorModelParams{OrchestratorID: id, Model: "sonnet"})
 	mustNoErr(t, err, "SetOrchestratorModel")
