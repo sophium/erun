@@ -233,17 +233,27 @@ func (s *Service) ensureOrchestratorAgent(req orchestratorAgentRequest) (orchest
 	agent := matches[0]
 	record, recorded := readOrchestratorAgentRecord(id)
 	if !recorded || record.AgentID != agent.ID || record.Fingerprint != req.spec.fingerprint() {
-		return s.recreateOrchestratorAgent(req, agent, recorded && record.AgentID == agent.ID)
+		reason := "it was not started by erun"
+		if recorded && record.AgentID == agent.ID {
+			reason = "its launch arguments changed (for example its effort moved to or from max), and a background agent only reads those when it is created"
+		}
+		return s.recreateOrchestratorAgent(req, agent, reason)
 	}
 	return s.attachableOrchestratorAgent(req, agent, record)
 }
 
-func (s *Service) recreateOrchestratorAgent(req orchestratorAgentRequest, agent ClaudeAgent, erunMadeIt bool) (orchestratorAgentLaunch, error) {
-	s.emitOrchestratorNotification("warning", req.spec.id, orchestratorAgentRecreatedNotice(req.spec.id, agent, erunMadeIt), "")
+// An agent that never ran a turn has no transcript, and resuming one that is
+// not on disk fails, so it is recreated on a new conversation instead.
+func (s *Service) recreateOrchestratorAgent(req orchestratorAgentRequest, agent ClaudeAgent, reason string) (orchestratorAgentLaunch, error) {
+	resume := agent.SessionID
+	if !claudeConversationExists(resume) {
+		resume = ""
+	}
+	s.emitOrchestratorNotification("warning", req.spec.id, orchestratorAgentRecreatedNotice(req.spec.id, agent, reason, resume != ""), "")
 	if err := s.removeOrchestratorAgent(agent); err != nil {
 		return orchestratorAgentLaunch{}, err
 	}
-	return s.createOrchestratorAgent(req, agent.SessionID)
+	return s.createOrchestratorAgent(req, resume)
 }
 
 // attachableOrchestratorAgent: a running agent keeps the scope and launch it last
@@ -257,6 +267,10 @@ func (s *Service) attachableOrchestratorAgent(req orchestratorAgentRequest, agen
 	}
 	if agent.running() {
 		return orchestratorAgentLaunch{agentID: agent.ID, scope: record.Scope, launched: record.Launched}, nil
+	}
+	// `claude attach` restarts a stopped agent by resuming its conversation.
+	if !claudeConversationExists(agent.SessionID) {
+		return s.recreateOrchestratorAgent(req, agent, "it is stopped and its conversation is not on disk, so it cannot be resumed")
 	}
 	record.Scope, record.Launched = req.scope, req.launched
 	if err := writeOrchestratorAgentRecord(req.spec.id, record); err != nil {
@@ -326,11 +340,10 @@ func orchestratorDuplicateAgentsError(id string, matches []ClaudeAgent) error {
 		len(matches), id, strings.Join(ids, ", "))
 }
 
-func orchestratorAgentRecreatedNotice(id string, agent ClaudeAgent, erunMadeIt bool) string {
-	reason := "it was not started by erun"
-	if erunMadeIt {
-		reason = "its launch arguments changed (for example its effort moved to or from max), and a background agent only reads those when it is created"
+func orchestratorAgentRecreatedNotice(id string, agent ClaudeAgent, reason string, continues bool) string {
+	outcome := "It continues the same conversation."
+	if !continues {
+		outcome = "It had no saved conversation, so it starts a new one."
 	}
-	return fmt.Sprintf("Recreating the Claude background agent for %s (%s): %s. "+
-		"It continues the same conversation.", id, agent.ID, reason)
+	return fmt.Sprintf("Recreating the Claude background agent for %s (%s): %s. %s", id, agent.ID, reason, outcome)
 }

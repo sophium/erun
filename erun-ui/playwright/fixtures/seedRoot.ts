@@ -119,6 +119,14 @@ export function seedClaudeAgent(agent: ClaudeStubAgent): void {
   );
 }
 
+// seedClaudeConversation stages the transcript an agent writes on its first turn,
+// under the session id the stub reports for it.
+export function seedClaudeConversation(agentId: string): void {
+  const dir = path.join(isolatedHomeDir(), '.claude', 'projects', '-playwright');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `${agentId}-0000-4000-8000-000000000000.jsonl`), '{}\n');
+}
+
 export function tabSetupHoldsDir(): string {
   return path.join(isolatedRoot(), 'tab-setup-holds');
 }
