@@ -40,6 +40,7 @@ import { TerminalReattachRepaint } from './terminalReattachRepaint';
 import { TerminalSessionRegistry } from './TerminalSessionRegistry';
 import { plainTerminalText } from './terminalStatus';
 import { TerminalSwitchQueue } from './TerminalSwitchQueue';
+import { TerminalViewportScrollGuard } from './terminalViewportScrollGuard';
 import { TerminalWailsEvents } from './terminalWailsEvents';
 import { TerminalWriteSourceQueue } from './TerminalWriteSourceQueue';
 import { thunkExtra } from './thunkExtra';
@@ -106,6 +107,7 @@ export class TerminalController {
       this.performSwitch(from, to, appendedAtRequest);
     },
   });
+  private readonly viewportScrollGuard = new TerminalViewportScrollGuard();
   private readonly clipboard = new TerminalClipboard({
     getTerminal: () => this.terminal,
     getTerminalRoot: () => this.terminalRoot,
@@ -208,6 +210,7 @@ export class TerminalController {
     this.serializeAddon = new SerializeAddon();
     this.terminal.loadAddon(this.serializeAddon);
     this.terminal.open(elements.terminalRoot);
+    this.viewportScrollGuard.attach(elements.terminalRoot);
     safeFit(this.fitAddon);
     this.publishTerminalDims();
     // The new pane is blank; reset the queue's record of what it holds.
@@ -288,6 +291,7 @@ export class TerminalController {
     this.reviewDiffKeydownDisposable?.();
     this.reviewDiffKeydownDisposable = null;
     this.terminalQueryResponseDisposables = [];
+    this.viewportScrollGuard.detach();
     this.terminal?.dispose();
     this.terminal = null;
     this.fitAddon = null;
@@ -340,6 +344,7 @@ export class TerminalController {
 
   private resetPane(): void {
     this.terminal?.reset();
+    this.viewportScrollGuard.noteReset();
     this.terminal?.clear();
     // Record the pane as empty, not session 0: zero is a real switch target.
     this.switchQueue.noteRendered(0);

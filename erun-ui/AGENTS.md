@@ -145,6 +145,7 @@ Module-specific guidance for `erun-ui`. Follow the repository root `AGENTS.md` f
 - Workflow classes should receive explicit dependencies and callbacks rather than importing component state, mutating global singletons, or reaching back through broad controller references.
 - Keep frontend workflow moves behavior-preserving: preserve timers, busy flags, notifications, emitted state updates, retry state, and focus/resize side effects.
 - Put terminal output buffering, display filtering, and session bookkeeping in terminal-owned modules. Keep controllers responsible only for connecting terminal events to app state.
+- Every `terminal.reset()` on the shared pane is followed by `TerminalViewportScrollGuard.noteReset()` (`terminalViewportScrollGuard.ts`). xterm 5.5's reset zeroes the viewport's row height until it re-measures two frames later, and a scroll event in that window parks the viewport at `NaN`, which blanks the pane for good. `TerminalController.viewportScrollAfterReset.test.ts` reproduces it.
 - Put review diff navigation and DOM viewport selection in review-owned modules. Keep generic diff parsing and formatting in diff helper modules.
 
 ## Frontend Component Discovery
