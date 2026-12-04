@@ -67,6 +67,15 @@ async function emitTerminalOutput(page: Page, sessionId: number, raw: string): P
   );
 }
 
+// Each default tab's spawn can move the active session, and output for an
+// inactive session is buffered, never answered; so the spawns must land before
+// a test picks the session it writes to.
+async function waitForDefaultTabs(app: AppShell): Promise<void> {
+  for (const label of ['Local', 'ERun', 'AI']) {
+    await app.tabStrip.waitForTab(label);
+  }
+}
+
 // A sidebar toggle triggers ResizeSession, which reveals the selected id (or 0).
 async function discoverSelectedSessionId(app: AppShell, page: Page): Promise<number> {
   const waitForResize = page
@@ -88,6 +97,7 @@ test.describe('terminal query responses (#347)', () => {
     app,
     page,
   }) => {
+    await waitForDefaultTabs(app);
     const invokes = captureInvokes(page);
     const selectedId = await discoverSelectedSessionId(app, page);
 
@@ -105,6 +115,7 @@ test.describe('terminal query responses (#347)', () => {
   });
 
   test('a query for a non-selected session is never answered', async ({ app, page }) => {
+    await waitForDefaultTabs(app);
     const invokes = captureInvokes(page);
     const selectedId = await discoverSelectedSessionId(app, page);
     // An id that is neither selected nor live, so only a misroute could answer it.
@@ -146,11 +157,7 @@ test.describe('terminal query responses (#347)', () => {
 
     await app.sidebar.openEnvironment(tenant, environment);
     const localTab = app.tabStrip.tab('Local');
-    await app.tabStrip.waitForTab('Local');
-    // Let ERun and AI finish spawning first: each reassigns the active session,
-    // and output for a non-active session is dropped.
-    await app.tabStrip.waitForTab('ERun');
-    await app.tabStrip.waitForTab('AI');
+    await waitForDefaultTabs(app);
 
     const tablist = page.getByRole('tablist', { name: 'Open terminals' });
     const extraTabs = tablist.getByRole('tab', { name: /Terminal \d+/ });
@@ -161,6 +168,19 @@ test.describe('terminal query responses (#347)', () => {
     await extraTab.click();
 
     const invokes = captureInvokes(page);
+    // Replies stay out of the session: its tty would echo step 1's reply at a
+    // time of its own, and echoed bytes landing between step 3's two halves end
+    // that query as an unknown sequence. The request is still captured.
+    await page.route('**/__erun_invoke', async (route, request) => {
+      if (parseInvoke(request)?.method === 'SendSessionInput') {
+        await route.fulfill({
+          contentType: 'application/json',
+          body: JSON.stringify({ data: null }),
+        });
+        return;
+      }
+      await route.continue();
+    });
     const extraId = await discoverSelectedSessionId(app, page);
     expect(extraId).toBeGreaterThan(0);
 
@@ -174,8 +194,9 @@ test.describe('terminal query responses (#347)', () => {
     await extraTab.click();
     await expect(extraTab).toHaveAttribute('aria-selected', 'true', withTestBudget());
 
-    // 3. Drain with a plain CSI query split across two events; xterm parses FIFO,
-    //    so its reply proves every replayed chunk was parsed.
+    // 3. Drain with a plain CSI query split across two events (whole, the output
+    //    filter strips it as an echoed response); xterm parses FIFO, so its
+    //    reply proves every replayed chunk was parsed.
     await emitTerminalOutput(page, extraId, '\x1b[');
     await emitTerminalOutput(page, extraId, '6n');
     await expect
