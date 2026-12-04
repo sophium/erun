@@ -140,10 +140,18 @@ func testExecDiffUntrackedFilesBeyondTheCapAreListedWithoutContent(t *testing.T)
 		mustWriteFile(t, filepath.Join(setup.Cwd, "scratch", fmt.Sprintf("note-%03d.txt", i)), "note\n")
 	}
 
-	parsed := execDiffJSON(t, setup)
-	shown, omitted := 0, 0
+	shown, omitted := countUntrackedContent(t, execDiffJSON(t, setup), "scratch/")
+	if shown != 200 || omitted != total-200 {
+		t.Errorf("expected 200 untracked files with content and %d listed without, got %d and %d", total-200, shown, omitted)
+	}
+}
+
+// countUntrackedContent splits the files under prefix into those shown with
+// their content and those listed without it for being past the count cap.
+func countUntrackedContent(t *testing.T, parsed model.DiffResult, prefix string) (shown, omitted int) {
+	t.Helper()
 	for _, f := range parsed.Files {
-		if !strings.HasPrefix(f.Path, "scratch/") {
+		if !strings.HasPrefix(f.Path, prefix) {
 			continue
 		}
 		switch {
@@ -155,9 +163,7 @@ func testExecDiffUntrackedFilesBeyondTheCapAreListedWithoutContent(t *testing.T)
 			t.Errorf("unexpected untracked entry %s: omitted=%q hunks=%d", f.Path, f.ContentOmitted, len(f.Hunks))
 		}
 	}
-	if shown != 200 || omitted != total-200 {
-		t.Errorf("expected 200 untracked files with content and %d listed without, got %d and %d", total-200, shown, omitted)
-	}
+	return shown, omitted
 }
 
 func testExecDiffFilesMatchTreeOrder(t *testing.T) {
