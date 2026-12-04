@@ -29,6 +29,8 @@ erun exec route-check [flags]
 
 Shows the current git diff, including untracked files. Outputs raw diff text by default, or structured JSON with `--json` (files, hunks, lines, a directory tree, and the review base + commits).
 
+Every untracked file is listed, but its content is included only within a bound: files over 1 MiB, files past the first 200 untracked files, and content past the first 8 MiB in total are listed as new files without content. In `--json` such a file carries `contentOmitted` with the reason, and the desktop's review panel shows that reason in place of the file's lines.
+
 | Flag | Description |
 |---|---|
 | `--scope` | `current` (default, worktree), `all` (since the review base), or `commit`. |

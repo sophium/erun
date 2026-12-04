@@ -2,6 +2,7 @@ package integration
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -84,6 +85,78 @@ func testExecDiffIncludesUntrackedFiles(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("expected new-file.txt in parsed files, got %+v", parsed.Files)
+	}
+}
+
+func execDiffJSON(t *testing.T, setup env.Setup) model.DiffResult {
+	t.Helper()
+	result := erun.Run(t, []string{"exec", "diff", "--json"}, erun.RunOptions{Cwd: setup.Cwd, Env: setup.Env()})
+	if result.ExitCode != 0 {
+		t.Fatalf("exit %d: %s", result.ExitCode, result.Combined)
+	}
+	var parsed model.DiffResult
+	if err := json.Unmarshal([]byte(result.Stdout), &parsed); err != nil {
+		t.Fatalf("decode --json output: %v\n%s", err, result.Stdout)
+	}
+	return parsed
+}
+
+func diffFileByPath(t *testing.T, parsed model.DiffResult, path string) model.DiffFile {
+	t.Helper()
+	for _, f := range parsed.Files {
+		if f.Path == path {
+			return f
+		}
+	}
+	t.Fatalf("expected %s in the diff, got %d files", path, len(parsed.Files))
+	return model.DiffFile{}
+}
+
+func testExecDiffUntrackedOversizeFileIsListedWithoutContent(t *testing.T) {
+	setup := env.New(t)
+	fixture.SeedGitRepo(t, setup.Cwd)
+	mustWriteFile(t, filepath.Join(setup.Cwd, "small.txt"), "small untracked\n")
+	mustWriteFile(t, filepath.Join(setup.Cwd, "big.log"), strings.Repeat("0123456789abcde\n", 128*1024))
+
+	parsed := execDiffJSON(t, setup)
+	big := diffFileByPath(t, parsed, "big.log")
+	if big.Status != "added" || len(big.Hunks) != 0 || big.Additions != 0 {
+		t.Errorf("expected big.log listed as added with no content, got status=%s additions=%d hunks=%d", big.Status, big.Additions, len(big.Hunks))
+	}
+	if !strings.Contains(big.ContentOmitted, "2.00 MiB, over the 1 MiB per-file limit") {
+		t.Errorf("expected big.log to say why its content is not shown, got %q", big.ContentOmitted)
+	}
+	small := diffFileByPath(t, parsed, "small.txt")
+	if small.ContentOmitted != "" || small.Additions != 1 {
+		t.Errorf("expected small.txt with its content, got omitted=%q additions=%d", small.ContentOmitted, small.Additions)
+	}
+}
+
+func testExecDiffUntrackedFilesBeyondTheCapAreListedWithoutContent(t *testing.T) {
+	setup := env.New(t)
+	fixture.SeedGitRepo(t, setup.Cwd)
+	const total = 205
+	for i := range total {
+		mustWriteFile(t, filepath.Join(setup.Cwd, "scratch", fmt.Sprintf("note-%03d.txt", i)), "note\n")
+	}
+
+	parsed := execDiffJSON(t, setup)
+	shown, omitted := 0, 0
+	for _, f := range parsed.Files {
+		if !strings.HasPrefix(f.Path, "scratch/") {
+			continue
+		}
+		switch {
+		case f.ContentOmitted == "" && len(f.Hunks) == 1:
+			shown++
+		case strings.Contains(f.ContentOmitted, "only the first 200 untracked files") && len(f.Hunks) == 0:
+			omitted++
+		default:
+			t.Errorf("unexpected untracked entry %s: omitted=%q hunks=%d", f.Path, f.ContentOmitted, len(f.Hunks))
+		}
+	}
+	if shown != 200 || omitted != total-200 {
+		t.Errorf("expected 200 untracked files with content and %d listed without, got %d and %d", total-200, shown, omitted)
 	}
 }
 

@@ -67,6 +67,8 @@ var execScenarios = []struct {
 	{"diff_dry_run_errors_outside_git_project", testExecDiffDryRunErrorsOutsideGitProject},
 	{"diff_json_emits_structured_result", testExecDiffJsonEmitsStructuredResult},
 	{"diff_includes_untracked_files", testExecDiffIncludesUntrackedFiles},
+	{"diff_untracked_oversize_file_is_listed_without_content", testExecDiffUntrackedOversizeFileIsListedWithoutContent},
+	{"diff_untracked_files_beyond_the_cap_are_listed_without_content", testExecDiffUntrackedFilesBeyondTheCapAreListedWithoutContent},
 	{"diff_files_match_tree_order", testExecDiffFilesMatchTreeOrder},
 	{"diff_scope_all_traces_review_base", testExecDiffScopeAllTracesReviewBase},
 	{"diff_scope_current_committed_change_still_reports_review_commits", testExecDiffScopeCurrentCommittedChangeStillReportsReviewCommits},
