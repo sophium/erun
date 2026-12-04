@@ -384,7 +384,9 @@ function DiffFileView({
           <span className="text-diff-delete-foreground">-{file.deletions}</span>
         </span>
       </header>
-      {file.binary ? (
+      {file.contentOmitted ? (
+        <ReviewStatus>New file, content not shown: {file.contentOmitted}</ReviewStatus>
+      ) : file.binary ? (
         <ReviewStatus>Binary file changed</ReviewStatus>
       ) : (
         (file.hunks ?? []).map((hunk) => (

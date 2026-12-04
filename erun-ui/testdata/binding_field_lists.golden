@@ -277,7 +277,7 @@ class {ok: boolean; output: string; error?: string}
 class {orchestrator: #; admitted: boolean; reason?: string; message?: string; existingId?: string}
 class {orchestratorId: string; alsoReopen?: #[]}
 class {orchestratorId: string}
-class {path: string; oldPath?: string; newPath?: string; status: string; additions: number; deletions: number; binary?: boolean; hunks?: #[]}
+class {path: string; oldPath?: string; newPath?: string; status: string; additions: number; deletions: number; binary?: boolean; contentOmitted?: string; hunks?: #[]}
 class {path: string}
 class {plan: string[]; quotaOk: boolean}
 class {provider: string; alias: string; options: string[]}

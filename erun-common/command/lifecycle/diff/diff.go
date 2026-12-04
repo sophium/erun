@@ -52,11 +52,13 @@ func ResolveGitDiff(projectRoot string, runGit gitcmd.GitCommandRunnerFunc) (mod
 	if err := runGit(projectRoot, stdout, stderr, currentScopeGitDiffArgs(gitDiffHeadFound(projectRoot, runGit))...); err != nil {
 		return model.DiffResult{}, fmt.Errorf("git diff: %w%s", err, core.FormatGitCommandStderr(stderr.String()))
 	}
-	if err := appendUntrackedGitDiff(projectRoot, stdout, runGit); err != nil {
+	omitted, err := appendUntrackedGitDiff(projectRoot, stdout, runGit)
+	if err != nil {
 		return model.DiffResult{}, err
 	}
 
 	result := ParseGitDiff(stdout.String())
+	markOmittedContent(result.Files, omitted)
 	result.WorkingDirectory = projectRoot
 	result.IncludesWorktree = true
 	return result, nil
@@ -97,11 +99,13 @@ func ResolveGitDiffWithOptions(projectRoot string, options model.DiffOptions, ru
 	if err := runGit(projectRoot, stdout, stderr, diffArgs...); err != nil {
 		return model.DiffResult{}, fmt.Errorf("git diff: %w%s", err, core.FormatGitCommandStderr(stderr.String()))
 	}
-	if err := appendUntrackedGitDiff(projectRoot, stdout, runGit); err != nil {
+	omitted, err := appendUntrackedGitDiff(projectRoot, stdout, runGit)
+	if err != nil {
 		return model.DiffResult{}, err
 	}
 
 	result := ParseGitDiff(stdout.String())
+	markOmittedContent(result.Files, omitted)
 	result.WorkingDirectory = projectRoot
 	result.ReviewBase = base
 	result.ReviewCommits = commits
@@ -262,28 +266,6 @@ func parseGitDiffReviewCommits(output string) []model.DiffCommit {
 	return commits
 }
 
-func appendUntrackedGitDiff(projectRoot string, rawDiff *bytes.Buffer, runGit gitcmd.GitCommandRunnerFunc) error {
-	untrackedOutput := new(bytes.Buffer)
-	untrackedStderr := new(bytes.Buffer)
-	if err := runGit(projectRoot, untrackedOutput, untrackedStderr, "ls-files", "--others", "--exclude-standard", "-z"); err != nil {
-		return fmt.Errorf("git ls-files: %w%s", err, core.FormatGitCommandStderr(untrackedStderr.String()))
-	}
-	for _, file := range splitNULTerminated(untrackedOutput.String()) {
-		file = strings.TrimSpace(file)
-		if file == "" {
-			continue
-		}
-		fileDiff := new(bytes.Buffer)
-		fileStderr := new(bytes.Buffer)
-		err := runGit(projectRoot, fileDiff, fileStderr, "diff", "--no-color", "--no-ext-diff", "--no-index", "--", "/dev/null", file)
-		if err != nil && fileDiff.Len() == 0 {
-			return fmt.Errorf("git diff untracked %s: %w%s", file, err, core.FormatGitCommandStderr(fileStderr.String()))
-		}
-		appendRawDiff(rawDiff, fileDiff.String())
-	}
-	return nil
-}
-
 func splitNULTerminated(value string) []string {
 	value = strings.TrimSuffix(value, "\x00")
 	if value == "" {
@@ -296,7 +278,8 @@ func appendRawDiff(rawDiff *bytes.Buffer, diff string) {
 	if diff == "" {
 		return
 	}
-	if rawDiff.Len() > 0 && !strings.HasSuffix(rawDiff.String(), "\n") {
+	// Bytes, not String: String copies the whole buffer, once per untracked file.
+	if raw := rawDiff.Bytes(); len(raw) > 0 && raw[len(raw)-1] != '\n' {
 		rawDiff.WriteString("\n")
 	}
 	rawDiff.WriteString(diff)
