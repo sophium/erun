@@ -1,4 +1,5 @@
-// Absolute paths only: relative paths need a per-session cwd, which is not tracked.
+// Absolute and ~/ paths only: relative paths need a per-session cwd, which is
+// not tracked. A ~/ path resolves against the home of the side the tab runs on.
 export interface PathMatch {
   readonly start: number;
   readonly end: number;
@@ -7,7 +8,9 @@ export interface PathMatch {
 
 const URL_SPAN = /https?:\/\/[^\s<>"'`]+/g;
 
-const ABS_POSIX_PATH = /(?<![A-Za-z0-9_])\/(?:[^\s"'`<>|:]*[^\s"'`<>|.,;:!?)\]}])/g;
+// A / right after ~ belongs to the ~/ path, not to a separate absolute one.
+const ABS_POSIX_PATH = /(?<![A-Za-z0-9_~])\/(?:[^\s"'`<>|:]*[^\s"'`<>|.,;:!?)\]}])/g;
+const HOME_POSIX_PATH = /(?<![A-Za-z0-9_~/])~\/(?:[^\s"'`<>|:]*[^\s"'`<>|.,;:!?)\]}])/g;
 const ABS_WINDOWS_PATH = /(?<![A-Za-z0-9_])[A-Za-z]:\\(?:[^\s"'`<>|:]*[^\s"'`<>|.,;:!?)\]}])/g;
 
 function excludedSpans(line: string): [number, number][] {
@@ -27,7 +30,7 @@ function overlaps(spans: [number, number][], start: number, end: number): boolea
 export function findAbsolutePathMatches(line: string): PathMatch[] {
   const exclude = excludedSpans(line);
   const matches: PathMatch[] = [];
-  for (const pattern of [ABS_POSIX_PATH, ABS_WINDOWS_PATH]) {
+  for (const pattern of [ABS_POSIX_PATH, HOME_POSIX_PATH, ABS_WINDOWS_PATH]) {
     for (const match of line.matchAll(pattern)) {
       const start = match.index;
       const text = match[0];

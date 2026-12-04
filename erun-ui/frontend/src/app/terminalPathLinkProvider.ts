@@ -1,6 +1,10 @@
 import type { IBufferLine, ILink, ILinkProvider, Terminal } from '@xterm/xterm';
 
-import { OpenHostPath, ResolveEnvironmentHostPath } from '../../wailsjs/go/main/App';
+import {
+  OpenHostPath,
+  ResolveEnvironmentHostPath,
+  ResolveHostPath,
+} from '../../wailsjs/go/main/App';
 import { readError } from './errors';
 import { showNotification } from './notificationThunks';
 import { store } from './store';
@@ -16,11 +20,18 @@ type PathResolution =
   | { readonly activatable: true; readonly open: () => Promise<void> }
   | { readonly activatable: false; readonly reason: string };
 
-function hostResolution(text: string): PathResolution {
-  return {
-    activatable: true,
-    open: () => OpenHostPath(text),
-  };
+// The backend expands ~ and checks the file exists, so a link is offered only
+// for a path that can open.
+async function hostResolution(text: string): Promise<PathResolution> {
+  const result = await ResolveHostPath(text);
+  if (result.kind === 'unresolved' || !result.hostPath) {
+    return {
+      activatable: false,
+      reason: result.reason ?? 'this path does not exist on this machine',
+    };
+  }
+  const hostPath = result.hostPath;
+  return { activatable: true, open: () => OpenHostPath(hostPath) };
 }
 
 async function podResolution(
@@ -38,7 +49,7 @@ async function podResolution(
 
 function resolveMatch(origin: TerminalOrigin, match: PathMatch): Promise<PathResolution> {
   if (origin.kind === 'host') {
-    return Promise.resolve(hostResolution(match.text));
+    return hostResolution(match.text);
   }
   if (origin.kind === 'pod') {
     return podResolution(origin.tenant, origin.environment, match.text);

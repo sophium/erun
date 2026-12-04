@@ -1,4 +1,4 @@
-# 173 bound methods
+# 174 bound methods
 AddReviewer(S6352e5242a) (S6cec89cb67, error)
 AdvanceMergeQueue(S666b04c207) (Sf6c65a634e, error)
 ApplyPinVersion(S47452a445a, string) (Sfb62737d4d, error)
@@ -119,6 +119,7 @@ ResetEnvironmentUsageObservations() ()
 ResizeRuntimeToRecommendation(S47452a445a, bool) (S6d00571f66, error)
 ResizeSession(int, int, int) (error)
 ResolveEnvironmentHostPath(S47452a445a, string) (Sfb76ffa2df, error)
+ResolveHostPath(string) (Sfb76ffa2df, error)
 ResolveOrchestratorToReopen() (S9eac9ed938)
 ResolveReviewComment(S0de17dc682) (S84ecead565, error)
 ResolveUpgradePlan() (Sd32351f053, error)

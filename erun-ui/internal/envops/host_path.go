@@ -1,7 +1,9 @@
 package envops
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path"
@@ -93,6 +95,55 @@ func (s *Service) RevealHostPath(hostPath string) error {
 	return s.d.LaunchHostOpener(executable, args)
 }
 
+// HostPathResolution says whether a path printed by a host-side tab names a
+// file on this machine.
+type HostPathResolution struct {
+	// Kind is "host" or "unresolved".
+	Kind     string `json:"kind"`
+	HostPath string `json:"hostPath,omitempty"`
+	Reason   string `json:"reason,omitempty"`
+}
+
+// ResolveHostPath expands a leading ~ to this user's home and reports whether
+// the path exists, so a link is offered only for a file that can open.
+func (s *Service) ResolveHostPath(text string) (HostPathResolution, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return HostPathResolution{}, fmt.Errorf("path is required")
+	}
+	hostPath := text
+	if rest, ok := homeRelative(text); ok {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return HostPathResolution{Kind: "unresolved", Reason: fmt.Sprintf("this machine's home directory is unknown: %v", err)}, nil
+		}
+		hostPath = filepath.Join(home, filepath.FromSlash(rest))
+	}
+	if _, err := os.Stat(hostPath); err != nil {
+		return HostPathResolution{Kind: "unresolved", Reason: hostPathMissingReason(hostPath, err)}, nil
+	}
+	return HostPathResolution{Kind: "host", HostPath: hostPath}, nil
+}
+
+func hostPathMissingReason(hostPath string, err error) string {
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Sprintf("%s does not exist on this machine", hostPath)
+	}
+	return fmt.Sprintf("%s cannot be opened: %v", hostPath, err)
+}
+
+// homeRelative returns the part of a "~" or "~/…" path after the home
+// directory; "~user/…" names another user's home and is not expanded.
+func homeRelative(p string) (string, bool) {
+	switch {
+	case p == "~":
+		return "", true
+	case strings.HasPrefix(p, "~/"):
+		return strings.TrimPrefix(p, "~/"), true
+	}
+	return "", false
+}
+
 // PodPathResolution: a pod path must never resolve to a same-named host file;
 // "unresolved" is the safe default.
 type PodPathResolution struct {
@@ -117,7 +168,11 @@ func (s *Service) ResolveEnvironmentHostPath(selection uimodel.Selection, podPat
 	if err != nil {
 		return PodPathResolution{Kind: "unresolved", Reason: fmt.Sprint(err)}, nil
 	}
-	cleanPodPath := path.Clean(filepath.ToSlash(podPath))
+	podPath = filepath.ToSlash(podPath)
+	if rest, ok := homeRelative(podPath); ok {
+		podPath = path.Join(runtimeref.RemoteHomeDir, rest)
+	}
+	cleanPodPath := path.Clean(podPath)
 	if rel, ok := relUnderPodDir(cleanPodPath, core.DefaultRuntimeOutputsDir); ok {
 		return resolveHostMirrorPath(
 			"artifact",

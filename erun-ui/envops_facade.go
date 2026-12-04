@@ -85,6 +85,10 @@ func (a *App) OpenHostIDE(selection uimodel.Selection, ide string) error {
 	return a.envops.OpenHostIDE(selection, ide)
 }
 
+func (a *App) ResolveHostPath(text string) (envops.HostPathResolution, error) {
+	return a.envops.ResolveHostPath(text)
+}
+
 func (a *App) OpenHostPath(hostPath string) error {
 	return a.envops.OpenHostPath(hostPath)
 }
