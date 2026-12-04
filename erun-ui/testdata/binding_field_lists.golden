@@ -119,6 +119,7 @@ ResetEnvironmentUsageObservations(): Promise<void>
 ResizeRuntimeToRecommendation(#,boolean): Promise<#>
 ResizeSession(number,number,number): Promise<void>
 ResolveEnvironmentHostPath(#,string): Promise<#>
+ResolveHostPath(string): Promise<#>
 ResolveOrchestratorToReopen(): Promise<#>
 ResolveReviewComment(#): Promise<#>
 ResolveUpgradePlan(): Promise<#>
@@ -243,6 +244,7 @@ class {jobId: string; jobType: string; issueRef?: string; summary: string; statu
 class {kind: string; content: string; oldLine?: number; newLine?: number}
 class {kind: string; context?: #; plan?: string[]; message?: string}
 class {kind: string; environment?: #; message?: string}
+class {kind: string; hostPath?: string; reason?: string}
 class {kind: string; hostPath?: string; reason?: string}
 class {kind: string; id: string; name: string; outcome: string; reason?: string; error?: string}
 class {kind: string; id: string}
