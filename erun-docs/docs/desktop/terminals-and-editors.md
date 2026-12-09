@@ -16,6 +16,10 @@ A URL an Agent or command prints — `https://`, `mailto:`, or one wrapped in a 
 
 A path starting with `~/` means the home directory of the side that printed it: your own home in a host-side tab, the environment's home in its pod. Only a path that exists is shown as a link; hovering one that does not exist shows no link, and clicking it says why.
 
+### Pasting or dropping a file into a terminal
+
+Paste a file into an environment's terminal tab, or drag it in from Finder or Explorer, and the desktop copies it into the environment and types its path at the prompt — so you can hand an Agent a screenshot, a PDF, or a log without moving it there yourself. Any file type works, and dropping several files types each of their paths.
+
 ### Copying out of a terminal
 
 Select text in a terminal tab and copy it with your platform's chord — **Cmd+C** on macOS, **Ctrl+C** or **Ctrl+Shift+C** on Windows — and it lands on your machine's clipboard, not the pod's. Ctrl+C stays the interrupt: with nothing selected it always reaches the program in the terminal, and on macOS it does so even when something is selected. Right-clicking copies the selection too, or pastes when there is none. A program running inside the environment can also hand you text directly — an Agent that prints a sign-in URL with a "press c to copy" hint puts it on **your** clipboard, so you can paste it into the browser on your machine. That direction is one-way by design: nothing inside the environment can read your clipboard back.

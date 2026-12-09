@@ -136,6 +136,16 @@ export function pastedFiles(event: ClipboardEvent): File[] {
   return files;
 }
 
+// Only drags from outside the page carry "Files"; in-page drags keep their
+// default handling.
+export function isFileDrag(event: DragEvent): boolean {
+  return event.dataTransfer?.types.includes('Files') ?? false;
+}
+
+export function droppedFiles(event: DragEvent): File[] {
+  return Array.from(event.dataTransfer?.files ?? []);
+}
+
 export async function fileToBase64(file: File): Promise<string> {
   const buffer = await file.arrayBuffer();
   return bytesToBase64(new Uint8Array(buffer));

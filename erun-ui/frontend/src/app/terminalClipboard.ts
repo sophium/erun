@@ -5,7 +5,9 @@ import { ClipboardGetText, ClipboardSetText } from '../../wailsjs/runtime/runtim
 import { sessionApi } from './api/sessionApi';
 import {
   classifyTerminalClipboardKey,
+  droppedFiles,
   fileToBase64,
+  isFileDrag,
   isTerminalPasteTarget,
   OSC_CLIPBOARD_IDENT,
   parseOscClipboardWrite,
@@ -49,6 +51,37 @@ async function uploadPastedFiles(sessionId: number, files: File[]): Promise<stri
 // intercepted and the clipboard is read through the Wails runtime.
 export class TerminalClipboard {
   constructor(private readonly deps: TerminalClipboardDeps) {}
+
+  // Paste, file drop and the context menu on the terminal root; returns the detach.
+  attachDomHandlers(root: HTMLDivElement): () => void {
+    const reportFailure = (work: Promise<void>): void => {
+      void work.catch((error: unknown) => {
+        this.reportError(error);
+      });
+    };
+    const onPaste = (event: ClipboardEvent): void => {
+      reportFailure(this.handlePaste(event));
+    };
+    const onDragOver = (event: DragEvent): void => {
+      this.handleDragOver(event);
+    };
+    const onDrop = (event: DragEvent): void => {
+      reportFailure(this.handleDrop(event));
+    };
+    const onContextMenu = (event: MouseEvent): void => {
+      this.handleContextMenu(event);
+    };
+    root.addEventListener('paste', onPaste, true);
+    root.addEventListener('dragover', onDragOver);
+    root.addEventListener('drop', onDrop);
+    root.addEventListener('contextmenu', onContextMenu);
+    return () => {
+      root.removeEventListener('paste', onPaste, true);
+      root.removeEventListener('dragover', onDragOver);
+      root.removeEventListener('drop', onDrop);
+      root.removeEventListener('contextmenu', onContextMenu);
+    };
+  }
 
   handleKeyEvent(event: KeyboardEvent): boolean {
     const intent = classifyTerminalClipboardKey(event);
@@ -102,6 +135,29 @@ export class TerminalClipboard {
     }
     event.preventDefault();
     await this.pasteFiles(files);
+  }
+
+  // The Wails runtime cancels every external file drop at the window, so the
+  // terminal claims the drop itself and treats the files as pasted.
+  handleDragOver(event: DragEvent): void {
+    if (!isFileDrag(event)) {
+      return;
+    }
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'copy';
+    }
+  }
+
+  async handleDrop(event: DragEvent): Promise<void> {
+    if (!isFileDrag(event)) {
+      return;
+    }
+    event.preventDefault();
+    const files = droppedFiles(event);
+    if (files.length > 0) {
+      await this.pasteFiles(files);
+    }
   }
 
   // Without a selection only the Shift chord is consumed, so Ctrl+C still interrupts.
