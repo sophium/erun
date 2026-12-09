@@ -156,6 +156,12 @@ export function nativeFileDropAvailable(): boolean {
   return typeof runtime?.OnFileDrop === 'function';
 }
 
+// A host path typed into a host-side shell or agent, escaped the way a macOS
+// terminal types a dropped file so spaces and shell metacharacters survive.
+export function shellEscapeHostPath(hostPath: string): string {
+  return hostPath.replace(/[^A-Za-z0-9_\-.,:/@%+=\u0080-\uffff]/g, '\\$&');
+}
+
 export function droppedFiles(event: DragEvent): File[] {
   return Array.from(event.dataTransfer?.files ?? []);
 }

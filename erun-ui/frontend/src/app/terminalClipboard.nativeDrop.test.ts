@@ -5,6 +5,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
+import { setOrchestrators } from './slices/orchestratorsSlice';
 import { setSessionId } from './slices/terminalSlice';
 import { store } from './store';
 import { TerminalClipboard } from './terminalClipboard';
@@ -67,6 +68,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   runtime.dropCallback = null;
   (window as unknown as Record<string, unknown>).runtime = { OnFileDrop: vi.fn() };
+  store.dispatch(setOrchestrators([]));
   store.dispatch(setSessionId(SESSION));
 });
 
@@ -120,4 +122,21 @@ test('with the native drop on, the page drop stands down so a file is copied onc
   expect(drop.defaultPrevented).toBe(true);
   expect(bindings.SavePastedFile).not.toHaveBeenCalled();
   expect(bindings.SendSessionInput).not.toHaveBeenCalled();
+});
+
+test('a file dropped onto a host-side tab types its own escaped host path', async () => {
+  store.dispatch(
+    setOrchestrators([{ sessionId: SESSION }] as unknown as Parameters<typeof setOrchestrators>[0]),
+  );
+  mountTerminal();
+
+  dropNatively(120, ['/Users/me/Downloads/Screenshot 2026-12-09 (2).png']);
+
+  await vi.waitFor(() => {
+    expect(bindings.SendSessionInput).toHaveBeenCalledWith(
+      SESSION,
+      '/Users/me/Downloads/Screenshot\\ 2026-12-09\\ \\(2\\).png ',
+    );
+  });
+  expect(bindings.SaveDroppedFile).not.toHaveBeenCalled();
 });

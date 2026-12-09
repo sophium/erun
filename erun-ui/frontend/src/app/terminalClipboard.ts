@@ -19,11 +19,13 @@ import {
   OSC_CLIPBOARD_IDENT,
   parseOscClipboardWrite,
   pastedFiles,
+  shellEscapeHostPath,
   terminalCopyOutcome,
 } from './clipboard';
 import { readError } from './errors';
 import { showTerminalError } from './notificationThunks';
 import { store } from './store';
+import { terminalOriginForSession } from './terminalOrigin';
 
 export interface TerminalClipboardDeps {
   getTerminal: () => Terminal | null;
@@ -193,7 +195,9 @@ export class TerminalClipboard {
   }
 
   // The native drop reports window coordinates; only a drop that lands on the
-  // terminal is taken as input for it.
+  // terminal is taken as input for it. A host-side tab (orchestrator, Local,
+  // Contribute) already sees the host file, so it gets the path itself; a
+  // pod-side tab gets a copy inside the pod.
   async handleNativeFileDrop(
     root: HTMLDivElement,
     x: number,
@@ -207,7 +211,10 @@ export class TerminalClipboard {
     if (sessionId <= 0) {
       return;
     }
-    const paths = await uploadDroppedPaths(sessionId, hostPaths);
+    const paths =
+      terminalOriginForSession(store.getState(), sessionId).kind === 'host'
+        ? hostPaths.map(shellEscapeHostPath)
+        : await uploadDroppedPaths(sessionId, hostPaths);
     if (paths.length === 0) {
       return;
     }
