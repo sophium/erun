@@ -142,6 +142,20 @@ export function isFileDrag(event: DragEvent): boolean {
   return event.dataTransfer?.types.includes('Files') ?? false;
 }
 
+// With Wails' native file drop on, the window delivers dropped files as host
+// paths through OnFileDrop; the page's own drop must stand down or the files
+// would be copied twice.
+export function isNativeFileDropActive(): boolean {
+  const wails = (window as unknown as { wails?: { flags?: { enableWailsDragAndDrop?: boolean } } })
+    .wails;
+  return wails?.flags?.enableWailsDragAndDrop === true;
+}
+
+export function nativeFileDropAvailable(): boolean {
+  const runtime = (window as unknown as { runtime?: { OnFileDrop?: unknown } }).runtime;
+  return typeof runtime?.OnFileDrop === 'function';
+}
+
 export function droppedFiles(event: DragEvent): File[] {
   return Array.from(event.dataTransfer?.files ?? []);
 }

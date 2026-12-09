@@ -215,6 +215,12 @@ func runWails(app *App) {
 		Mac: &mac.Options{
 			TitleBar: mac.TitleBarHiddenInset(),
 		},
+		// The webview's own drop never reaches the page on macOS, so dropped
+		// files arrive as host paths through OnFileDrop instead.
+		DragAndDrop: &options.DragAndDrop{
+			EnableFileDrop:     true,
+			DisableWebViewDrop: true,
+		},
 		Bind: []interface{}{
 			app,
 		},

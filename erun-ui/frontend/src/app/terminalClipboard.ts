@@ -1,14 +1,21 @@
 import type { IDisposable, Terminal } from '@xterm/xterm';
 
 import { SendSessionInput } from '../../wailsjs/go/main/App';
-import { ClipboardGetText, ClipboardSetText } from '../../wailsjs/runtime/runtime';
+import {
+  ClipboardGetText,
+  ClipboardSetText,
+  OnFileDrop,
+  OnFileDropOff,
+} from '../../wailsjs/runtime/runtime';
 import { sessionApi } from './api/sessionApi';
 import {
   classifyTerminalClipboardKey,
   droppedFiles,
   fileToBase64,
   isFileDrag,
+  isNativeFileDropActive,
   isTerminalPasteTarget,
+  nativeFileDropAvailable,
   OSC_CLIPBOARD_IDENT,
   parseOscClipboardWrite,
   pastedFiles,
@@ -47,6 +54,19 @@ async function uploadPastedFiles(sessionId: number, files: File[]): Promise<stri
   return paths;
 }
 
+async function uploadDroppedPaths(sessionId: number, hostPaths: string[]): Promise<string[]> {
+  const paths: string[] = [];
+  for (const hostPath of hostPaths) {
+    const result = await store
+      .dispatch(sessionApi.endpoints.saveDroppedFile.initiate({ sessionId, path: hostPath }))
+      .unwrap();
+    if (result.path) {
+      paths.push(result.path);
+    }
+  }
+  return paths;
+}
+
 // WebView2 does not deliver paste events to xterm's textarea, so paste keys are
 // intercepted and the clipboard is read through the Wails runtime.
 export class TerminalClipboard {
@@ -75,7 +95,16 @@ export class TerminalClipboard {
     root.addEventListener('dragover', onDragOver);
     root.addEventListener('drop', onDrop);
     root.addEventListener('contextmenu', onContextMenu);
+    const nativeDrop = nativeFileDropAvailable();
+    if (nativeDrop) {
+      OnFileDrop((x: number, y: number, hostPaths: string[]) => {
+        reportFailure(this.handleNativeFileDrop(root, x, y, hostPaths));
+      }, false);
+    }
     return () => {
+      if (nativeDrop) {
+        OnFileDropOff();
+      }
       root.removeEventListener('paste', onPaste, true);
       root.removeEventListener('dragover', onDragOver);
       root.removeEventListener('drop', onDrop);
@@ -154,10 +183,36 @@ export class TerminalClipboard {
       return;
     }
     event.preventDefault();
+    if (isNativeFileDropActive()) {
+      return;
+    }
     const files = droppedFiles(event);
     if (files.length > 0) {
       await this.pasteFiles(files);
     }
+  }
+
+  // The native drop reports window coordinates; only a drop that lands on the
+  // terminal is taken as input for it.
+  async handleNativeFileDrop(
+    root: HTMLDivElement,
+    x: number,
+    y: number,
+    hostPaths: string[],
+  ): Promise<void> {
+    if (hostPaths.length === 0 || !isTerminalPasteTarget(root, document.elementFromPoint(x, y))) {
+      return;
+    }
+    const sessionId = store.getState().terminal.sessionId;
+    if (sessionId <= 0) {
+      return;
+    }
+    const paths = await uploadDroppedPaths(sessionId, hostPaths);
+    if (paths.length === 0) {
+      return;
+    }
+    await SendSessionInput(sessionId, `${paths.join(' ')} `);
+    this.deps.focusTerminalSoon();
   }
 
   // Without a selection only the Shift chord is consumed, so Ctrl+C still interrupts.
