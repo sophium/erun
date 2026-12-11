@@ -95,7 +95,10 @@ export const loadGlobalConfig = (): AppThunk<Promise<void>> => async (dispatch, 
   dispatch(patchGlobalConfigDialog({ configLoading: true, error: '' }));
   try {
     const result = await dispatch(
-      globalConfigApi.endpoints.getERunConfig.initiate(undefined, { forceRefetch: true }),
+      globalConfigApi.endpoints.getERunConfig.initiate(undefined, {
+        forceRefetch: true,
+        subscribe: false,
+      }),
     ).unwrap();
     const currentDraft = getState().globalConfigDialog.cloudContextDraft;
     dispatch(

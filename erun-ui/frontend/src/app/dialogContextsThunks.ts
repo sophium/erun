@@ -35,7 +35,7 @@ const refreshDialogRuntimeResources =
             tenant: normalizeDialogValue(dialog.tenant),
             environment: normalizeDialogValue(dialog.environment),
           },
-          { forceRefetch: true },
+          { forceRefetch: true, subscribe: false },
         ),
       ).unwrap();
       if (!getState().environmentDialog.open) {
@@ -77,7 +77,7 @@ export const refreshDialogClusterRegistry =
       const status = await dispatch(
         environmentApi.endpoints.getClusterRegistry.initiate(
           { kubernetesContext: context },
-          { forceRefetch: true },
+          { forceRefetch: true, subscribe: false },
         ),
       ).unwrap();
       if (!getState().environmentDialog.open) {
@@ -113,7 +113,10 @@ export const refreshDialogHostedRegistry =
     }
     try {
       const status = await dispatch(
-        environmentApi.endpoints.getHostedRegistry.initiate(undefined, { forceRefetch: true }),
+        environmentApi.endpoints.getHostedRegistry.initiate(undefined, {
+          forceRefetch: true,
+          subscribe: false,
+        }),
       ).unwrap();
       if (!getState().environmentDialog.open) {
         return;
@@ -143,6 +146,7 @@ export const refreshKubernetesContexts =
       const result = await dispatch(
         kubernetesApi.endpoints.getKubernetesContexts.initiate(undefined, {
           forceRefetch: true,
+          subscribe: false,
         }),
       ).unwrap();
       const contexts = result.map((context) => context.trim()).filter(Boolean);

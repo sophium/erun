@@ -273,7 +273,10 @@ export const loadManageConfig = (): AppThunk<Promise<void>> => async (dispatch, 
   );
   try {
     const result = await dispatch(
-      environmentApi.endpoints.getEnvironmentConfig.initiate(selection, { forceRefetch: true }),
+      environmentApi.endpoints.getEnvironmentConfig.initiate(selection, {
+        forceRefetch: true,
+        subscribe: false,
+      }),
     ).unwrap();
     const displayConfig = { ...result, runtimePod: runtimePodConfigToDisplay(result.runtimePod) };
     dispatch(
@@ -307,7 +310,7 @@ const loadManageResourceStatus =
       const status = await dispatch(
         environmentApi.endpoints.getRuntimeResourceStatus.initiate(
           { kubernetesContext, tenant: selection.tenant, environment: selection.environment },
-          { forceRefetch: true },
+          { forceRefetch: true, subscribe: false },
         ),
       ).unwrap();
       if (!getState().manageDialog.open) {
@@ -435,7 +438,10 @@ const refreshManageVersionSuggestions =
     let raw: UIVersionSuggestions;
     try {
       raw = await dispatch(
-        environmentApi.endpoints.getVersionSuggestions.initiate(selection, { forceRefetch: true }),
+        environmentApi.endpoints.getVersionSuggestions.initiate(selection, {
+          forceRefetch: true,
+          subscribe: false,
+        }),
       ).unwrap();
     } catch (error) {
       // Otherwise the empty list reads as "no versions".

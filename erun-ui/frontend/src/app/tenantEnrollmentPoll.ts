@@ -93,7 +93,7 @@ function notifyTenantEnrollmentApproved(dispatch: AppDispatch, tenant: string): 
   void dispatch(
     tenantInviteRequestApi.endpoints.getMyTenantInviteRequest.initiate(
       { tenant },
-      { forceRefetch: true },
+      { forceRefetch: true, subscribe: false },
     ),
   )
     .unwrap()

@@ -64,7 +64,10 @@ export const refreshIdleStatus =
       // forced refetch while one is in flight, so wait for it first.
       await dispatch(idleApi.util.getRunningQueryThunk('getIdleStatus', selection));
       const status = await dispatch(
-        idleApi.endpoints.getIdleStatus.initiate(selection, { forceRefetch: true }),
+        idleApi.endpoints.getIdleStatus.initiate(selection, {
+          forceRefetch: true,
+          subscribe: false,
+        }),
       ).unwrap();
       if (isRequestStillCurrent(request, getState, selection)) {
         const previousStatus = cloudContextStatusOf(getState().idle.idleStatus);
