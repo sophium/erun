@@ -1,4 +1,4 @@
-# 174 bound methods
+# 175 bound methods
 AddReviewer(S6352e5242a) (S6cec89cb67, error)
 AdvanceMergeQueue(S666b04c207) (Sf6c65a634e, error)
 ApplyPinVersion(S47452a445a, string) (Sfb62737d4d, error)
@@ -131,6 +131,7 @@ RevertPinVersion(S47452a445a) (Sfb62737d4d, error)
 RunHostArtifact(S47452a445a, string) (error)
 RunOrchestratorOutputOnHost(string, string) (error)
 SaveAWSCloudProviderAlias(S77b3352bc7) (S19aabe44f5, error)
+SaveDroppedFile(int, string) (Sca59d9e6cd, error)
 SaveERunConfig(S2680327028) (S2680327028, error)
 SaveEnvironmentConfig(S47452a445a, S9abd6debf2) (S9abd6debf2, error)
 SaveGatewayCredential(string) (S706820ae70, error)
