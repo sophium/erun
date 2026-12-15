@@ -22,6 +22,9 @@ var OperatorSettableConfigFields = []OperatorSettableConfigField{
 		Token: "hostedenvironment",
 	},
 	{
+		Name: "OrchestratorConfig.Provider", Token: "orchestratorprovider",
+	},
+	{
 		Name:  "OrchestratorConfig.Alias",
 		Token: "orchestratoralias",
 	},

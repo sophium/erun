@@ -290,8 +290,8 @@ export function createIsolatedLayout(): void {
   // Openers are always stubbed so a spec never opens a real file on the desktop.
   const openers = isWindows ? ['explorer'] : ['open', 'xdg-open'];
   const stubs = e2eK3dEnabled()
-    ? ['aws', ...openers]
-    : ['kubectl', 'helm', 'docker', 'aws', 'erun', 'claude', ...openers];
+    ? ['aws', 'codex', ...openers]
+    : ['kubectl', 'helm', 'docker', 'aws', 'erun', 'claude', 'codex', ...openers];
   for (const name of stubs) {
     writeStubBinary(name);
   }
@@ -428,6 +428,15 @@ function writeStubBinary(name: string): void {
       '    ;;',
       '  *) exit 0 ;;',
       'esac',
+      '',
+    ].join('\n');
+  } else if (name === 'codex') {
+    body = [
+      ...stubRegisterPreamble(name),
+      '[ "$1" = resume ] && [ "$2" = --last ] || exit 1',
+      'register_stub',
+      "printf 'codex@playwright:~$ \\n'",
+      'exec sleep 2147483647',
       '',
     ].join('\n');
   } else if (name === 'claude') {

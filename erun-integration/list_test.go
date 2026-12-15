@@ -440,6 +440,7 @@ type orchestratorSeed struct {
 	// alias empty writes no key, so older goldens are unchanged.
 	alias string
 	// Zero values write no key, as for alias.
+	provider   string
 	useGateway bool
 	model      string
 	effort     string
@@ -473,6 +474,9 @@ func writeOrchestratorSeed(sb *strings.Builder, orchestrator orchestratorSeed) {
 	sb.WriteString("    name: " + orchestrator.name + "\n")
 	if orchestrator.alias != "" {
 		sb.WriteString("    alias: " + orchestrator.alias + "\n")
+	}
+	if orchestrator.provider != "" {
+		sb.WriteString("    provider: " + orchestrator.provider + "\n")
 	}
 	if orchestrator.useGateway {
 		sb.WriteString("    usegateway: true\n")

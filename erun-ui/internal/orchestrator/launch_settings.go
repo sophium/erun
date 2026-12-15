@@ -22,13 +22,14 @@ type orchestratorLaunchPlan struct {
 // orchestratorResolvedLaunch is compared instead of recorded settings: a catalog
 // default can move, and naming the default changes nothing.
 type orchestratorResolvedLaunch struct {
+	Provider string
 	Model    string
 	Effort   string
 	Endpoint string
 }
 
 func resolvedLaunchOf(launch orchcmd.OrchestratorLaunch) orchestratorResolvedLaunch {
-	return orchestratorResolvedLaunch{Model: launch.Model, Effort: launch.Effort, Endpoint: launch.Gateway.Endpoint()}
+	return orchestratorResolvedLaunch{Provider: launch.Provider, Model: launch.Model, Effort: launch.Effort, Endpoint: launch.Gateway.Endpoint()}
 }
 
 // orchestratorLaunchDiffers treats an unresolvable definition as differing.
@@ -52,13 +53,14 @@ func defaultOrchestratorLaunchPlan() orchestratorLaunchPlan {
 
 func orchestratorLaunchSettingsOf(def config.OrchestratorConfig) LaunchInput {
 	return LaunchInput{
-		UseGateway: def.UseGateway,
-		Model:      strings.TrimSpace(def.Model),
-		Effort:     strings.TrimSpace(def.Effort),
+		Provider: def.Provider, UseGateway: def.UseGateway,
+		Model:  strings.TrimSpace(def.Model),
+		Effort: strings.TrimSpace(def.Effort),
 	}
 }
 
 func withOrchestratorLaunchSettings(def config.OrchestratorConfig, settings LaunchInput) config.OrchestratorConfig {
+	def.Provider = settings.Provider
 	def.UseGateway = settings.UseGateway
 	def.Model = settings.Model
 	def.Effort = settings.Effort
@@ -66,6 +68,7 @@ func withOrchestratorLaunchSettings(def config.OrchestratorConfig, settings Laun
 }
 
 func orchestratorInfoWithLaunchSettings(info Info, settings LaunchInput, changed bool) Info {
+	info.Provider = settings.Provider
 	info.UseGateway = settings.UseGateway
 	info.Model = settings.Model
 	info.Effort = settings.Effort

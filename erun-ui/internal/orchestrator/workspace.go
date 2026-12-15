@@ -207,11 +207,15 @@ func (s *Service) ensureOrchestratorWorkspaceFor(id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	s.seedOrchestratorIdentity(dir, id)
+	return dir, nil
+}
+
+func (s *Service) seedOrchestratorIdentity(dir, id string) {
 	if roleErr := ensureOrchestratorRoleFile(dir, id); roleErr != nil {
 		fmt.Fprintf(os.Stderr, "erun: could not seed orchestrator role file for %s: %v\n", id, roleErr)
 	}
 	if labelErr := s.ensureOrchestratorClaimLabel(s.d.Context(), dir, id); labelErr != nil {
 		fmt.Fprintf(os.Stderr, "erun: could not provision the claim label for %s: %v\n", id, labelErr)
 	}
-	return dir, nil
 }

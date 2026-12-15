@@ -272,7 +272,7 @@ function OrchestratorForm({
           alias={form.alias}
           onChange={form.setAlias}
         />
-        <OrchestratorLaunchFields launch={form.launch} disabled={busy} />
+        <OrchestratorLaunchFields editing={editing != null} launch={form.launch} disabled={busy} />
         <RestartRequiredNotice editing={editing} />
         <EnvironmentsField
           candidates={candidates}

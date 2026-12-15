@@ -13,13 +13,14 @@ type OrchestratorConfig struct {
 	Directories  []OrchestratorDirectoryConfig `yaml:"directories,omitempty" json:"directories,omitempty"`
 	// Alias selects which configured erun alias this orchestrator acts as; empty follows the
 	// machine's alias. Nothing resolves through it yet.
-	Alias string `yaml:"alias,omitempty" json:"alias,omitempty"`
+	Alias    string `yaml:"alias,omitempty" json:"alias,omitempty"`
+	Provider string `yaml:"provider,omitempty" json:"provider,omitempty"`
 	// UseGateway opts this orchestrator into the gateway catalog. Opt-in rather than tri-state
 	// so an environment catalog never moves the operator's own session.
 	UseGateway bool `yaml:"usegateway,omitempty" json:"useGateway,omitempty"`
 	// Model is the launch model; empty resolves via ResolveOrchestratorLaunch.
 	Model string `yaml:"model,omitempty" json:"model,omitempty"`
-	// Effort is one of ClaudeEffortLevels; empty uses the AI tab's default.
+	// Effort is validated against the selected provider.
 	Effort string `yaml:"effort,omitempty" json:"effort,omitempty"`
 }
 

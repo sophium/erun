@@ -74,6 +74,9 @@ export function OrchestratorHoverCard({
         <div className="border-b border-border px-3 py-2">
           <div className="flex items-center gap-1.5">
             <HoverCardTitle>{orchestrator.name}</HoverCardTitle>
+            {orchestrator.provider === 'codex' && (
+              <span className="text-xs text-muted-foreground">Codex CLI</span>
+            )}
             {orchestrator.transient && <HoverCardBadge>Transient</HoverCardBadge>}
           </div>
         </div>

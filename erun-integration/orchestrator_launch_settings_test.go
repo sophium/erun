@@ -9,6 +9,12 @@ import (
 // Every refusal validates the orchestrator as it would be after the write, so gateway
 // and model refusals depend on each other.
 func testOrchestratorLaunchSettings(t *testing.T) {
+	t.Run("codex_effort", func(t *testing.T) {
+		setup := env.New(t)
+		seedOrchestratorsWithEnvRoles(t, setup, []orchestratorSeed{{id: "eng-1", name: "Eng One", provider: "codex"}})
+		runOrchestratorScenario(t, setup, []string{"orchestrator", "set-effort", "eng-1", "--effort", "minimal"}, true, "codex_effort")
+		runOrchestratorScenario(t, setup, []string{"list"}, true, "codex_list")
+	})
 	t.Run("set_gateway_help", testOrchestratorSetGatewayHelp)
 	t.Run("set_model_help", testOrchestratorSetModelHelp)
 	t.Run("set_effort_help", testOrchestratorSetEffortHelp)

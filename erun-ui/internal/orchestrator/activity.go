@@ -156,6 +156,7 @@ func (s *Service) ReconcileOrchestratorActivity() {
 		agentID string
 	}
 	var rows []row
+	needsClaude := false
 	s.withSessions(func(l Registry) {
 		rows = make([]row, 0, len(s.orchestrators))
 		for id, session := range s.orchestrators {
@@ -164,6 +165,7 @@ func (s *Service) ReconcileOrchestratorActivity() {
 			}
 			// A session we can no longer see ages out on the short bound, since nothing else will clear it.
 			_, alive := l.Live(id)
+			needsClaude = needsClaude || session.launched.Provider != "codex"
 			rows = append(rows, row{
 				id:      id,
 				serial:  session.serial,
@@ -172,7 +174,7 @@ func (s *Service) ReconcileOrchestratorActivity() {
 			})
 		}
 	})
-	conversations := s.orchestratorAgentConversations(len(rows) > 0)
+	conversations := s.orchestratorAgentConversations(needsClaude)
 
 	for _, r := range rows {
 		activity, ok := readOrchestratorActivity(r.id, now, r.alive)

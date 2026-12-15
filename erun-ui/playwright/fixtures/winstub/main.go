@@ -54,6 +54,14 @@ func main() {
 	switch name {
 	case "erun":
 		runErunStub(name, args)
+	case "codex":
+		if len(args) < 2 || args[0] != "resume" || args[1] != "--last" {
+			os.Exit(1)
+		}
+		registerStub(name)
+		fmt.Print("codex@playwright:~$ \n")
+		_ = os.Stdout.Sync()
+		blockForever()
 	case "claude":
 		runClaudeStub(name, args)
 	case "kubectl":

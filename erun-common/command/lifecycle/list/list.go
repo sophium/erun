@@ -267,6 +267,7 @@ func loadListOrchestrators(store envstore.ListStore) ([]model.ListOrchestratorRe
 			Environments: envs,
 			Directories:  directories,
 			Alias:        strings.TrimSpace(orchestrator.Alias),
+			Provider:     orchestrator.Provider,
 			UseGateway:   orchestrator.UseGateway,
 			Model:        strings.TrimSpace(orchestrator.Model),
 			Effort:       strings.TrimSpace(orchestrator.Effort),

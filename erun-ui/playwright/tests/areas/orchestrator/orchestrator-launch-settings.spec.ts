@@ -24,6 +24,32 @@ const CATALOG = {
 const DRIVEABLE_MODELS = ['acme/coder-large', 'acme/coder-small'];
 
 test.describe('the orchestrator dialog sets how its session launches', () => {
+  test('Codex keeps its provider and model after reopening without Claude settings', async ({
+    app,
+  }) => {
+    const name = 'codex-orchestrator-test';
+    const dialog = app.orchestratorDialog;
+    try {
+      await app.sidebar.newOrchestratorButton().click();
+      await dialog.waitForOpen();
+      await dialog.toggleEnv(SEED_TENANT, SEED_ENV_ALPHA);
+      await dialog.modelInput().fill('sonnet');
+      await dialog.chooseCodex();
+      await expect(dialog.gatewayCheckbox()).toHaveCount(0);
+      await expect(dialog.modelInput()).toHaveValue('');
+      await expect(dialog.reasoningTrigger()).toHaveText('Codex default');
+      await dialog.modelInput().fill('example-model');
+      await dialog.create(name);
+      await dialog.waitForClosed();
+      await app.sidebar.openOrchestratorDialog(name);
+      await expect(dialog.providerTrigger('Edit orchestrator')).toHaveText('Codex CLI');
+      await expect(dialog.modelInput('Edit orchestrator')).toHaveValue('example-model');
+      await dialog.cancel('Edit orchestrator');
+    } finally {
+      removeOrchestrator(name);
+    }
+  });
+
   test('settings survive create, reopen and an unrelated rename, and clear to defaults', async ({
     app,
   }) => {

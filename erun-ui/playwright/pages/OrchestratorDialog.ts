@@ -170,6 +170,19 @@ export class OrchestratorDialog {
     return names.map((name) => name.trim());
   }
 
+  providerTrigger(mode: 'New orchestrator' | 'Edit orchestrator' = 'New orchestrator'): Locator {
+    return this.locator(mode).getByRole('combobox', { name: 'Agent provider', exact: true });
+  }
+
+  async chooseCodex(): Promise<void> {
+    await this.providerTrigger().click();
+    await this.page.getByRole('option', { name: 'Codex CLI', exact: true }).click();
+  }
+
+  reasoningTrigger(mode: 'New orchestrator' | 'Edit orchestrator' = 'New orchestrator'): Locator {
+    return this.locator(mode).getByRole('combobox', { name: 'Reasoning effort', exact: true });
+  }
+
   effortTrigger(mode: 'New orchestrator' | 'Edit orchestrator' = 'New orchestrator'): Locator {
     return this.locator(mode).getByRole('combobox', { name: 'Effort', exact: true });
   }

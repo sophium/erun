@@ -36,15 +36,60 @@ import type { OrchestratorLaunchForm } from '@/components/app/OrchestratorDialog
 // OrchestratorLaunchFields: changes take effect on the session's next restart.
 export function OrchestratorLaunchFields({
   launch,
+  editing,
   disabled,
 }: {
   launch: OrchestratorLaunchForm;
+  editing: boolean;
   disabled?: boolean;
 }): React.ReactElement {
   const { choices, choicesError, settings } = launch;
+  const codex = settings.provider === 'codex';
+  const provider = (
+    <SelectField
+      id="orchestrator-provider"
+      label="Agent provider"
+      value={settings.provider ?? 'claude'}
+      options={[
+        { value: 'claude', label: 'Claude Code' },
+        { value: 'codex', label: 'Codex CLI' },
+      ]}
+      disabled={disabled === true || editing}
+      onChange={launch.setProvider}
+      helper={editing ? 'Create a separate orchestrator to use another provider.' : undefined}
+    />
+  );
+  if (codex)
+    return (
+      <div className="grid gap-3">
+        {provider}
+        <OrchestratorModelInput
+          choices={null}
+          model={settings.model}
+          disabled={disabled}
+          onChange={launch.setModel}
+          codex
+        />
+        <SelectField
+          id={ORCHESTRATOR_EFFORT_FIELD_ID}
+          label="Reasoning effort"
+          value={orchestratorLaunchSelectValue(settings.effort)}
+          options={['default', 'minimal', 'low', 'medium', 'high', 'xhigh'].map((value) => ({
+            value,
+            label: value === 'default' ? 'Codex default' : value,
+          }))}
+          disabled={disabled}
+          onChange={(next) => {
+            launch.setEffort(orchestratorLaunchValue(next));
+          }}
+          helper="Codex uses your local sign-in. Review activity hooks with /hooks on first launch. Reopening resumes the latest conversation in this workspace."
+        />
+      </div>
+    );
   const gateway = orchestratorGatewayControl(choices, settings.useGateway);
   return (
     <div className="grid gap-3">
+      {provider}
       <OrchestratorGatewayField
         checked={settings.useGateway}
         control={gateway}
@@ -205,6 +250,7 @@ function OrchestratorGatewayModelField({
 
 // OrchestratorModelInput is free-text: off the gateway any model id is accepted.
 function OrchestratorModelInput({
+  codex = false,
   choices,
   model,
   disabled,
@@ -214,6 +260,7 @@ function OrchestratorModelInput({
   model: OrchestratorModel;
   disabled?: boolean;
   onChange: (model: OrchestratorModel) => void;
+  codex?: boolean;
 }): React.ReactElement {
   const helpId = `${ORCHESTRATOR_MODEL_FIELD_ID}-help`;
   const invalid = orchestratorModelInvalid(model);
@@ -257,7 +304,9 @@ function OrchestratorModelInput({
           invalid ? 'text-destructive' : 'text-muted-foreground',
         )}
       >
-        {orchestratorModelHelper(choices, model)}
+        {codex && !invalid
+          ? 'Enter a Codex model ID or leave blank for the CLI default.'
+          : orchestratorModelHelper(choices, model)}
       </div>
     </div>
   );

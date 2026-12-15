@@ -72,6 +72,7 @@ type EnvInput struct {
 
 // LaunchInput: empty Model or Effort means the default.
 type LaunchInput struct {
+	Provider   string `json:"provider,omitempty"`
 	UseGateway bool   `json:"useGateway"`
 	Model      string `json:"model"`
 	Effort     string `json:"effort"`
@@ -147,6 +148,7 @@ type Info struct {
 	Alias       string `json:"alias,omitempty"`
 	// Configured values, never the launched ones, so a save does not overwrite
 	// a later `erun orchestrator set-*`.
+	Provider              string `json:"provider,omitempty"`
 	UseGateway            bool   `json:"useGateway,omitempty"`
 	Model                 string `json:"model,omitempty"`
 	Effort                string `json:"effort,omitempty"`

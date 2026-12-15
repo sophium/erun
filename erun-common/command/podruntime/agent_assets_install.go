@@ -124,6 +124,28 @@ func reconcileInstalledAgentAsset(sourceFile, installedFile, marker string) (age
 	if err != nil {
 		return agentAssetSkipped, err
 	}
+	return compareAgentAsset(sourceSHA, installedFile, marker)
+}
+
+// InstallRenderedAgent gives generated provider roles the same edit protection
+// as roles copied directly from the canonical Markdown.
+func InstallRenderedAgent(dst string, data []byte) error {
+	digest := sha256.Sum256(data)
+	sha := hex.EncodeToString(digest[:])
+	marker := dst + AgentFileMarkerSuffix
+	if _, err := os.Stat(dst); !os.IsNotExist(err) {
+		outcome, err := compareAgentAsset(sha, dst, marker)
+		if err != nil || outcome != agentAssetRefreshed {
+			return err
+		}
+	}
+	if err := os.WriteFile(dst, data, 0o600); err != nil {
+		return err
+	}
+	return os.WriteFile(marker, []byte(sha+"\n"), 0o600)
+}
+
+func compareAgentAsset(sourceSHA, installedFile, marker string) (agentAssetOutcome, error) {
 	installedSHA, err := FileSHA256(installedFile)
 	if err != nil {
 		return agentAssetSkipped, err

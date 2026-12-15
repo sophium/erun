@@ -229,7 +229,7 @@ class {id: string; command: string; tenant: string; environment: string; version
 class {id: string; context?: number; requiresReasoningEcho?: boolean}
 class {id: string; displayName?: string; description?: string; context?: number}
 class {id: string; label: string; count: number; memory: string; memoryMiB: number; reclaim?: string; reclaimLabel?: string}
-class {id: string; name: string; environments: #[]; tenants: string[]; directories: string[]; sessionId: number; status: string; busy: boolean; busyAtUnix?: number; transient: boolean; shellRunning: boolean; shellCommand?: string; shellStartedAtUnix?: number; nudgeCount: number; nudgeCapped: boolean; lastNudgeAtUnix?: number; autoNudgeCount: number; lastAutoNudgeAtUnix?: number; whipCount: number; lastWhipAtUnix?: number; lastCappedAtUnix?: number; nudgeHistoryUnreadable?: boolean; pacingUnreachable?: boolean; restartRequired: boolean; roleChanged: boolean; alias?: string; useGateway?: boolean; model?: string; effort?: string; launchSettingsChanged: boolean}
+class {id: string; name: string; environments: #[]; tenants: string[]; directories: string[]; sessionId: number; status: string; busy: boolean; busyAtUnix?: number; transient: boolean; shellRunning: boolean; shellCommand?: string; shellStartedAtUnix?: number; nudgeCount: number; nudgeCapped: boolean; lastNudgeAtUnix?: number; autoNudgeCount: number; lastAutoNudgeAtUnix?: number; whipCount: number; lastWhipAtUnix?: number; lastCappedAtUnix?: number; nudgeHistoryUnreadable?: boolean; pacingUnreachable?: boolean; restartRequired: boolean; roleChanged: boolean; alias?: string; provider?: string; useGateway?: boolean; model?: string; effort?: string; launchSettingsChanged: boolean}
 class {id: string; name: string; state: string; kind?: string; agentTool?: string; command?: string[]; dir?: string; exitCode?: number; startedAtUnix?: number; endedAtUnix?: number; progress?: #}
 class {id: string; name: string}
 class {id: string; running: boolean; program?: string}
@@ -284,6 +284,7 @@ class {path: string; oldPath?: string; newPath?: string; status: string; additio
 class {path: string}
 class {plan: string[]; quotaOk: boolean}
 class {provider: string; alias: string; options: string[]}
+class {provider?: string; useGateway: boolean; model: string; effort: string}
 class {rangeStart: number; rangeEnd: number; mcp: number; api: number; ssh: number; contributeApp: number; mcpStatus: #; apiStatus: #; sshStatus: #; contributeAppStatus: #}
 class {reachable: boolean; observed: boolean; outage: boolean; checkFailed?: boolean; busy: boolean; detail?: string}
 class {recordedLine: string; observedLine: string}
@@ -359,7 +360,6 @@ class {total: number; used: number; free: number; unit: string; formatted: strin
 class {type: string; actor?: string; action: string; createdAt?: string}
 class {url: string; port: number}
 class {usage: #; observedAtUnix: number; staleAfterSeconds: number}
-class {useGateway: boolean; model: string; effort: string}
 class {useMantle: boolean; useBedrock: boolean; models: string[]; maxOutputTokens: number; knownModels: string[]; minTokens: number; maxTokens: number; effort: string; effortLevels: string[]; gatewayConfigured: boolean; gatewayModels: string[]; gatewayDefaultModel: string}
 class {useMantle?: boolean; useBedrock?: boolean; useGateway?: boolean; models?: string[]; maxOutputTokens?: number; effort?: string; defaultModel?: string; verboseDebug?: boolean}
 class {userId: string; tenantId: string; username: string}

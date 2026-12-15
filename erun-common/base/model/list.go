@@ -6,7 +6,8 @@ type ListOrchestratorResult struct {
 	Name         string                      `json:"name"`
 	Environments []ListOrchestratorEnvResult `json:"environments,omitempty"`
 	// Alias is the erun platform alias this orchestrator declares, if any.
-	Alias string `json:"alias,omitempty"`
+	Alias    string `json:"alias,omitempty"`
+	Provider string `json:"provider,omitempty"`
 	// UseGateway, Model and Effort are as recorded, not resolved; empty means default.
 	UseGateway bool   `json:"useGateway,omitempty"`
 	Model      string `json:"model,omitempty"`

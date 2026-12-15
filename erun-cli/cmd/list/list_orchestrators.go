@@ -65,6 +65,9 @@ func writeOrchestratorAlias(ctx core.Context, alias string) error {
 
 func writeOrchestratorLaunchSettings(ctx core.Context, orchestrator modelpkg.ListOrchestratorResult) error {
 	var lines []string
+	if orchestrator.Provider != "" {
+		lines = append(lines, "provider: "+orchestrator.Provider)
+	}
 	if orchestrator.UseGateway {
 		lines = append(lines, "gateway: on")
 	}

@@ -15,7 +15,9 @@ export type OrchestratorUseGateway = boolean;
 export type OrchestratorModel = string;
 export type OrchestratorEffort = string;
 
+export type OrchestratorProvider = 'claude' | 'codex';
 export interface OrchestratorLaunchSettings {
+  provider?: OrchestratorProvider;
   useGateway: OrchestratorUseGateway;
   model: OrchestratorModel;
   effort: OrchestratorEffort;
@@ -72,6 +74,7 @@ export interface OrchestratorInfo {
   // back unchanged on save.
   alias?: OrchestratorAlias;
   // useGateway/model/effort are absent at their defaults; sent back unchanged on save.
+  provider?: OrchestratorProvider;
   useGateway?: OrchestratorUseGateway;
   model?: OrchestratorModel;
   effort?: OrchestratorEffort;

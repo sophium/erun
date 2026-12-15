@@ -91,7 +91,9 @@ The install both **installs a skill when absent and refreshes it when the baked 
 
 ### Host orchestrator (desktop) {#host-orchestrator-desktop}
 
-The desktop app installs the same canonical skills into the host's `~/.claude/skills/<name>/` for host-side orchestrator sessions, using the identical marker-based install-or-refresh — so a host orchestrator tracks the latest skill on each launch while preserving any host-side edits.
+For Codex CLI the desktop installs the canonical skills under `.agents/skills/` in a dedicated session directory within `~/orchestrators/.codex-sessions/<id>/`. The workspace's `AGENTS.md` carries the shared contract followed by the operator's role. Review project hooks in Codex before relying on activity or pacing. Reopening runs `codex resume --last` in that directory.
+
+For Claude Code the desktop app installs the same canonical skills into the host's `~/.claude/skills/<name>/` for host-side orchestrator sessions, using the identical marker-based install-or-refresh — so a host orchestrator tracks the latest skill on each launch while preserving any host-side edits.
 
 The source it installs from resolves in this order, first match wins:
 
@@ -109,7 +111,7 @@ Guidance is two layers, injected shared-then-specific so the ordering is the pre
 
 > For the Operator view, see [Desktop app · The conversation an orchestrator comes back to](/desktop/orchestrators#orchestrator-conversations).
 
-A persisted orchestrator runs as a Claude Code background agent whose **name is the orchestrator id**. The agent owns the conversation; the desktop never names one. Its PTY runs `claude attach <agent id>`, so `/clear`, a compaction, a desktop restart or a crash of the PTY all leave the agent on its own current conversation, and the next attach lands there. A transient (Investigate) session has no id and runs a fresh foreground `claude` in its PTY instead.
+A persisted Claude orchestrator runs as a Claude Code background agent whose **name is the orchestrator id**. The agent owns the conversation; the desktop never names one. Its PTY runs `claude attach <agent id>`, so `/clear`, a compaction, a desktop restart or a crash of the PTY all leave the agent on its own current conversation, and the next attach lands there. A transient (Investigate) session has no id and runs a fresh foreground `claude` in its PTY instead.
 
 **Opening an orchestrator.**
 
@@ -505,6 +507,7 @@ Do not confuse this skill with a **reusable agent** — a different artifact kin
 | Inputs | `ERUN_ORCHESTRATOR_ID`, its matching configured links, the directories its own definition names, each environment's type and declared role, host/pod paths, and the authorized task. Config owns scope; directory contents and names do not. Code/build/runtime roles select implementation, regression/release, or operation respectively. Runtime links have no worktree/Agent; missing roles are reported rather than guessed. |
 | Outputs | In-pod development over erun MCP, and read-only host review of a pod-backed environment's worktree; a host environment has no pod, so it is worked in its own directory directly — as are the orchestrator's own directories, which belong to no environment at all and are named by path in its definition. Host-native verification of cross-built outputs. Remote mirrors deliver artifacts under `.erun-outputs/`; local-agent artifacts need download. Native GUI compilation is the host-build exception, using a separate owned copy outside all review directories — a host environment is already exactly such a copy. Restarts use `erun app restart`, which a host orchestrator's background agent runs through without being interrupted. Final reports include evidence, gaps, and assumptions. |
 | Ownership | Issue claims use `wip:<orchestrator-id>`: confirm open, add, then re-read state/labels immediately before dispatch. On a concurrent double claim, the **lower-sorting ID yields**. Release at completion/handback; a later return is a fresh claim. Worktree mutations require exclusive ownership; heavy gates require an exclusive **environment** scope through terminal verdict, even with separate clones. |
+| Restart | Before restarting the desktop from Codex, record active job IDs. On resume, check each job before continuing. Claude background agents can keep running during restart. |
 | Supervision | Long work uses tracked jobs, lifetime leases, bounded awaits, and actual terminal records. Recheck job/channel/HEAD/resources regularly and promptly observe fast lanes. Automatic reinvocation is bounded recovery, not guaranteed completion. An exit-zero wrapper with orphaned work is not a verified final result. |
 | Authority | Carry the requested outcome through authorized steps, not an automatic release/deploy expansion. Respect shorter requested flows and stop for genuine missing authority. General contribution, engineering, and direct in-pod interaction guidance stays in repository AGENTS.md; an Operator need not use an orchestrator to work with an in-pod Agent. |
 | Error behaviour | Channel recovery uses `open --reconnect`, not bare open that wakes a deliberately stopped environment. CLI channel exit 126 and wait timeout 124/Make 2 are not job verdicts; inspect the actual job. A stopped environment requires a separately authorized host lifecycle action. Lease refusal reports its holder without overriding it. Missing scope/role/access or unverified host-native behavior is reported explicitly. After restart, re-discover channels and confirm the running process/version; do not duplicate existing jobs. |
