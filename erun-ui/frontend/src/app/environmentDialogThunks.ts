@@ -283,7 +283,10 @@ export const refreshDialogVersionSuggestions =
       environment: normalizeDialogValue(dialog.environment),
     };
     const raw = await dispatch(
-      environmentApi.endpoints.getVersionSuggestions.initiate(selection, { forceRefetch: true }),
+      environmentApi.endpoints.getVersionSuggestions.initiate(selection, {
+        forceRefetch: true,
+        subscribe: false,
+      }),
     ).unwrap();
     const suggestions = normalizeVersionSuggestions(raw.suggestions);
     const notices = normalizeVersionSuggestionNotices(raw.notices ?? []);
@@ -331,7 +334,7 @@ const refreshEnvironmentRuntimeResources =
             tenant: normalizeDialogValue(current.tenant),
             environment: normalizeDialogValue(current.environment),
           },
-          { forceRefetch: true },
+          { forceRefetch: true, subscribe: false },
         ),
       ).unwrap();
       if (

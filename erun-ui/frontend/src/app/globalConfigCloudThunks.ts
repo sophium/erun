@@ -49,7 +49,10 @@ export const refreshCloudProviders = (): AppThunk<Promise<void>> => async (dispa
   }
   try {
     const cloudProviders = await dispatch(
-      cloudApi.endpoints.getCloudProviderStatuses.initiate(undefined, { forceRefetch: true }),
+      cloudApi.endpoints.getCloudProviderStatuses.initiate(undefined, {
+        forceRefetch: true,
+        subscribe: false,
+      }),
     ).unwrap();
     const currentConfig = getState().globalConfigDialog.config;
     dispatch(
@@ -73,7 +76,10 @@ export const refreshCloudContexts = (): AppThunk<Promise<void>> => async (dispat
   }
   try {
     const cloudContexts = await dispatch(
-      cloudApi.endpoints.getCloudContextStatuses.initiate(undefined, { forceRefetch: true }),
+      cloudApi.endpoints.getCloudContextStatuses.initiate(undefined, {
+        forceRefetch: true,
+        subscribe: false,
+      }),
     ).unwrap();
     const currentConfig = getState().globalConfigDialog.config;
     dispatch(

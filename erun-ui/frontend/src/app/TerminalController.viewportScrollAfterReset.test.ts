@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 
 import type { Terminal } from '@xterm/xterm';
 import { noop } from 'erun-kit';
-import { test } from 'vitest';
+import { test, vi } from 'vitest';
 
 import type { TerminalOutputPayload } from '@/types';
 
@@ -99,12 +99,13 @@ test('a viewport scroll right after a switch leaves the viewport on the buffer',
       terminal.write('', resolve);
     });
   const landedOn = async (sessionId: number): Promise<void> => {
-    const deadline = Date.now() + WAIT_TIMEOUT_MS;
+    const deadline = performance.now() + WAIT_TIMEOUT_MS;
     while (
       view.switchQueue.pendingSessionId !== null ||
       view.switchQueue.paneSessionId !== sessionId
     ) {
-      if (Date.now() >= deadline) throw new Error(`switch to ${String(sessionId)} never landed`);
+      if (performance.now() >= deadline)
+        throw new Error(`switch to ${String(sessionId)} never landed`);
       await new Promise((resolve) => setTimeout(resolve, 0));
       await settled();
     }
@@ -117,15 +118,48 @@ test('a viewport scroll right after a switch leaves the viewport on the buffer',
     emit(FIRST, Array.from({ length: 200 }, (_, i) => `line ${String(i)}`).join('\r\n'));
     await settled();
 
+    // A loaded machine splits the restored screen's parse across tasks (xterm
+    // yields once a chunk passes its Date.now() budget), and real frames running
+    // in those gaps would close the guard's window before the scroll arrives —
+    // a late scroll a browser makes harmless by re-measuring, which jsdom never
+    // does. So every chunk is made to yield, and frames requested from the
+    // switch onward are held until its scroll has landed, then released in
+    // order: the scroll always falls inside the window, and xterm's frames still
+    // run after it, which is where an unguarded scroll turns into NaN.
+    let skew = 0;
+    const realNow = Date.now.bind(Date);
+    vi.spyOn(Date, 'now').mockImplementation(() => {
+      skew += 20;
+      return realNow() + skew;
+    });
+    const realFrame = window.requestAnimationFrame.bind(window);
+    let heldFrames: FrameRequestCallback[] | null = null;
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      if (heldFrames === null) {
+        return realFrame(callback);
+      }
+      heldFrames.push(callback);
+      return 0;
+    });
+    const releaseFrames = (): void => {
+      const released = heldFrames ?? [];
+      heldFrames = null;
+      for (const callback of released) {
+        realFrame(callback);
+      }
+    };
+
     // The scroll event a browser delivers on the frame after the pane's
     // scrollTop moved: after the restored screen has parsed, before xterm has
     // re-measured.
     const perform = view.performSwitch.bind(controller);
     view.performSwitch = (from, to, appendedAtRequest) => {
+      heldFrames = [];
       perform(from, to, appendedAtRequest);
       terminal.write('', () => {
         viewport.scrollTop = 0;
         viewport.dispatchEvent(new Event('scroll'));
+        releaseFrames();
       });
     };
     store.dispatch(setSessionId(SECOND));
@@ -140,6 +174,7 @@ test('a viewport scroll right after a switch leaves the viewport on the buffer',
     );
     assert.equal(active.viewportY, active.baseY);
   } finally {
+    vi.restoreAllMocks();
     await new Promise<void>((resolve) => {
       requestAnimationFrame(() => {
         resolve();

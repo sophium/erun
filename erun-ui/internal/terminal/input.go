@@ -77,7 +77,20 @@ func (s *Service) SavePastedFile(sessionID int, payload PastedFilePayload) (Past
 	if err != nil {
 		return PastedFileResult{}, err
 	}
+	return s.savePastedBytes(sessionID, data, mimeType, payload.Name)
+}
 
+// SaveDroppedFile copies a file dropped onto the window, named by its host
+// path, into the runtime pod the same way a pasted file is copied.
+func (s *Service) SaveDroppedFile(sessionID int, hostPath string) (PastedFileResult, error) {
+	data, name, err := readDroppedFile(hostPath)
+	if err != nil {
+		return PastedFileResult{}, err
+	}
+	return s.savePastedBytes(sessionID, data, droppedFileMIMEType(name, data), name)
+}
+
+func (s *Service) savePastedBytes(sessionID int, data []byte, mimeType, name string) (PastedFileResult, error) {
 	s.mu.Lock()
 	managed := s.sessionBySerialLocked(sessionID)
 	s.mu.Unlock()
@@ -97,7 +110,7 @@ func (s *Service) SavePastedFile(sessionID int, payload PastedFilePayload) (Past
 		Result:   result,
 		Data:     data,
 		MIMEType: mimeType,
-		Name:     payload.Name,
+		Name:     name,
 	})
 	if err != nil {
 		return PastedFileResult{}, err

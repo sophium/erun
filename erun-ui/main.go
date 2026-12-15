@@ -20,6 +20,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/mac"
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // defaultHeadlessPort avoids 34115, which `wails dev` claims.
@@ -209,11 +210,20 @@ func runWails(app *App) {
 			Assets: assets,
 		},
 		BackgroundColour: options.NewRGB(245, 245, 247),
-		OnStartup:        app.startup,
-		OnBeforeClose:    app.beforeClose,
-		OnShutdown:       app.shutdown,
+		OnStartup: func(ctx context.Context) {
+			app.startup(ctx)
+			wailsruntime.EventsOn(ctx, "wails:file-drop", logNativeFileDrop)
+		},
+		OnBeforeClose: app.beforeClose,
+		OnShutdown:    app.shutdown,
 		Mac: &mac.Options{
 			TitleBar: mac.TitleBarHiddenInset(),
+		},
+		// The webview's own drop never reaches the page on macOS, so dropped
+		// files arrive as host paths through OnFileDrop instead.
+		DragAndDrop: &options.DragAndDrop{
+			EnableFileDrop:     true,
+			DisableWebViewDrop: true,
 		},
 		Bind: []interface{}{
 			app,
@@ -289,4 +299,16 @@ func listenHeadless(addr string) (net.Listener, error) {
 	}
 	log.Printf("erun-app headless: %s is in use, listening on an OS-assigned port instead", addr)
 	return fallback, nil
+}
+
+// logNativeFileDrop records each window file drop, so a drop that changes
+// nothing on screen still shows in the app log whether it reached the app.
+func logNativeFileDrop(data ...any) {
+	paths := 0
+	if len(data) == 3 {
+		if dropped, ok := data[2].([]string); ok {
+			paths = len(dropped)
+		}
+	}
+	log.Printf("erun-app: native file drop: %d path(s)", paths)
 }

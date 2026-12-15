@@ -81,8 +81,7 @@ export class TerminalController {
   private pathLinkProviderDisposable: IDisposable | null = null;
   private clipboardOscDisposable: IDisposable | null = null;
   private readonly wailsEvents = new TerminalWailsEvents();
-  private pasteHandler: ((event: ClipboardEvent) => void) | null = null;
-  private contextMenuHandler: ((event: MouseEvent) => void) | null = null;
+  private clipboardDomDisposable: (() => void) | null = null;
   private readonly reviewDiffKeyboardNav = new ReviewDiffKeyboardNav({
     getDiffList: () => this._diffList,
     getTreeContainer: () => this.treeContainer,
@@ -167,16 +166,7 @@ export class TerminalController {
         this.writeSources.currentIsReplay(),
       );
     }
-    this.pasteHandler = (event: ClipboardEvent) => {
-      void this.clipboard.handlePaste(event).catch((error: unknown) => {
-        store.dispatch(showTerminalError(readError(error)));
-      });
-    };
-    root.addEventListener('paste', this.pasteHandler, true);
-    this.contextMenuHandler = (event: MouseEvent) => {
-      this.clipboard.handleContextMenu(event);
-    };
-    root.addEventListener('contextmenu', this.contextMenuHandler);
+    this.clipboardDomDisposable = this.clipboard.attachDomHandlers(root);
   }
 
   mount(elements: MountElements): () => void {
@@ -303,13 +293,8 @@ export class TerminalController {
   private removeClipboardHandlers(): void {
     this.clipboardOscDisposable?.dispose();
     this.clipboardOscDisposable = null;
-    const root = this.terminalRoot;
-    if (this.pasteHandler && root) {
-      root.removeEventListener('paste', this.pasteHandler, true);
-    }
-    if (this.contextMenuHandler && root) {
-      root.removeEventListener('contextmenu', this.contextMenuHandler);
-    }
+    this.clipboardDomDisposable?.();
+    this.clipboardDomDisposable = null;
   }
 
   focusTerminalSoon(): void {

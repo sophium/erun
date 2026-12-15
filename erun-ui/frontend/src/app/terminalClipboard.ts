@@ -1,20 +1,31 @@
 import type { IDisposable, Terminal } from '@xterm/xterm';
 
 import { SendSessionInput } from '../../wailsjs/go/main/App';
-import { ClipboardGetText, ClipboardSetText } from '../../wailsjs/runtime/runtime';
+import {
+  ClipboardGetText,
+  ClipboardSetText,
+  OnFileDrop,
+  OnFileDropOff,
+} from '../../wailsjs/runtime/runtime';
 import { sessionApi } from './api/sessionApi';
 import {
   classifyTerminalClipboardKey,
+  droppedFiles,
   fileToBase64,
+  isFileDrag,
+  isNativeFileDropActive,
   isTerminalPasteTarget,
+  nativeFileDropAvailable,
   OSC_CLIPBOARD_IDENT,
   parseOscClipboardWrite,
   pastedFiles,
+  shellEscapeHostPath,
   terminalCopyOutcome,
 } from './clipboard';
 import { readError } from './errors';
 import { showTerminalError } from './notificationThunks';
 import { store } from './store';
+import { terminalOriginForSession } from './terminalOrigin';
 
 export interface TerminalClipboardDeps {
   getTerminal: () => Terminal | null;
@@ -45,10 +56,63 @@ async function uploadPastedFiles(sessionId: number, files: File[]): Promise<stri
   return paths;
 }
 
+async function uploadDroppedPaths(sessionId: number, hostPaths: string[]): Promise<string[]> {
+  const paths: string[] = [];
+  for (const hostPath of hostPaths) {
+    const result = await store
+      .dispatch(sessionApi.endpoints.saveDroppedFile.initiate({ sessionId, path: hostPath }))
+      .unwrap();
+    if (result.path) {
+      paths.push(result.path);
+    }
+  }
+  return paths;
+}
+
 // WebView2 does not deliver paste events to xterm's textarea, so paste keys are
 // intercepted and the clipboard is read through the Wails runtime.
 export class TerminalClipboard {
   constructor(private readonly deps: TerminalClipboardDeps) {}
+
+  // Paste, file drop and the context menu on the terminal root; returns the detach.
+  attachDomHandlers(root: HTMLDivElement): () => void {
+    const reportFailure = (work: Promise<void>): void => {
+      void work.catch((error: unknown) => {
+        this.reportError(error);
+      });
+    };
+    const onPaste = (event: ClipboardEvent): void => {
+      reportFailure(this.handlePaste(event));
+    };
+    const onDragOver = (event: DragEvent): void => {
+      this.handleDragOver(event);
+    };
+    const onDrop = (event: DragEvent): void => {
+      reportFailure(this.handleDrop(event));
+    };
+    const onContextMenu = (event: MouseEvent): void => {
+      this.handleContextMenu(event);
+    };
+    root.addEventListener('paste', onPaste, true);
+    root.addEventListener('dragover', onDragOver);
+    root.addEventListener('drop', onDrop);
+    root.addEventListener('contextmenu', onContextMenu);
+    const nativeDrop = nativeFileDropAvailable();
+    if (nativeDrop) {
+      OnFileDrop((x: number, y: number, hostPaths: string[]) => {
+        reportFailure(this.handleNativeFileDrop(root, x, y, hostPaths));
+      }, false);
+    }
+    return () => {
+      if (nativeDrop) {
+        OnFileDropOff();
+      }
+      root.removeEventListener('paste', onPaste, true);
+      root.removeEventListener('dragover', onDragOver);
+      root.removeEventListener('drop', onDrop);
+      root.removeEventListener('contextmenu', onContextMenu);
+    };
+  }
 
   handleKeyEvent(event: KeyboardEvent): boolean {
     const intent = classifyTerminalClipboardKey(event);
@@ -102,6 +166,60 @@ export class TerminalClipboard {
     }
     event.preventDefault();
     await this.pasteFiles(files);
+  }
+
+  // The Wails runtime cancels every external file drop at the window, so the
+  // terminal claims the drop itself and treats the files as pasted.
+  handleDragOver(event: DragEvent): void {
+    if (!isFileDrag(event)) {
+      return;
+    }
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'copy';
+    }
+  }
+
+  async handleDrop(event: DragEvent): Promise<void> {
+    if (!isFileDrag(event)) {
+      return;
+    }
+    event.preventDefault();
+    if (isNativeFileDropActive()) {
+      return;
+    }
+    const files = droppedFiles(event);
+    if (files.length > 0) {
+      await this.pasteFiles(files);
+    }
+  }
+
+  // The native drop reports window coordinates; only a drop that lands on the
+  // terminal is taken as input for it. A host-side tab (orchestrator, Local,
+  // Contribute) already sees the host file, so it gets the path itself; a
+  // pod-side tab gets a copy inside the pod.
+  async handleNativeFileDrop(
+    root: HTMLDivElement,
+    x: number,
+    y: number,
+    hostPaths: string[],
+  ): Promise<void> {
+    if (hostPaths.length === 0 || !isTerminalPasteTarget(root, document.elementFromPoint(x, y))) {
+      return;
+    }
+    const sessionId = store.getState().terminal.sessionId;
+    if (sessionId <= 0) {
+      return;
+    }
+    const paths =
+      terminalOriginForSession(store.getState(), sessionId).kind === 'host'
+        ? hostPaths.map(shellEscapeHostPath)
+        : await uploadDroppedPaths(sessionId, hostPaths);
+    if (paths.length === 0) {
+      return;
+    }
+    await SendSessionInput(sessionId, `${paths.join(' ')} `);
+    this.deps.focusTerminalSoon();
   }
 
   // Without a selection only the Shift chord is consumed, so Ctrl+C still interrupts.

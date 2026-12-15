@@ -69,6 +69,10 @@ func (a *App) SavePastedFile(sessionID int, payload terminal.PastedFilePayload) 
 	return a.terminal.SavePastedFile(sessionID, payload)
 }
 
+func (a *App) SaveDroppedFile(sessionID int, path string) (terminal.PastedFileResult, error) {
+	return a.terminal.SaveDroppedFile(sessionID, path)
+}
+
 func (a *App) SendSessionInput(sessionID int, data string) error {
 	return a.terminal.SendSessionInput(sessionID, data)
 }

@@ -131,6 +131,7 @@ RevertPinVersion(#): Promise<#>
 RunHostArtifact(#,string): Promise<void>
 RunOrchestratorOutputOnHost(string,string): Promise<void>
 SaveAWSCloudProviderAlias(#): Promise<#>
+SaveDroppedFile(number,string): Promise<#>
 SaveERunConfig(#): Promise<#>
 SaveEnvironmentConfig(#,#): Promise<#>
 SaveGatewayCredential(string): Promise<#>
