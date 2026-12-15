@@ -1,4 +1,4 @@
-# 175 bound methods
+# 176 bound methods
 AddReviewer(S6352e5242a) (S6cec89cb67, error)
 AdvanceMergeQueue(S666b04c207) (Sf6c65a634e, error)
 ApplyPinVersion(S47452a445a, string) (Sfb62737d4d, error)
@@ -52,6 +52,7 @@ InvestigateFailure(string, string, string, int, int) (S7b357fafae, error)
 IsContributeEligible(S47452a445a) (bool)
 KillSession(int) (bool)
 ListAgentOutputs(S47452a445a) (Sadddbdf731, error)
+ListCodexModels() ([]string, error)
 ListDeploys() ([]Sae1059ee48)
 ListEnvironmentExposures(S47452a445a) (S5291c58d4f, error)
 ListEnvironmentServices(S47452a445a) (S5cb452a38a, error)

@@ -151,7 +151,7 @@ export class OrchestratorDialog {
     return this.locator(mode).getByRole('combobox', { name: 'Model', exact: true });
   }
 
-  async setGatewayModel(
+  async setModelOption(
     label: string,
     mode: 'New orchestrator' | 'Edit orchestrator' = 'New orchestrator',
   ): Promise<void> {
@@ -159,7 +159,7 @@ export class OrchestratorDialog {
     await this.page.getByRole('option', { name: label, exact: true }).click();
   }
 
-  async gatewayModelOptionNames(
+  async modelOptionNames(
     mode: 'New orchestrator' | 'Edit orchestrator' = 'New orchestrator',
   ): Promise<string[]> {
     await this.modelTrigger(mode).click();

@@ -52,6 +52,7 @@ InvestigateFailure(string,string,string,number,number): Promise<#>
 IsContributeEligible(#): Promise<boolean>
 KillSession(number): Promise<boolean>
 ListAgentOutputs(#): Promise<#>
+ListCodexModels(): Promise<Array<string>>
 ListDeploys(): Promise<Array<#>>
 ListEnvironmentExposures(#): Promise<#>
 ListEnvironmentServices(#): Promise<#>

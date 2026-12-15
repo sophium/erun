@@ -55,6 +55,10 @@ func main() {
 	case "erun":
 		runErunStub(name, args)
 	case "codex":
+		if len(args) == 2 && args[0] == "debug" && args[1] == "models" {
+			fmt.Println(`{"models":[{"slug":"example-model","visibility":"list"},{"slug":"private-model","visibility":"hide"},{"slug":"second-model","visibility":"list"}]}`)
+			return
+		}
 		if len(args) < 2 || args[0] != "resume" || args[1] != "--last" {
 			os.Exit(1)
 		}

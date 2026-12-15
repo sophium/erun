@@ -24,7 +24,7 @@ const CATALOG = {
 const DRIVEABLE_MODELS = ['acme/coder-large', 'acme/coder-small'];
 
 test.describe('the orchestrator dialog sets how its session launches', () => {
-  test('Codex keeps its provider and model after reopening without Claude settings', async ({
+  test('Codex lists visible CLI models and retains the selection after reopening', async ({
     app,
   }) => {
     const name = 'codex-orchestrator-test';
@@ -36,14 +36,20 @@ test.describe('the orchestrator dialog sets how its session launches', () => {
       await dialog.modelInput().fill('sonnet');
       await dialog.chooseCodex();
       await expect(dialog.gatewayCheckbox()).toHaveCount(0);
-      await expect(dialog.modelInput()).toHaveValue('');
+      await expect(dialog.modelTrigger()).toBeEnabled();
+      expect(await dialog.modelOptionNames()).toEqual([
+        'Codex default',
+        'example-model',
+        'second-model',
+        'Custom model…',
+      ]);
       await expect(dialog.reasoningTrigger()).toHaveText('Codex default');
-      await dialog.modelInput().fill('example-model');
+      await dialog.setModelOption('example-model');
       await dialog.create(name);
       await dialog.waitForClosed();
       await app.sidebar.openOrchestratorDialog(name);
       await expect(dialog.providerTrigger('Edit orchestrator')).toHaveText('Codex CLI');
-      await expect(dialog.modelInput('Edit orchestrator')).toHaveValue('example-model');
+      await expect(dialog.modelTrigger('Edit orchestrator')).toHaveText('example-model');
       await dialog.cancel('Edit orchestrator');
     } finally {
       removeOrchestrator(name);
@@ -183,13 +189,13 @@ test.describe('the orchestrator dialog sets how its session launches', () => {
       await expect(app.orchestratorDialog.modelTrigger()).toHaveText(
         `Default (${CATALOG.defaultModel})`,
       );
-      expect(await app.orchestratorDialog.gatewayModelOptionNames()).toEqual([
+      expect(await app.orchestratorDialog.modelOptionNames()).toEqual([
         `Default (${CATALOG.defaultModel})`,
         ...DRIVEABLE_MODELS,
       ]);
 
       const chosen = DRIVEABLE_MODELS[0] ?? '';
-      await app.orchestratorDialog.setGatewayModel(chosen);
+      await app.orchestratorDialog.setModelOption(chosen);
       await app.orchestratorDialog.create(name);
       await app.orchestratorDialog.waitForClosed();
 
@@ -385,7 +391,7 @@ test.describe('the orchestrator dialog reports what the gateway catalog cannot o
         `The gateway cannot drive ${UNDRIVEABLE_MODEL}`,
       );
 
-      await app.orchestratorDialog.setGatewayModel(DRIVEABLE_MODELS[0] ?? '', mode);
+      await app.orchestratorDialog.setModelOption(DRIVEABLE_MODELS[0] ?? '', mode);
       await expect(app.orchestratorDialog.modelTrigger(mode)).toHaveAttribute(
         'aria-invalid',
         'false',

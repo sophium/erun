@@ -433,6 +433,7 @@ function writeStubBinary(name: string): void {
   } else if (name === 'codex') {
     body = [
       ...stubRegisterPreamble(name),
+      `if [ "$1" = debug ] && [ "$2" = models ]; then echo '{"models":[{"slug":"example-model","visibility":"list"},{"slug":"private-model","visibility":"hide"},{"slug":"second-model","visibility":"list"}]}'; exit 0; fi`,
       '[ "$1" = resume ] && [ "$2" = --last ] || exit 1',
       'register_stub',
       "printf 'codex@playwright:~$ \\n'",
