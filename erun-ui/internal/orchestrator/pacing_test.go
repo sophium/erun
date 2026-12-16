@@ -223,7 +223,7 @@ func TestOrchestratorPacingCapsAfterRepeatedSilenceAndRearmsOnFreshBusy(t *testi
 	app.orchestrators["agent"] = &orchestratorSession{id: "agent", serial: 5, name: "agent", startedAt: longAgo}
 
 	for i := 0; i < orchestratorPacingMaxNudges; i++ {
-		app.ReconcileOrchestratorPacing()
+		app.reconcileOrchestratorPacingOne(app.orchestratorPacingRows()[0], longAgo.Add(time.Duration(i+1)*orchestratorPacingStaleAfter), false)
 	}
 	_, unlock := lockTerminalForTest(app)
 	count := app.orchestrators["agent"].pacingNudgeCount
@@ -260,7 +260,7 @@ func TestOrchestratorPacingCapsAfterRepeatedSilenceAndRearmsOnFreshBusy(t *testi
 	lastNudgeAtUnix := app.orchestrators["agent"].pacingLastNudgeAtUnix
 	unlock()
 	writeOrchestratorActivity(t, "agent", orchestratorActivity{Busy: true, AtUnix: lastNudgeAtUnix + 10})
-	app.ReconcileOrchestratorPacing()
+	app.reconcileOrchestratorPacingOne(app.orchestratorPacingRows()[0], time.Unix(lastNudgeAtUnix+11, 0), false)
 	_, unlock = lockTerminalForTest(app)
 	capped = app.orchestrators["agent"].pacingCapped
 	count = app.orchestrators["agent"].pacingNudgeCount
@@ -347,7 +347,7 @@ func TestOrchestratorPacingStillCapsWithoutAFreshReply(t *testing.T) {
 	app.orchestrators["agent"] = &orchestratorSession{id: "agent", serial: 5, name: "agent", startedAt: longAgo}
 
 	for i := 0; i < orchestratorPacingMaxNudges+1; i++ {
-		app.ReconcileOrchestratorPacing()
+		app.reconcileOrchestratorPacingOne(app.orchestratorPacingRows()[0], longAgo.Add(time.Duration(i+1)*orchestratorPacingStaleAfter), false)
 	}
 
 	_, unlock := lockTerminalForTest(app)
@@ -393,7 +393,7 @@ func TestSendOrchestratorPacingNudgeSkipsWhilePaneBeingTypedInto(t *testing.T) {
 
 	managed.typed()
 
-	app.ReconcileOrchestratorPacing()
+	app.reconcileOrchestratorPacingOne(app.orchestratorPacingRows()[0], time.Now().Add(orchestratorPacingStaleAfter), false)
 	if got := session.Calls(); len(got) != len(firstCalls) {
 		t.Fatalf("a pane being typed into must not receive a pacing nudge, got extra writes %v", got[len(firstCalls):])
 	}
@@ -451,4 +451,24 @@ func requireOrchestratorInfo(t *testing.T, app *testApp, id string) Info {
 	}
 	t.Fatalf("ListOrchestrators did not list %q", id)
 	return Info{}
+}
+
+func TestPacingWaitsBetweenNudgesWithoutActivityHooks(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	app := newTestApp(testDeps{})
+	app.terminals.seed("agent", 5, newCallRecordingSession())
+	now := time.Now()
+	app.orchestrators["agent"] = &orchestratorSession{id: "agent", serial: 5, startedAt: now.Add(-time.Hour)}
+	check := func(at time.Time, want orchestratorPacingDecision) {
+		t.Helper()
+		got, _ := app.reconcileOrchestratorPacingOne(app.orchestratorPacingRows()[0], at, false)
+		if got != want {
+			t.Fatalf("after %v: got %v, want %v", at.Sub(now), got, want)
+		}
+	}
+	check(now, orchestratorPacingNudge)
+	check(now.Add(15*time.Second), orchestratorPacingNone)
+	check(now.Add(orchestratorPacingStaleAfter-time.Millisecond), orchestratorPacingNone)
+	check(now.Add(orchestratorPacingStaleAfter), orchestratorPacingNudge)
 }

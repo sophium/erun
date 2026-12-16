@@ -77,9 +77,18 @@ func orchestratorActivityDir() string {
 // so the hook resolves its id from ERUN_ORCHESTRATOR_ID at run time. It uses node
 // because PowerShell, the Windows hook shell, misparses POSIX test syntax.
 func orchestratorActivityHookCommand(busy bool) string {
+	return activityCommandFor(busy, "")
+}
+
+func activityCommandFor(busy bool, workspaceID string) string {
+	id := "process.env.ERUN_ORCHESTRATOR_ID"
+	// A private Codex workspace knows its owner even if the hook environment is filtered.
+	if workspaceID != "" {
+		id = strings.ReplaceAll(strconv.Quote(workspaceID), "'", `\u0027`)
+	}
 	dir := filepath.ToSlash(orchestratorActivityDir())
 	state := strconv.FormatBool(busy)
-	script := `try{const id=process.env.ERUN_ORCHESTRATOR_ID;if(id){const fs=require("fs");` +
+	script := `try{const id=` + id + `;if(id){const fs=require("fs");` +
 		`fs.mkdirSync("` + dir + `",{recursive:true});` +
 		`fs.writeFileSync("` + dir + `/"+id+".json",JSON.stringify({busy:` + state + `,atUnix:Math.floor(Date.now()/1000)}));` +
 		`}}catch(e){}`
@@ -119,16 +128,16 @@ func isOrchestratorActivityHookBlock(block any) bool {
 	return false
 }
 
-func orchestratorActivityHookBlock(busy bool) []any {
+func orchestratorActivityHookBlock(busy bool, workspaceID string) []any {
 	return []any{map[string]any{
-		"hooks": []any{map[string]any{"type": "command", "command": orchestratorActivityHookCommand(busy)}},
+		"hooks": []any{map[string]any{"type": "command", "command": activityCommandFor(busy, workspaceID)}},
 	}}
 }
 
 // orchestratorActivityHooks also installs the busy report on tool-call events so a
 // long turn keeps renewing it.
 func orchestratorActivityHooks() (busyHook, idleHook []any) {
-	return orchestratorActivityHookBlock(true), orchestratorActivityHookBlock(false)
+	return orchestratorActivityHookBlock(true, ""), orchestratorActivityHookBlock(false, "")
 }
 
 // mergeOrchestratorHookBlocks preserves the operator's hooks on a shared event and

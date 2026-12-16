@@ -45,6 +45,7 @@ type orchestratorSession struct {
 	shellRunning          bool
 	shellCommand          string
 	shellStartedAtUnix    int64
+	pacingLastInput       time.Time
 	pacingNudgeCount      int
 	pacingCapped          bool
 	pacingLastNudgeAtUnix int64

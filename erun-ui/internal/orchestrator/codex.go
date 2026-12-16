@@ -93,13 +93,13 @@ func (s *Service) prepareCodexWorkspace(id string) (string, error) {
 	if err = installCodexAgents(local, s.d.AgentsSource()); err != nil {
 		s.emitAppNotification("warning", "Codex roles unavailable. Check the erun agent sources and restart. "+err.Error())
 	}
-	if err = writeCodexHooks(filepath.Join(local, "hooks.json")); err != nil {
+	if err = writeCodexHooks(filepath.Join(local, "hooks.json"), id); err != nil {
 		return "", err
 	}
 	return dir, nil
 }
 
-func writeCodexHooks(path string) error {
+func writeCodexHooks(path, id string) error {
 	config := map[string]any{}
 	data, err := os.ReadFile(path)
 	if err == nil {
@@ -116,7 +116,7 @@ func writeCodexHooks(path string) error {
 		}
 		hooks = map[string]any{}
 	}
-	busy, idle := orchestratorActivityHooks()
+	busy, idle := orchestratorActivityHookBlock(true, id), orchestratorActivityHookBlock(false, id)
 	for event, block := range map[string][]any{"UserPromptSubmit": busy, "PreToolUse": busy, "PostToolUse": busy, "Stop": idle} {
 		hooks[event] = mergeOrchestratorHookBlocks(hooks[event], block, isOrchestratorActivityHookBlock)
 	}

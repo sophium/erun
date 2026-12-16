@@ -111,3 +111,12 @@ func TestCodexAgentRefreshKeepsOperatorEdits(t *testing.T) {
 		}
 	}
 }
+
+func TestCodexActivityHookUsesWorkspaceIdentity(t *testing.T) {
+	for _, busy := range []bool{true, false} {
+		command := hookCommandText(t, orchestratorActivityHookBlock(busy, "agent-one"))
+		if !strings.Contains(command, `const id="agent-one";`) || !orchestratorHookCommandIsPortable(command) {
+			t.Fatalf("expected a portable hook bound to the workspace: %s", command)
+		}
+	}
+}
