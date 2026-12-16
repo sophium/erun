@@ -177,7 +177,8 @@ func tomlString(value string) string {
 
 // CodexArgs supplies per-launch stdio proxies without editing the user's config.
 func CodexArgs(launch orchcmd.OrchestratorLaunch, path string) ([]string, error) {
-	args := []string{"resume", "--last"}
+	// Keep history in xterm so wheel and trackpad scrolling work in the desktop pane.
+	args := []string{"resume", "--last", "--no-alt-screen"}
 	if launch.Model != "" {
 		args = append(args, "--model", launch.Model)
 	}
