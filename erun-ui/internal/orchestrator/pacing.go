@@ -354,9 +354,11 @@ func (s *Service) sendOrchestratorPacingNudge(id string, serial int, now time.Ti
 }
 
 // writeOrchestratorPacingNudge submits with a separate, settled carriage return;
-// a combined write risks the CR being read as pasted text.
+// a combined write risks the CR being read as pasted text. The text goes as one
+// paste: typed keystrokes that a busy program reads back in a burst make it take
+// the CR as a newline, and the nudge piles up unsent.
 func (s *Service) writeOrchestratorPacingNudge(managed Terminal) bool {
-	if !managed.WriteIfOpen(getOrchestratorWhipConfig().Message) {
+	if !managed.PasteIfOpen(getOrchestratorWhipConfig().Message) {
 		return false
 	}
 	time.Sleep(orchestratorPacingNudgeSettle)

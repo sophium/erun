@@ -23,6 +23,8 @@ import {
 import {
   closeOrchestratorDialog,
   type OrchestratorAlias,
+  type OrchestratorDirectoryRef,
+  type OrchestratorDirectoryRole,
   type OrchestratorEnvRef,
   type OrchestratorEnvRole,
   type OrchestratorInfo,
@@ -36,6 +38,7 @@ import {
   orchestratorAliasValue,
 } from '@/components/app/OrchestratorDialog.Alias.helpers';
 import { DirectoriesField } from '@/components/app/OrchestratorDialog.Directories';
+import { useOrchestratorDirectories } from '@/components/app/OrchestratorDialog.Directories.hooks';
 import { EnvironmentsField } from '@/components/app/OrchestratorDialog.Environments';
 import {
   type EnvCandidate,
@@ -70,9 +73,10 @@ interface OrchestratorForm {
   toggle: (candidate: EnvCandidate, checked: boolean) => void;
   setDirectory: (ref: OrchestratorEnvRef, directory: string) => void;
   setRole: (ref: OrchestratorEnvRef, role: OrchestratorEnvRole) => void;
-  directories: string[];
+  directories: OrchestratorDirectoryRef[];
   addDirectory: (directory: string) => void;
   removeDirectory: (directory: string) => void;
+  setDirectoryRoles: (directory: string, roles: OrchestratorDirectoryRole[]) => void;
   submit: () => void;
 }
 
@@ -83,8 +87,9 @@ function useOrchestratorForm(open: boolean, editing: OrchestratorInfo | null): O
   const [alias, setAlias] = React.useState<OrchestratorAlias>('');
   const [aliasChoices, setAliasChoices] = React.useState<string[]>([]);
   const [selected, setSelected] = React.useState<OrchestratorEnvRef[]>([]);
-  const [directories, setDirectories] = React.useState<string[]>([]);
   const launch = useOrchestratorLaunchForm(open, editing);
+  const { directories, addDirectory, removeDirectory, setDirectoryRoles } =
+    useOrchestratorDirectories(open, editing);
 
   React.useEffect(() => {
     if (!open) {
@@ -94,7 +99,6 @@ function useOrchestratorForm(open: boolean, editing: OrchestratorInfo | null): O
     // Seed from the stored value so an alias the host no longer resolves still shows.
     setAlias(editing?.alias ?? '');
     setSelected(editing ? editing.environments.map((env) => ({ ...env })) : []);
-    setDirectories(editing ? [...editing.directories] : []);
     void ListOrchestratorEnvCandidates().then((list) => {
       // The Wails binding types requiredRole as a plain string.
       setCandidates(list as EnvCandidate[]);
@@ -145,14 +149,6 @@ function useOrchestratorForm(open: boolean, editing: OrchestratorInfo | null): O
     );
   };
 
-  // Deduped, like the backend.
-  const addDirectory = (directory: string): void => {
-    setDirectories((current) => (current.includes(directory) ? current : [...current, directory]));
-  };
-  const removeDirectory = (directory: string): void => {
-    setDirectories((current) => current.filter((entry) => entry !== directory));
-  };
-
   const submit = (): void => {
     const settings = orchestratorLaunchSettingsToSave(launch.settings);
     if (editing) {
@@ -177,6 +173,7 @@ function useOrchestratorForm(open: boolean, editing: OrchestratorInfo | null): O
     directories,
     addDirectory,
     removeDirectory,
+    setDirectoryRoles,
     submit,
   };
 }
@@ -232,7 +229,10 @@ export function OrchestratorDialog(): React.ReactElement {
 }
 
 // A directory of its own counts as scope.
-function orchestratorScopeIsEmpty(selected: OrchestratorEnvRef[], directories: string[]): boolean {
+function orchestratorScopeIsEmpty(
+  selected: OrchestratorEnvRef[],
+  directories: OrchestratorDirectoryRef[],
+): boolean {
   return selected.length === 0 && directories.length === 0;
 }
 
@@ -286,6 +286,7 @@ function OrchestratorForm({
           disabled={busy}
           onAdd={form.addDirectory}
           onRemove={form.removeDirectory}
+          onRolesChange={form.setDirectoryRoles}
         />
         {editing && !editing.transient ? (
           <OrchestratorGuidanceSection orchestratorId={editing.id} />

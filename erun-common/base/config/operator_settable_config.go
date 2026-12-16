@@ -18,6 +18,10 @@ var OperatorSettableConfigFields = []OperatorSettableConfigField{
 		Token: "orchestratorenvrole",
 	},
 	{
+		Name:  "OrchestratorDirectoryConfig.Roles",
+		Token: "orchestratordirectoryroles",
+	},
+	{
 		Name:  "EnvConfig.Hosted",
 		Token: "hostedenvironment",
 	},

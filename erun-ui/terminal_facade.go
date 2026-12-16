@@ -155,6 +155,9 @@ func (a *App) newTerminalService() *terminal.Service {
 		SavePastedFile: func(params terminal.PasteParams) (string, error) {
 			return a.deps.savePastedFile(params)
 		},
+		SaveHostPastedFile: func(params terminal.PasteParams) (string, error) {
+			return a.deps.saveHostPastedFile(params)
+		},
 		LoadDiff: func(ctx context.Context, endpoint, bearer string, options uimodel.DiffOptions) (model.DiffResult, error) {
 			return a.deps.loadDiff(ctx, endpoint, bearer, options)
 		},

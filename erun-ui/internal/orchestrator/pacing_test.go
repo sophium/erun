@@ -126,6 +126,40 @@ func TestReconcileOrchestratorPacingNudgesAQuietSession(t *testing.T) {
 	}
 }
 
+// A program that reads typed keystrokes back in a burst (Codex, when its event
+// loop falls behind) takes the CR after them as a newline, so unframed nudges
+// pile up in its composer unsent. Framed as one paste, the CR stays Enter.
+func TestPacingNudgeIntoABracketedPasteSessionArrivesAsOnePaste(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	orig := orchestratorPacingNudgeSettle
+	orchestratorPacingNudgeSettle = 0
+	defer func() { orchestratorPacingNudgeSettle = orig }()
+
+	app := newTestApp(testDeps{})
+	session := newCallRecordingSession()
+	app.terminals.seed("codex", 7, session).bracketedPaste = true
+	app.orchestrators["codex"] = &orchestratorSession{
+		id:        "codex",
+		serial:    7,
+		name:      "codex",
+		startedAt: time.Now().Add(-orchestratorPacingStaleAfter - time.Minute),
+	}
+
+	app.ReconcileOrchestratorPacing()
+
+	calls := session.Calls()
+	if len(calls) != 2 {
+		t.Fatalf("expected the paste, then a separate CR, got %q", calls)
+	}
+	if want := "\x1b[200~" + orchestratorPacingNudgeText + "\x1b[201~"; calls[0] != want {
+		t.Fatalf("first write = %q, want the pacing text framed as one bracketed paste", calls[0])
+	}
+	if calls[1] != "\r" {
+		t.Fatalf("second write = %q, want a bare carriage return outside the paste", calls[1])
+	}
+}
+
 func TestReconcileOrchestratorPacingSkipsFreshAndTransient(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("HOME", t.TempDir())

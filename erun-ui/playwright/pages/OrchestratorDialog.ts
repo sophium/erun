@@ -85,6 +85,15 @@ export class OrchestratorDialog {
     return this.locator(mode).getByRole('button', { name: `Remove ${directory}` });
   }
 
+  // Label matches OrchestratorDialog.Directories.tsx's per-directory role checkbox.
+  directoryRoleCheckbox(
+    directory: string,
+    role: 'Code' | 'Build',
+    mode: 'New orchestrator' | 'Edit orchestrator' = 'New orchestrator',
+  ): Locator {
+    return this.locator(mode).getByRole('checkbox', { name: `${role} role for ${directory}` });
+  }
+
   // Id matches OrchestratorDialog.Environments.helpers.ts's envRoleFieldId.
   envRoleTrigger(tenant: string, environment: string): Locator {
     return this.page.locator(`#orchestrator-env-role-${tenant}-${environment}`);

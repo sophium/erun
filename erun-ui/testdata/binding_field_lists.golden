@@ -17,7 +17,7 @@ CloseSession(number): Promise<void>
 ConfirmWindowClose(): Promise<void>
 ConnectERunPlatform(#): Promise<#>
 ConsumeInterruptedActivityNotice(): Promise<Array<#>>
-CreateOrchestrator(string,Array<#>,Array<string>,string,#): Promise<#>
+CreateOrchestrator(string,Array<#>,Array<#>,string,#): Promise<#>
 CreatePlatformContext(#): Promise<#>
 CreateReview(#): Promise<#>
 CreateReviewComment(#): Promise<#>
@@ -171,7 +171,7 @@ TenantReviewCreateCapability(string): Promise<#>
 TriggerEnvironmentActivitySweep(): Promise<void>
 UnexposeEnvironment(#): Promise<#>
 UnresolveReviewComment(#): Promise<#>
-UpdateOrchestrator(string,string,Array<#>,Array<string>,string,#): Promise<#>
+UpdateOrchestrator(string,string,Array<#>,Array<#>,string,#): Promise<#>
 UploadHostedDefinition(string,string): Promise<#>
 WhipNow(Array<#>): Promise<#>
 WhipTargets(): Promise<#>
@@ -217,6 +217,8 @@ class {data: string; mimeType?: string; name?: string}
 class {defaultTenant: string; cloudProviders?: #[]; cloudContexts?: #[]; openRouter?: #; openRouterDefaults?: #}
 class {describe: string; apiHost: string; tenantId: string; environmentId: string; definitionRevision: number; localChange: #; drift?: #}
 class {dir: string; entries: #[]; total: number; truncated: boolean}
+class {directory: string; roles: string[]}
+class {directory: string; roles: string[]}
 class {durationSeconds: number; failed?: boolean; cgroup?: #; topSteps?: #[]; totalStepCount?: number; truncatedStepCount?: number}
 class {enabled: boolean; localPort: number; publicKeyPath: string; workspaceSyncEnabled: boolean; workspaceSyncLocalPath?: string; workspaceSyncStatus?: string; workspaceSyncStatusMessage?: string}
 class {environmentId: string; name: string; type: string; contextId?: string; kubernetesContext?: string; runtimeVersion?: string; status: string; provisionError?: string; deployedVersion?: string; deleteError?: string}
@@ -230,7 +232,7 @@ class {id: string; command: string; tenant: string; environment: string; version
 class {id: string; context?: number; requiresReasoningEcho?: boolean}
 class {id: string; displayName?: string; description?: string; context?: number}
 class {id: string; label: string; count: number; memory: string; memoryMiB: number; reclaim?: string; reclaimLabel?: string}
-class {id: string; name: string; environments: #[]; tenants: string[]; directories: string[]; sessionId: number; status: string; busy: boolean; busyAtUnix?: number; transient: boolean; shellRunning: boolean; shellCommand?: string; shellStartedAtUnix?: number; nudgeCount: number; nudgeCapped: boolean; lastNudgeAtUnix?: number; autoNudgeCount: number; lastAutoNudgeAtUnix?: number; whipCount: number; lastWhipAtUnix?: number; lastCappedAtUnix?: number; nudgeHistoryUnreadable?: boolean; pacingUnreachable?: boolean; restartRequired: boolean; roleChanged: boolean; alias?: string; provider?: string; useGateway?: boolean; model?: string; effort?: string; launchSettingsChanged: boolean}
+class {id: string; name: string; environments: #[]; tenants: string[]; directories: string[]; directoryRefs: #[]; sessionId: number; status: string; busy: boolean; busyAtUnix?: number; transient: boolean; shellRunning: boolean; shellCommand?: string; shellStartedAtUnix?: number; nudgeCount: number; nudgeCapped: boolean; lastNudgeAtUnix?: number; autoNudgeCount: number; lastAutoNudgeAtUnix?: number; whipCount: number; lastWhipAtUnix?: number; lastCappedAtUnix?: number; nudgeHistoryUnreadable?: boolean; pacingUnreachable?: boolean; restartRequired: boolean; roleChanged: boolean; alias?: string; provider?: string; useGateway?: boolean; model?: string; effort?: string; launchSettingsChanged: boolean}
 class {id: string; name: string; state: string; kind?: string; agentTool?: string; command?: string[]; dir?: string; exitCode?: number; startedAtUnix?: number; endedAtUnix?: number; progress?: #}
 class {id: string; name: string}
 class {id: string; running: boolean; program?: string}

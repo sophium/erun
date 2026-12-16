@@ -95,3 +95,23 @@ func testListWithOrchestratorDirectories(t *testing.T) {
 	}
 	golden.Equal(t, "list/with_orchestrator_directories", normalize.Apply(result.Combined))
 }
+
+func testListWithOrchestratorDirectoryRoles(t *testing.T) {
+	// A directory may declare several roles; one with none prints its path alone.
+	setup := env.New(t)
+	seedOrchestratorsWithEnvRoles(t, setup, []orchestratorSeed{
+		{
+			id:          "host",
+			name:        "Host",
+			directories: []string{"/opt/operator/erun", "/opt/operator/notes"},
+			directoryRoles: map[string][]string{
+				"/opt/operator/erun": {"code", "build"},
+			},
+		},
+	})
+	result := erun.Run(t, []string{"list"}, erun.RunOptions{Cwd: setup.Cwd, Env: setup.Env()})
+	if result.ExitCode != 0 {
+		t.Fatalf("exit %d: %s", result.ExitCode, result.Combined)
+	}
+	golden.Equal(t, "list/with_orchestrator_directory_roles", normalize.Apply(result.Combined))
+}

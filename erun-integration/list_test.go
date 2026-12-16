@@ -65,6 +65,7 @@ func TestList(t *testing.T) {
 		{"with_orchestrator_runtime_role_on_a_runtime_type_environment", testListWithOrchestratorRuntimeRoleOnARuntimeTypeEnvironment},
 		{"with_orchestrator_pairing_invalid_before_the_role_gate_existed", testListWithOrchestratorPairingInvalidBeforeTheRoleGateExisted},
 		{"with_orchestrator_directories", testListWithOrchestratorDirectories},
+		{"with_orchestrator_directory_roles", testListWithOrchestratorDirectoryRoles},
 		{"corrupted_env_config_errors", testListCorruptedEnvConfigErrors},
 		{"corrupted_tenant_config_errors", testListCorruptedTenantConfigErrors},
 		{"tenant_api_url_and_envless_tenant", testListTenantAPIURLAndEnvlessTenant},
@@ -437,6 +438,8 @@ type orchestratorSeed struct {
 	environments []orchestratorEnvSeed
 	// directories are the orchestrator's own paths, belonging to no environment.
 	directories []string
+	// directoryRoles writes a roles list under the directory it names.
+	directoryRoles map[string][]string
 	// alias empty writes no key, so older goldens are unchanged.
 	alias string
 	// Zero values write no key, as for alias.
@@ -506,6 +509,9 @@ func writeOrchestratorSeedLinks(sb *strings.Builder, orchestrator orchestratorSe
 		sb.WriteString("    directories:\n")
 		for _, directory := range orchestrator.directories {
 			sb.WriteString("      - directory: " + directory + "\n")
+			if roles := orchestrator.directoryRoles[directory]; len(roles) > 0 {
+				sb.WriteString("        roles: [" + strings.Join(roles, ", ") + "]\n")
+			}
 		}
 	}
 }

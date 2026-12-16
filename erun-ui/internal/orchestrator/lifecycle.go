@@ -11,7 +11,7 @@ import (
 )
 
 // CreateOrchestrator persists a new, stopped orchestrator and wires each env's review directory.
-func (s *Service) CreateOrchestrator(name string, envs []EnvInput, dirs []string, alias string, launch LaunchInput) (Info, error) {
+func (s *Service) CreateOrchestrator(name string, envs []EnvInput, dirs []DirectoryInput, alias string, launch LaunchInput) (Info, error) {
 	refs, dirRefs, err := s.resolveOrchestratorScope(envs, dirs)
 	if err != nil {
 		return Info{}, err
@@ -39,7 +39,7 @@ func (s *Service) CreateOrchestrator(name string, envs []EnvInput, dirs []string
 
 // UpdateOrchestrator replaces the whole entry, so every field comes from the caller:
 // the dialog must send back what it was shown, including terminal-set values.
-func (s *Service) UpdateOrchestrator(id, name string, envs []EnvInput, dirs []string, alias string, launch LaunchInput) (Info, error) {
+func (s *Service) UpdateOrchestrator(id, name string, envs []EnvInput, dirs []DirectoryInput, alias string, launch LaunchInput) (Info, error) {
 	id = strings.TrimSpace(id)
 	refs, dirRefs, err := s.resolveOrchestratorScope(envs, dirs)
 	if err != nil {

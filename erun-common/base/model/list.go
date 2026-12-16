@@ -14,6 +14,8 @@ type ListOrchestratorResult struct {
 	Effort     string `json:"effort,omitempty"`
 	// Directories are the orchestrator's own paths outside any environment.
 	Directories []string `json:"directories,omitempty"`
+	// DirectoryRoles holds the declared roles of each directory that has any, keyed by path.
+	DirectoryRoles map[string][]OrchestratorEnvRole `json:"directoryRoles,omitempty"`
 }
 
 // ListOrchestratorEnvResult is the `erun list` view of one OrchestratorEnvConfig link.

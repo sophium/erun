@@ -50,7 +50,7 @@ func writeOrchestratorEntry(ctx core.Context, orchestrator modelpkg.ListOrchestr
 			}
 		}
 	}
-	return writeOrchestratorDirectories(ctx, orchestrator.Directories)
+	return writeOrchestratorDirectories(ctx, orchestrator.Directories, orchestrator.DirectoryRoles)
 }
 
 // writeOrchestratorAlias prints nothing when unset; the default is not a setting.
@@ -85,7 +85,7 @@ func writeOrchestratorLaunchSettings(ctx core.Context, orchestrator modelpkg.Lis
 	return nil
 }
 
-func writeOrchestratorDirectories(ctx core.Context, directories []string) error {
+func writeOrchestratorDirectories(ctx core.Context, directories []string, roles map[string][]modelpkg.OrchestratorEnvRole) error {
 	if len(directories) == 0 {
 		return nil
 	}
@@ -93,7 +93,15 @@ func writeOrchestratorDirectories(ctx core.Context, directories []string) error 
 		return err
 	}
 	for _, directory := range directories {
-		if _, err := fmt.Fprintf(ctx.Stdout, "      - %s\n", directory); err != nil {
+		line := "      - " + directory
+		if declared := roles[directory]; len(declared) > 0 {
+			labels := make([]string, 0, len(declared))
+			for _, role := range declared {
+				labels = append(labels, string(role))
+			}
+			line += " roles=" + strings.Join(labels, ",")
+		}
+		if _, err := fmt.Fprintln(ctx.Stdout, line); err != nil {
 			return err
 		}
 	}

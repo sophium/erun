@@ -27,6 +27,10 @@ type OrchestratorConfig struct {
 // OrchestratorDirectoryConfig is a directory the orchestrator works in directly, belonging to no environment.
 type OrchestratorDirectoryConfig struct {
 	Directory string `yaml:"directory" json:"directory"`
+	// Roles are what the orchestrator does in the directory. It authors and gates in
+	// the same place, so it may declare several; empty is undeclared. Runtime is never
+	// one: there is no pod behind a directory to operate.
+	Roles []model.OrchestratorEnvRole `yaml:"roles,omitempty" json:"roles,omitempty"`
 }
 
 // OrchestratorEnvConfig links an environment to the orchestrator's host directory for it.

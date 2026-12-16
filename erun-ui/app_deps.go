@@ -230,10 +230,18 @@ func withDefaultOrchestratorDeps(deps erunUIDeps) erunUIDeps {
 	return deps
 }
 
-func withDefaultWorkspaceDeps(deps erunUIDeps) erunUIDeps {
+func withDefaultPasteDeps(deps erunUIDeps) erunUIDeps {
 	if deps.savePastedFile == nil {
 		deps.savePastedFile = terminal.SavePastedFileToRuntime
 	}
+	if deps.saveHostPastedFile == nil {
+		deps.saveHostPastedFile = terminal.SavePastedFileToHost
+	}
+	return deps
+}
+
+func withDefaultWorkspaceDeps(deps erunUIDeps) erunUIDeps {
+	deps = withDefaultPasteDeps(deps)
 	if deps.listAgentOutputs == nil {
 		deps.listAgentOutputs = envops.ListAgentOutputsViaRuntime
 	}

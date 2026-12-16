@@ -45,11 +45,13 @@ type Deps struct {
 	RunIDECommand             func(context.Context, StartParams) (string, error)
 	RecordEnvironmentActivity func(model.EnvironmentActivityParams) error
 	SavePastedFile            func(PasteParams) (string, error)
-	LoadDiff                  func(ctx context.Context, endpoint, bearer string, options uimodel.DiffOptions) (model.DiffResult, error)
-	LoadIdleStatus            func(ctx context.Context, endpoint, bearer string) (model.EnvironmentIdleStatus, error)
-	EnsureMCP                 func(context.Context, config.OpenResult) error
-	ReconnectMCP              func(ctx context.Context, result config.OpenResult, onLine func(string)) error
-	DeleteNamespace           kubeapi.NamespaceDeleterFunc
+	// SaveHostPastedFile writes a paste for a session that runs on this machine.
+	SaveHostPastedFile func(PasteParams) (string, error)
+	LoadDiff           func(ctx context.Context, endpoint, bearer string, options uimodel.DiffOptions) (model.DiffResult, error)
+	LoadIdleStatus     func(ctx context.Context, endpoint, bearer string) (model.EnvironmentIdleStatus, error)
+	EnsureMCP          func(context.Context, config.OpenResult) error
+	ReconnectMCP       func(ctx context.Context, result config.OpenResult, onLine func(string)) error
+	DeleteNamespace    kubeapi.NamespaceDeleterFunc
 	// ExecRuntimePod uses kubectl exec rather than the MCP edge, so it works while the edge is down.
 	ExecRuntimePod   func(ctx context.Context, selection uimodel.Selection, script string) (string, error)
 	ProbePodSessions func(uimodel.Selection) ([]PodSession, error)
@@ -148,6 +150,7 @@ func missingSeams(d Deps) []string {
 		{"RunIDECommand", d.RunIDECommand == nil},
 		{"RecordEnvironmentActivity", d.RecordEnvironmentActivity == nil},
 		{"SavePastedFile", d.SavePastedFile == nil},
+		{"SaveHostPastedFile", d.SaveHostPastedFile == nil},
 		{"LoadDiff", d.LoadDiff == nil},
 		{"LoadIdleStatus", d.LoadIdleStatus == nil},
 		{"EnsureMCP", d.EnsureMCP == nil},

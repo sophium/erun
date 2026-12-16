@@ -164,6 +164,8 @@ func (s *Service) tryReconnect(managed *Session, exitReason string) bool {
 	managed.awaitingPostRespawnInput = true
 	// A fresh attach needs the repaint nudge again.
 	managed.repaintNudged = false
+	// The new process states its own paste mode.
+	managed.bracketedPaste = bracketedPasteMode{}
 	s.mu.Unlock()
 	// Clear the row's stopped/failed flag; refusals re-flag on the next failure.
 	if managed.Kind != KindOrchestrator {

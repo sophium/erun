@@ -25,7 +25,7 @@ func TestCodexRestartResumesOnlyItsOwnWorkspace(t *testing.T) {
 	}
 	app.deps.resolveOrchestratorLaunch = testCodexResolver(t)
 	for _, name := range []string{"first", "second"} {
-		info, err := app.CreateOrchestrator(name, nil, []string{t.TempDir()}, "", LaunchInput{Provider: "codex", Model: "example", Effort: "high"})
+		info, err := app.CreateOrchestrator(name, nil, dirInputs(t.TempDir()), "", LaunchInput{Provider: "codex", Model: "example", Effort: "high"})
 		mustNoErr(t, err, "create")
 		started, err := app.StartOrchestrator(info.ID, 80, 24)
 		mustNoErr(t, err, "start")
