@@ -104,6 +104,8 @@ type fakeTerminal struct {
 	closed      bool
 	respawn     func() (PTY, error)
 	lastInputAt time.Time
+	// bracketedPaste stands in for the program having enabled DECSET 2004.
+	bracketedPaste bool
 }
 
 func (t *fakeTerminal) Serial() int { return t.serial }
@@ -118,6 +120,16 @@ func (t *fakeTerminal) Close() {
 	if pty != nil {
 		_ = pty.Close()
 	}
+}
+
+func (t *fakeTerminal) PasteIfOpen(text string) bool {
+	t.owner.mu.Lock()
+	framed := t.bracketedPaste
+	t.owner.mu.Unlock()
+	if framed {
+		text = "\x1b[200~" + text + "\x1b[201~"
+	}
+	return t.WriteIfOpen(text)
 }
 
 func (t *fakeTerminal) WriteIfOpen(text string) bool {

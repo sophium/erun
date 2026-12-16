@@ -218,7 +218,7 @@ export class TerminalClipboard {
     if (paths.length === 0) {
       return;
     }
-    await SendSessionInput(sessionId, `${paths.join(' ')} `);
+    await this.typePaths(sessionId, paths);
     this.deps.focusTerminalSoon();
   }
 
@@ -253,8 +253,20 @@ export class TerminalClipboard {
     if (paths.length === 0) {
       return;
     }
-    await SendSessionInput(sessionId, `${paths.join(' ')} `);
+    await this.typePaths(sessionId, paths);
     this.deps.focusTerminalSoon();
+  }
+
+  // The paths go through xterm's paste, which frames them as one bracketed paste
+  // when the program asked for it, so a program that recognises a pasted image
+  // path (Claude Code, Codex) attaches the image rather than taking it as text.
+  private async typePaths(sessionId: number, paths: string[]): Promise<void> {
+    const terminal = this.deps.getTerminal();
+    if (terminal && store.getState().terminal.sessionId === sessionId) {
+      terminal.paste(paths.join(' '));
+      return;
+    }
+    await SendSessionInput(sessionId, `${paths.join(' ')} `);
   }
 
   private async pasteFromClipboard(): Promise<void> {

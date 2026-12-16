@@ -36,6 +36,7 @@ export function orchestratorLaunchSettingsToSave(
   settings: OrchestratorLaunchSettings,
 ): OrchestratorLaunchSettings {
   return {
+    ...(settings.provider ? { provider: settings.provider } : {}),
     useGateway: settings.useGateway,
     model: orchestratorLaunchValue(settings.model),
     effort: orchestratorLaunchValue(settings.effort),
@@ -51,6 +52,7 @@ export function orchestratorLaunchSettingsOf(
   editing: OrchestratorInfo | null,
 ): OrchestratorLaunchSettings {
   return {
+    ...(editing?.provider ? { provider: editing.provider } : {}),
     useGateway: editing?.useGateway ?? false,
     model: editing?.model ?? '',
     effort: editing?.effort ?? '',

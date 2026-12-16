@@ -6,6 +6,16 @@ import type { UIEnvironmentUsageSnapshot } from '@/uiEnvironmentUsageTypes';
 // OrchestratorEnvRole mirrors Go config.OrchestratorEnvRole; '' is undeclared.
 export type OrchestratorEnvRole = 'code' | 'build' | 'runtime' | '';
 
+// OrchestratorDirectoryRole is a role one of the orchestrator's own directories can
+// take; runtime is not one, since no pod stands behind a directory.
+export type OrchestratorDirectoryRole = 'code' | 'build';
+
+// OrchestratorDirectoryRef mirrors Go DirectoryInput/DirectoryInfo.
+export interface OrchestratorDirectoryRef {
+  directory: string;
+  roles: OrchestratorDirectoryRole[];
+}
+
 // OrchestratorAlias mirrors Go OrchestratorConfig.Alias; '' follows the machine's alias.
 export type OrchestratorAlias = string;
 
@@ -15,7 +25,9 @@ export type OrchestratorUseGateway = boolean;
 export type OrchestratorModel = string;
 export type OrchestratorEffort = string;
 
+export type OrchestratorProvider = 'claude' | 'codex';
 export interface OrchestratorLaunchSettings {
+  provider?: OrchestratorProvider;
   useGateway: OrchestratorUseGateway;
   model: OrchestratorModel;
   effort: OrchestratorEffort;
@@ -39,6 +51,8 @@ export interface OrchestratorInfo {
   environments: OrchestratorEnvRef[];
   tenants: string[];
   directories: string[];
+  // directoryRefs carries each directory with its roles; absent from older reports.
+  directoryRefs?: OrchestratorDirectoryRef[];
   sessionId: number;
   status: string;
   busy: boolean;
@@ -72,6 +86,7 @@ export interface OrchestratorInfo {
   // back unchanged on save.
   alias?: OrchestratorAlias;
   // useGateway/model/effort are absent at their defaults; sent back unchanged on save.
+  provider?: OrchestratorProvider;
   useGateway?: OrchestratorUseGateway;
   model?: OrchestratorModel;
   effort?: OrchestratorEffort;

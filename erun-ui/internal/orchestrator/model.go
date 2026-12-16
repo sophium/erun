@@ -45,6 +45,7 @@ type orchestratorSession struct {
 	shellRunning          bool
 	shellCommand          string
 	shellStartedAtUnix    int64
+	pacingLastInput       time.Time
 	pacingNudgeCount      int
 	pacingCapped          bool
 	pacingLastNudgeAtUnix int64
@@ -70,8 +71,21 @@ type EnvInput struct {
 	Role        model.OrchestratorEnvRole `json:"role"`
 }
 
+// DirectoryInput is one of the orchestrator's own directories as the dialog sends it.
+type DirectoryInput struct {
+	Directory string                      `json:"directory"`
+	Roles     []model.OrchestratorEnvRole `json:"roles"`
+}
+
+// DirectoryInfo is one of the orchestrator's own directories with its declared roles.
+type DirectoryInfo struct {
+	Directory string                      `json:"directory"`
+	Roles     []model.OrchestratorEnvRole `json:"roles"`
+}
+
 // LaunchInput: empty Model or Effort means the default.
 type LaunchInput struct {
+	Provider   string `json:"provider,omitempty"`
 	UseGateway bool   `json:"useGateway"`
 	Model      string `json:"model"`
 	Effort     string `json:"effort"`
@@ -115,28 +129,30 @@ type EnvInfo struct {
 // Info is the JSON view the frontend renders. Nudge* is the live cap
 // budget; AutoNudge*/Whip*/LastCappedAtUnix are cumulative and persisted.
 type Info struct {
-	ID                     string    `json:"id"`
-	Name                   string    `json:"name"`
-	Environments           []EnvInfo `json:"environments"`
-	Tenants                []string  `json:"tenants"`
-	Directories            []string  `json:"directories"`
-	SessionID              int       `json:"sessionId"`
-	Status                 string    `json:"status"`
-	Busy                   bool      `json:"busy"`
-	BusyAtUnix             int64     `json:"busyAtUnix,omitempty"`
-	Transient              bool      `json:"transient"`
-	ShellRunning           bool      `json:"shellRunning"`
-	ShellCommand           string    `json:"shellCommand,omitempty"`
-	ShellStartedAtUnix     int64     `json:"shellStartedAtUnix,omitempty"`
-	NudgeCount             int       `json:"nudgeCount"`
-	NudgeCapped            bool      `json:"nudgeCapped"`
-	LastNudgeAtUnix        int64     `json:"lastNudgeAtUnix,omitempty"`
-	AutoNudgeCount         int       `json:"autoNudgeCount"`
-	LastAutoNudgeAtUnix    int64     `json:"lastAutoNudgeAtUnix,omitempty"`
-	WhipCount              int       `json:"whipCount"`
-	LastWhipAtUnix         int64     `json:"lastWhipAtUnix,omitempty"`
-	LastCappedAtUnix       int64     `json:"lastCappedAtUnix,omitempty"`
-	NudgeHistoryUnreadable bool      `json:"nudgeHistoryUnreadable,omitempty"`
+	ID           string    `json:"id"`
+	Name         string    `json:"name"`
+	Environments []EnvInfo `json:"environments"`
+	Tenants      []string  `json:"tenants"`
+	Directories  []string  `json:"directories"`
+	// DirectoryRefs carries each directory with its roles; Directories stays the path list.
+	DirectoryRefs          []DirectoryInfo `json:"directoryRefs"`
+	SessionID              int             `json:"sessionId"`
+	Status                 string          `json:"status"`
+	Busy                   bool            `json:"busy"`
+	BusyAtUnix             int64           `json:"busyAtUnix,omitempty"`
+	Transient              bool            `json:"transient"`
+	ShellRunning           bool            `json:"shellRunning"`
+	ShellCommand           string          `json:"shellCommand,omitempty"`
+	ShellStartedAtUnix     int64           `json:"shellStartedAtUnix,omitempty"`
+	NudgeCount             int             `json:"nudgeCount"`
+	NudgeCapped            bool            `json:"nudgeCapped"`
+	LastNudgeAtUnix        int64           `json:"lastNudgeAtUnix,omitempty"`
+	AutoNudgeCount         int             `json:"autoNudgeCount"`
+	LastAutoNudgeAtUnix    int64           `json:"lastAutoNudgeAtUnix,omitempty"`
+	WhipCount              int             `json:"whipCount"`
+	LastWhipAtUnix         int64           `json:"lastWhipAtUnix,omitempty"`
+	LastCappedAtUnix       int64           `json:"lastCappedAtUnix,omitempty"`
+	NudgeHistoryUnreadable bool            `json:"nudgeHistoryUnreadable,omitempty"`
 	// PacingUnreachable: another desktop runs this orchestrator, so it cannot be paced here.
 	PacingUnreachable bool `json:"pacingUnreachable,omitempty"`
 	// RestartRequired: the live session's env scope differs from the persisted one;
@@ -147,6 +163,7 @@ type Info struct {
 	Alias       string `json:"alias,omitempty"`
 	// Configured values, never the launched ones, so a save does not overwrite
 	// a later `erun orchestrator set-*`.
+	Provider              string `json:"provider,omitempty"`
 	UseGateway            bool   `json:"useGateway,omitempty"`
 	Model                 string `json:"model,omitempty"`
 	Effort                string `json:"effort,omitempty"`
@@ -223,6 +240,7 @@ func orchestratorInfoFor(id, name, alias string, envs []configpkg.OrchestratorEn
 		Environments:           envInfos(envs, envActivity, envUsage),
 		Tenants:                tenantsFromEnvs(envs),
 		Directories:            directoryPaths(dirs),
+		DirectoryRefs:          directoryInfos(dirs),
 		SessionID:              sessionID,
 		Status:                 status,
 		Busy:                   busy.Busy,

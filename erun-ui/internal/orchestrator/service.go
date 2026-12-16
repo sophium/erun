@@ -75,6 +75,9 @@ type Terminal interface {
 	Close()
 	// WriteIfOpen writes text unless the session has closed.
 	WriteIfOpen(text string) bool
+	// PasteIfOpen writes text as one bracketed paste when the session's program
+	// enabled bracketed paste, and as WriteIfOpen otherwise.
+	PasteIfOpen(text string) bool
 }
 
 // EnvActivity is one environment's last activity observation.

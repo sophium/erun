@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -54,6 +55,16 @@ func directoryPaths(dirs []configpkg.OrchestratorDirectoryConfig) []string {
 	for _, dir := range dirs {
 		if path := strings.TrimSpace(dir.Directory); path != "" {
 			out = append(out, path)
+		}
+	}
+	return out
+}
+
+func directoryInfos(dirs []configpkg.OrchestratorDirectoryConfig) []DirectoryInfo {
+	out := make([]DirectoryInfo, 0, len(dirs))
+	for _, dir := range dirs {
+		if path := strings.TrimSpace(dir.Directory); path != "" {
+			out = append(out, DirectoryInfo{Directory: path, Roles: append([]model.OrchestratorEnvRole{}, dir.Roles...)})
 		}
 	}
 	return out
@@ -190,11 +201,11 @@ func (s *Service) resolveEnvInputs(inputs []EnvInput) ([]configpkg.OrchestratorE
 }
 
 // resolveOrchestratorDirectories requires existing absolute directories and dedupes them.
-func resolveOrchestratorDirectories(dirs []string) ([]configpkg.OrchestratorDirectoryConfig, error) {
+func resolveOrchestratorDirectories(dirs []DirectoryInput) ([]configpkg.OrchestratorDirectoryConfig, error) {
 	out := make([]configpkg.OrchestratorDirectoryConfig, 0, len(dirs))
 	seen := make(map[string]bool, len(dirs))
 	for _, dir := range dirs {
-		path := strings.TrimSpace(dir)
+		path := strings.TrimSpace(dir.Directory)
 		if path == "" {
 			continue
 		}
@@ -209,14 +220,34 @@ func resolveOrchestratorDirectories(dirs []string) ([]configpkg.OrchestratorDire
 		if statErr != nil || !info.IsDir() {
 			return nil, fmt.Errorf("orchestrator directory %s is not a directory on this machine", clean)
 		}
+		roles, err := resolveOrchestratorDirectoryRoles(clean, dir.Roles)
+		if err != nil {
+			return nil, err
+		}
 		seen[clean] = true
-		out = append(out, configpkg.OrchestratorDirectoryConfig{Directory: clean})
+		out = append(out, configpkg.OrchestratorDirectoryConfig{Directory: clean, Roles: roles})
+	}
+	return out, nil
+}
+
+// resolveOrchestratorDirectoryRoles refuses a role a directory cannot take and
+// drops repeats, keeping the order the operator picked them in.
+func resolveOrchestratorDirectoryRoles(dir string, roles []model.OrchestratorEnvRole) ([]model.OrchestratorEnvRole, error) {
+	var out []model.OrchestratorEnvRole
+	for _, role := range roles {
+		if role == "" || slices.Contains(out, role) {
+			continue
+		}
+		if !orchestratorrole.OrchestratorDirectoryRoleAllowed(role) {
+			return nil, fmt.Errorf("orchestrator directory %s: role %q is not allowed; a directory takes the code or build role, since no pod stands behind it to operate", dir, role)
+		}
+		out = append(out, role)
 	}
 	return out, nil
 }
 
 // resolveOrchestratorScope requires at least one env or directory; directories alone suffice.
-func (s *Service) resolveOrchestratorScope(envs []EnvInput, dirs []string) ([]configpkg.OrchestratorEnvConfig, []configpkg.OrchestratorDirectoryConfig, error) {
+func (s *Service) resolveOrchestratorScope(envs []EnvInput, dirs []DirectoryInput) ([]configpkg.OrchestratorEnvConfig, []configpkg.OrchestratorDirectoryConfig, error) {
 	refs, err := s.resolveEnvInputs(envs)
 	if err != nil {
 		return nil, nil, err

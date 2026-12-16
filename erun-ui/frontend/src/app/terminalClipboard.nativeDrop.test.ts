@@ -3,6 +3,7 @@
 // files. The terminal must copy those paths into the session it shows.
 //
 // @vitest-environment jsdom
+import type { Terminal } from '@xterm/xterm';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { setOrchestrators } from './slices/orchestratorsSlice';
@@ -139,4 +140,31 @@ test('a file dropped onto a host-side tab types its own escaped host path', asyn
     );
   });
   expect(bindings.SaveDroppedFile).not.toHaveBeenCalled();
+});
+
+// Codex and Claude Code attach an image only when its path arrives as a paste;
+// typed in as keystrokes it stays plain text in the composer.
+test('a pasted image reaches the shown session as one paste of its saved path', async () => {
+  const root = document.createElement('div');
+  const screen = document.createElement('div');
+  root.appendChild(screen);
+  document.body.append(root);
+  const paste = vi.fn();
+  bindings.SavePastedFile.mockResolvedValueOnce({ path: '/tmp/erun-pasted/paste-shot.png' });
+  const clipboard = new TerminalClipboard({
+    getTerminal: () => ({ paste }) as unknown as Terminal,
+    getTerminalRoot: () => root,
+    focusTerminalSoon: vi.fn(),
+  });
+  const file = new File(['png'], 'shot.png', { type: 'image/png' });
+  const event = new Event('paste', { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'target', { value: screen });
+  Object.defineProperty(event, 'clipboardData', {
+    value: { items: [{ kind: 'file', getAsFile: () => file }] },
+  });
+
+  await clipboard.handlePaste(event as ClipboardEvent);
+
+  expect(paste).toHaveBeenCalledWith('/tmp/erun-pasted/paste-shot.png');
+  expect(bindings.SendSessionInput).not.toHaveBeenCalled();
 });

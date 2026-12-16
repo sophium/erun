@@ -54,6 +54,8 @@ func main() {
 	switch name {
 	case "erun":
 		runErunStub(name, args)
+	case "codex":
+		runCodexStub(name, args)
 	case "claude":
 		runClaudeStub(name, args)
 	case "kubectl":
@@ -69,6 +71,20 @@ func main() {
 		fmt.Fprintf(os.Stderr, "%s stub: disabled in the Playwright harness\n", name)
 		os.Exit(1)
 	}
+}
+
+func runCodexStub(name string, args []string) {
+	if len(args) == 2 && args[0] == "debug" && args[1] == "models" {
+		fmt.Println(`{"models":[{"slug":"example-model","visibility":"list"},{"slug":"private-model","visibility":"hide"},{"slug":"second-model","visibility":"list"}]}`)
+		return
+	}
+	if len(args) < 2 || args[0] != "resume" || args[1] != "--last" {
+		os.Exit(1)
+	}
+	registerStub(name)
+	fmt.Print("codex@playwright:~$ \n")
+	_ = os.Stdout.Sync()
+	blockForever()
 }
 
 func runErunStub(name string, args []string) {

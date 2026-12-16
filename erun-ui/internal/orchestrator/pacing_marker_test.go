@@ -122,6 +122,11 @@ func TestOrchestratorPacingLogsEachDecisionReasonOnTransition(t *testing.T) {
 
 	logs.Reset()
 	app.ReconcileOrchestratorPacing()
+	if !strings.Contains(logs.String(), "orchestrator petios (petios-qa) pacing decision=fresh") {
+		t.Fatalf("expected a fresh interval after a nudge, got %s", logs.String())
+	}
+	logs.Reset()
+	app.ReconcileOrchestratorPacing()
 	if logs.Len() != 0 {
 		t.Fatalf("expected no repeated pacing log lines on an unchanged reason, got:\n%s", logs.String())
 	}

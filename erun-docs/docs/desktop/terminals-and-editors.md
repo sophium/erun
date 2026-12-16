@@ -18,7 +18,7 @@ A path starting with `~/` means the home directory of the side that printed it: 
 
 ### Pasting or dropping a file into a terminal
 
-Paste a file into an environment's terminal tab, or drag it in from Finder or Explorer, and the desktop copies it into the environment and types its path at the prompt — so you can hand an Agent a screenshot, a PDF, or a log without moving it there yourself. Any file type works, and dropping several files types each of their paths.
+Paste a file into an environment's terminal tab, or drag it in from Finder or Explorer, and the desktop copies it into the environment and types its path at the prompt — so you can hand an Agent a screenshot, a PDF, or a log without moving it there yourself. Any file type works, and dropping several files types each of their paths. A tab whose program runs on your machine rather than in a pod — an orchestrator, the Local shell, a host environment's shell — gets the file saved on your machine instead, and its path is pasted at the prompt the same way. The path goes in as a paste, so Claude Code and Codex attach a pasted image to the message rather than leaving its path as text.
 
 ### Copying out of a terminal
 

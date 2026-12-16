@@ -10,7 +10,7 @@ const isWindows = process.platform === 'win32';
 
 // A registered pid counts only while it still looks like a stub; a recycled pid is never signalled.
 const STUB_SLEEP_ARG = '2147483647';
-const STUB_NAMES = ['kubectl', 'helm', 'docker', 'aws', 'erun', 'claude'];
+const STUB_NAMES = ['kubectl', 'helm', 'docker', 'aws', 'erun', 'claude', 'codex'];
 
 // Shared with seedRoot.ts so writer and reaper agree on locations.
 export const STUB_REGISTRY_FILENAME = 'stub-pids';

@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"strings"
@@ -22,6 +24,17 @@ import (
 // resolve under ConPTY. A persisted orchestrator attaches to its background
 // agent; a transient one runs a fresh session seeded with initialPrompt.
 func orchestratorLaunchCommand(launch orchestrator.OrchestratorLaunch, agentID, initialPrompt, mcpConfigPath string) (string, []string, error) {
+	if launch.Provider == "codex" {
+		exe, err := exec.LookPath("codex")
+		if err != nil {
+			return "", nil, fmt.Errorf("install Codex CLI on this computer and reopen the orchestrator: %w", err)
+		}
+		args, err := orchestratorsvc.CodexArgs(launch, mcpConfigPath)
+		if err != nil {
+			return "", nil, err
+		}
+		return codexExecutable(exe, args)
+	}
 	if _, err := exec.LookPath(terminal.DefaultAITool); err != nil {
 		return "", nil, fmt.Errorf("the %q CLI was not found on PATH; install it to run an orchestrator", terminal.DefaultAITool)
 	}
@@ -127,4 +140,21 @@ func (cli execClaudeAgentCLI) Remove(id string) error {
 		return fmt.Errorf("claude rm %s: %w: %s", id, err, strings.TrimSpace(string(out)))
 	}
 	return nil
+}
+
+// ConPTY cannot spawn an npm command shim. Pass arguments to Node directly
+// so the shell cannot reinterpret the proxy's TOML or workspace paths.
+func codexExecutable(exe string, args []string) (string, []string, error) {
+	if !strings.EqualFold(filepath.Ext(exe), ".cmd") {
+		return exe, args, nil
+	}
+	entry := filepath.Join(filepath.Dir(exe), "node_modules", "@openai", "codex", "bin", "codex.js")
+	if _, err := os.Stat(entry); err != nil {
+		return "", nil, fmt.Errorf("cannot locate the Codex CLI entry point beside %s: reinstall Codex CLI or put codex.exe on PATH: %w", exe, err)
+	}
+	node, err := exec.LookPath("node")
+	if err != nil {
+		return "", nil, fmt.Errorf("install Node.js to run the npm version of Codex CLI: %w", err)
+	}
+	return node, append([]string{entry}, args...), nil
 }

@@ -98,6 +98,11 @@ func (s *Service) savePastedBytes(sessionID int, data []byte, mimeType, name str
 		return PastedFileResult{}, fmt.Errorf("no active terminal session")
 	}
 
+	params := PasteParams{Data: data, MIMEType: mimeType, Name: name}
+	if runsOnHost(managed.Kind) {
+		return savedPastedFile(s.d.SaveHostPastedFile(params))
+	}
+
 	result, err := resolve.ResolveOpen(s.d.Store, model.OpenParams{
 		Tenant:      managed.Selection.Tenant,
 		Environment: managed.Selection.Environment,
@@ -105,13 +110,29 @@ func (s *Service) savePastedBytes(sessionID int, data []byte, mimeType, name str
 	if err != nil {
 		return PastedFileResult{}, err
 	}
+	if result.EnvConfig.Type == configpkg.EnvironmentTypeHost {
+		// A host environment's shell is a process on this machine; it has no pod.
+		return savedPastedFile(s.d.SaveHostPastedFile(params))
+	}
+	params.Result = result
+	return savedPastedFile(s.d.SavePastedFile(params))
+}
 
-	path, err := s.d.SavePastedFile(PasteParams{
-		Result:   result,
-		Data:     data,
-		MIMEType: mimeType,
-		Name:     name,
-	})
+// runsOnHost reports whether a session of kind runs its program on this machine
+// (an orchestrator, the Local shell, a Contribute tab), so it has no pod to copy a
+// paste into.
+func runsOnHost(kind Kind) bool {
+	switch kind {
+	case KindOrchestrator, KindLocal, KindCommand, KindContributeERun, KindContributeAI:
+		return true
+	case KindOpen, KindAI:
+		return false
+	default:
+		return false
+	}
+}
+
+func savedPastedFile(path string, err error) (PastedFileResult, error) {
 	if err != nil {
 		return PastedFileResult{}, err
 	}

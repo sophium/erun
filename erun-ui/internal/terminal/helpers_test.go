@@ -80,6 +80,9 @@ func inertDeps(d Deps) Deps {
 		SavePastedFile: func(PasteParams) (string, error) {
 			return "", errors.New("pasting is not wired in this test")
 		},
+		SaveHostPastedFile: func(PasteParams) (string, error) {
+			return "", errors.New("host pasting is not wired in this test")
+		},
 		LoadDiff: func(context.Context, string, string, uimodel.DiffOptions) (model.DiffResult, error) {
 			return model.DiffResult{}, errors.New("diff is not wired in this test")
 		},

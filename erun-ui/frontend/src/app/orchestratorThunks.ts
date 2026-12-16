@@ -26,6 +26,7 @@ import { setShellActivityForSession } from './slices/orchestratorShellActivitySl
 import {
   closeOrchestratorDialog,
   type OrchestratorAlias,
+  type OrchestratorDirectoryRef,
   type OrchestratorEnvRef,
   type OrchestratorInfo,
   type OrchestratorLaunchSettings,
@@ -79,7 +80,7 @@ export const createOrchestrator =
   (
     name: string,
     envs: OrchestratorEnvRef[],
-    directories: string[],
+    directories: OrchestratorDirectoryRef[],
     alias: OrchestratorAlias,
     launch: OrchestratorLaunchSettings,
   ): AppThunk<Promise<void>> =>
@@ -101,7 +102,7 @@ export const updateOrchestrator =
     id: string,
     name: string,
     envs: OrchestratorEnvRef[],
-    directories: string[],
+    directories: OrchestratorDirectoryRef[],
     alias: OrchestratorAlias,
     launch: OrchestratorLaunchSettings,
   ): AppThunk<Promise<void>> =>

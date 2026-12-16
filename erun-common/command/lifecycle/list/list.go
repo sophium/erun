@@ -256,20 +256,31 @@ func loadListOrchestrators(store envstore.ListStore) ([]model.ListOrchestratorRe
 			envs = append(envs, model.ListOrchestratorEnvResult(env))
 		}
 		directories := make([]string, 0, len(orchestrator.Directories))
+		var directoryRoles map[string][]model.OrchestratorEnvRole
 		for _, dir := range orchestrator.Directories {
-			if path := strings.TrimSpace(dir.Directory); path != "" {
-				directories = append(directories, path)
+			path := strings.TrimSpace(dir.Directory)
+			if path == "" {
+				continue
+			}
+			directories = append(directories, path)
+			if len(dir.Roles) > 0 {
+				if directoryRoles == nil {
+					directoryRoles = map[string][]model.OrchestratorEnvRole{}
+				}
+				directoryRoles[path] = append([]model.OrchestratorEnvRole(nil), dir.Roles...)
 			}
 		}
 		results = append(results, model.ListOrchestratorResult{
-			ID:           orchestrator.ID,
-			Name:         orchestrator.Name,
-			Environments: envs,
-			Directories:  directories,
-			Alias:        strings.TrimSpace(orchestrator.Alias),
-			UseGateway:   orchestrator.UseGateway,
-			Model:        strings.TrimSpace(orchestrator.Model),
-			Effort:       strings.TrimSpace(orchestrator.Effort),
+			ID:             orchestrator.ID,
+			Name:           orchestrator.Name,
+			Environments:   envs,
+			Directories:    directories,
+			DirectoryRoles: directoryRoles,
+			Alias:          strings.TrimSpace(orchestrator.Alias),
+			Provider:       orchestrator.Provider,
+			UseGateway:     orchestrator.UseGateway,
+			Model:          strings.TrimSpace(orchestrator.Model),
+			Effort:         strings.TrimSpace(orchestrator.Effort),
 		})
 	}
 	return results, nil

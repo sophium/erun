@@ -79,6 +79,7 @@ type erunUIDeps struct {
 	claudeAgents              orchestratorsvc.AgentCLI
 	resolveGatewayCredential  func(*config.OpenRouterConfig) (string, error)
 	savePastedFile            func(terminal.PasteParams) (string, error)
+	saveHostPastedFile        func(terminal.PasteParams) (string, error)
 	listAgentOutputs          func(config.OpenResult, model.RuntimeOutputsParams) (model.RuntimeOutputsListResult, error)
 	downloadAgentOutput       func(config.OpenResult, model.RuntimeOutputDownloadParams) (model.RuntimeOutputResult, error)
 	loadDiff                  func(context.Context, string, string, uimodel.DiffOptions) (model.DiffResult, error)

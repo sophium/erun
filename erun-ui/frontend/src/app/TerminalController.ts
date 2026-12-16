@@ -35,6 +35,7 @@ import { safeFit } from './terminalFit';
 import { scheduleTerminalFocus } from './terminalFocus';
 import { applyTerminalLayoutVars } from './terminalLayoutVars';
 import { installTerminalLinkHandling } from './terminalLinkHandling';
+import { TerminalMouseEncoding } from './terminalMouseEncoding';
 import { registerTerminalQueryResponseHandlers } from './terminalQueryResponses';
 import { TerminalReattachRepaint } from './terminalReattachRepaint';
 import { TerminalSessionRegistry } from './TerminalSessionRegistry';
@@ -52,6 +53,7 @@ export class TerminalController {
   readonly sessions = new TerminalSessionRegistry();
   // Source session of each in-flight write, so query replies reach the asking session.
   private readonly writeSources = new TerminalWriteSourceQueue();
+  private readonly mouseEncoding = new TerminalMouseEncoding();
   private terminal: Terminal | null = null;
   private fitAddon: FitAddon | null = null;
   private serializeAddon: SerializeAddon | null = null;
@@ -221,6 +223,7 @@ export class TerminalController {
       // Replayed buffers must not answer queries again; the reply would land as input.
       () => this.writeSources.currentIsReplay(),
     );
+    this.terminalQueryResponseDisposables.push(...this.mouseEncoding.attach(this.terminal));
     this.terminalDataDisposable = this.terminal.onData((data) => {
       // Before the write: a pending resize cycle must stand down before input lands.
       this.reattachRepaint.noteInput();
@@ -328,6 +331,7 @@ export class TerminalController {
   }
 
   private resetPane(): void {
+    this.mouseEncoding.reset();
     this.terminal?.reset();
     this.viewportScrollGuard.noteReset();
     this.terminal?.clear();
@@ -518,7 +522,11 @@ export class TerminalController {
     if (sessionId <= 0 || !this.terminal || !this.serializeAddon) {
       return;
     }
-    this.sessions.captureSnapshot(sessionId, this.serializeAddon.serialize(), appendedAtDispatch);
+    this.sessions.captureSnapshot(
+      sessionId,
+      this.serializeAddon.serialize() + this.mouseEncoding.serialize(),
+      appendedAtDispatch,
+    );
   }
 
   // activateSession renders sessionId from its snapshot plus delta, or from a

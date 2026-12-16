@@ -180,8 +180,7 @@ import only the erun packages its row names:
   lifecycle lacked reliable passive logs, non-interactive input, and cross-tool
   takeover parity inside a runtime pod; revisit only when those guarantees are
   verified there. This decision does not prohibit non-interactive job resume, and
-  it does not cover host orchestrators, which run as Claude background agents
-  attached from a PTY the desktop owns (`erun-ui/AGENTS.md`). Build launch
+  it does not cover host orchestrators, which use a desktop PTY to attach to a Claude background agent or run Codex CLI (`erun-ui/AGENTS.md`). Build launch
   commands in `AISessionLaunchCommand`; do not add `--fork-session` on reattach.
 - Host bootstrap may seed missing pod config, never overwrite existing values.
   Environment-owned reconciliation belongs to `doctor --sync-config`.

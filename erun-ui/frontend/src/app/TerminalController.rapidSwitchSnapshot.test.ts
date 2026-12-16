@@ -177,17 +177,49 @@ test('a rapid click pair never remembers a blank screen for the tab it switched 
       );
     }
   } finally {
-    // Under jsdom a viewport sync scheduled by a write outlives dispose.
-    await new Promise((resolve) => {
-      requestAnimationFrame(() => {
-        resolve(undefined);
-      });
-    });
-    await new Promise((resolve) => {
-      requestAnimationFrame(() => {
-        resolve(undefined);
-      });
-    });
-    driver.unmount();
+    await disposeDriver(driver);
   }
 });
+
+test('Codex wheel reports retain SGR encoding after switching panes', async () => {
+  const driver = mountDriver();
+  const codex = 801;
+  const other = 802;
+  const sgr = '\x1b[?1006h';
+  try {
+    store.dispatch(setSessionId(codex));
+    await driver.settled();
+    driver.emit(codex, '\x1b[?1049h\x1b[?1003h\x1b[?10');
+    driver.emit(codex, '06hprompt');
+    await driver.settled();
+    for (let i = 0; i < 2; i++) {
+      store.dispatch(setSessionId(other));
+      await driver.settled();
+      assert.ok(driver.controller.sessions.snapshot(codex)?.includes(sgr));
+      driver.emit(other, 'shell');
+      await driver.settled();
+      store.dispatch(setSessionId(codex));
+      await driver.settled();
+      assert.ok(!driver.controller.sessions.snapshot(other)?.includes(sgr));
+    }
+    driver.emit(codex, '\x1b[?1006l');
+    await driver.settled();
+    store.dispatch(setSessionId(other));
+    await driver.settled();
+    assert.ok(!driver.controller.sessions.snapshot(codex)?.includes(sgr));
+  } finally {
+    await disposeDriver(driver);
+  }
+});
+
+async function disposeDriver(driver: Driver): Promise<void> {
+  // Under jsdom a viewport sync scheduled by a write outlives dispose.
+  await new Promise<void>((resolve) => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        resolve();
+      });
+    });
+  });
+  driver.unmount();
+}

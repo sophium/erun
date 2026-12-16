@@ -43,9 +43,9 @@ You are the builder in ERun's review loop...
 | Agent tool | Discovery path inside the runtime pod |
 |---|---|
 | `claude` | `~/.claude/agents/<name>.md` |
-| `codex` | No reusable-agent equivalent today. **(Planned.)** |
+| `codex` | Runtime pods do not install reusable Codex agents. |
 
-Unlike skills, this is a **one-tool** table today: Codex CLI has no documented subagent-delegation mechanism to install into. A `codex` env still gets the baked `erun-skills/agents/` source (it ships in the same image layer), but nothing installs from it until Codex ships an equivalent.
+For a **host Codex CLI orchestrator**, the desktop renders each canonical role as `.codex/agents/<name>.toml` inside the orchestrator workspace. The role body becomes `developer_instructions`. The desktop refreshes unchanged generated files and preserves edits.
 
 ## Source module
 

@@ -2,6 +2,8 @@ package terminal
 
 import (
 	"encoding/base64"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -215,5 +217,108 @@ func TestBuildPastedFileCopyCommandTargetsRuntimeDeployment(t *testing.T) {
 	}
 	if script != wantArgs[len(wantArgs)-1] {
 		t.Fatalf("unexpected script: %q", script)
+	}
+}
+
+// An orchestrator runs on this machine and has no tenant, environment or pod, so
+// copying its paste into a runtime pod could only fail and the image never reached
+// the program. It is written here and the host path is handed back.
+func TestSavePastedFileIntoAnOrchestratorPaneLandsOnThisMachine(t *testing.T) {
+	var host PasteParams
+	app := newTestService(Deps{
+		SavePastedFile: func(PasteParams) (string, error) {
+			t.Fatal("an orchestrator paste must not be copied into a runtime pod")
+			return "", nil
+		},
+		SaveHostPastedFile: func(params PasteParams) (string, error) {
+			host = params
+			return "/tmp/erun-pasted/paste-shot.png", nil
+		},
+	})
+	defer closeTestService(app)
+
+	app.mu.Lock()
+	app.nextSerial++
+	serial := app.nextSerial
+	managed := &Session{
+		PTY:    newStubTerminalSession(),
+		Key:    OrchestratorSessionKey("erun-codex"),
+		Serial: serial,
+		Kind:   KindOrchestrator,
+	}
+	app.sessions[managed.Key] = managed
+	app.mu.Unlock()
+
+	result, err := app.SavePastedFile(serial, PastedFilePayload{
+		Data:     base64.StdEncoding.EncodeToString([]byte("png-data")),
+		MIMEType: "image/png",
+	})
+	if err != nil {
+		t.Fatalf("SavePastedFile into an orchestrator pane failed: %v", err)
+	}
+	if result.Path != "/tmp/erun-pasted/paste-shot.png" {
+		t.Fatalf("path = %q, want the host path", result.Path)
+	}
+	if string(host.Data) != "png-data" || host.MIMEType != "image/png" {
+		t.Fatalf("unexpected host save: %+v", host)
+	}
+}
+
+func TestSavePastedFileIntoAHostEnvironmentLandsOnThisMachine(t *testing.T) {
+	store := stubUIStore{
+		tenants: map[string]model.TenantConfig{"acme": {Name: "acme", DefaultEnvironment: "dev"}},
+		envs: map[string]configpkg.EnvConfig{
+			"acme/dev": {Name: "dev", LocalRepoPath: t.TempDir(), Type: configpkg.EnvironmentTypeHost},
+		},
+	}
+	hostSaves := 0
+	app := newTestService(Deps{
+		Store: store,
+		SavePastedFile: func(PasteParams) (string, error) {
+			t.Fatal("a host environment's paste must not be copied into a runtime pod")
+			return "", nil
+		},
+		SaveHostPastedFile: func(PasteParams) (string, error) {
+			hostSaves++
+			return "/tmp/erun-pasted/paste-a.png", nil
+		},
+	})
+	defer closeTestService(app)
+
+	selection := uimodel.Selection{Tenant: "acme", Environment: "dev"}
+	app.mu.Lock()
+	app.nextSerial++
+	serial := app.nextSerial
+	managed := &Session{PTY: newStubTerminalSession(), Selection: selection, Key: openSessionKey(selection, 0), Serial: serial, Kind: KindOpen}
+	app.sessions[managed.Key] = managed
+	app.mu.Unlock()
+
+	if _, err := app.SavePastedFile(serial, PastedFilePayload{Data: base64.StdEncoding.EncodeToString([]byte("x"))}); err != nil {
+		t.Fatalf("SavePastedFile into a host environment failed: %v", err)
+	}
+	if hostSaves != 1 {
+		t.Fatalf("host saves = %d, want 1", hostSaves)
+	}
+}
+
+func TestSavePastedFileToDirWritesAPrivateFile(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "erun-pasted")
+	now := time.Date(2026, 12, 16, 11, 0, 0, 0, time.UTC)
+	got, err := savePastedFileToDir(dir, PasteParams{Data: []byte("png-data"), MIMEType: "image/png"}, now)
+	if err != nil {
+		t.Fatalf("savePastedFileToDir: %v", err)
+	}
+	if filepath.Dir(got) != dir || !strings.HasSuffix(got, ".png") {
+		t.Fatalf("path = %q, want a .png under %q", got, dir)
+	}
+	data, err := os.ReadFile(got)
+	if err != nil || string(data) != "png-data" {
+		t.Fatalf("read back %q, %v", data, err)
+	}
+	if info, err := os.Stat(got); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("mode = %v, %v; want 0600", info.Mode().Perm(), err)
+	}
+	if _, err := savePastedFileToDir(dir, PasteParams{}, now); err == nil {
+		t.Fatal("expected an empty paste to be refused")
 	}
 }

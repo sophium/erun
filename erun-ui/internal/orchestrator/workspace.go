@@ -102,7 +102,9 @@ here happen to have files — read the config every time.
   exactly the terms the host case above describes, and they are how an operator points you
   at a directory on this machine without registering an environment for it. Nothing syncs
   or mounts them and nothing else owns them; there is no MCP edge for one either, so you
-  reach it with your own file and shell tools.
+  reach it with your own file and shell tools. A directory may declare ` + "`roles:`" + ` —
+  ` + "`code`" + `, ` + "`build`" + `, or both — saying what you do there; none declared means
+  undeclared, never a default.
 - To change code in a **pod-backed** environment, **ask the in-pod agent** to do it
   (drive it via ` + "`erun`" + ` / the env's MCP). Never patch that directory yourself. A host
   environment has no in-pod agent to ask, so there you make the change yourself.
@@ -207,11 +209,15 @@ func (s *Service) ensureOrchestratorWorkspaceFor(id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	s.seedOrchestratorIdentity(dir, id)
+	return dir, nil
+}
+
+func (s *Service) seedOrchestratorIdentity(dir, id string) {
 	if roleErr := ensureOrchestratorRoleFile(dir, id); roleErr != nil {
 		fmt.Fprintf(os.Stderr, "erun: could not seed orchestrator role file for %s: %v\n", id, roleErr)
 	}
 	if labelErr := s.ensureOrchestratorClaimLabel(s.d.Context(), dir, id); labelErr != nil {
 		fmt.Fprintf(os.Stderr, "erun: could not provision the claim label for %s: %v\n", id, labelErr)
 	}
-	return dir, nil
 }

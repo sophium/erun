@@ -3,8 +3,10 @@ package terminal
 import (
 	"encoding/base64"
 	"fmt"
+	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -27,12 +29,39 @@ type PasteParams struct {
 	Name     string
 }
 
-func SavePastedFileToRuntime(params PasteParams) (string, error) {
-	if len(params.Data) == 0 {
-		return "", fmt.Errorf("pasted file data is empty")
+func checkPastedFileSize(data []byte) error {
+	if len(data) == 0 {
+		return fmt.Errorf("pasted file data is empty")
 	}
-	if len(params.Data) > maxPastedFileBytes {
-		return "", fmt.Errorf("pasted file is too large (%d bytes); the limit is %d bytes", len(params.Data), maxPastedFileBytes)
+	if len(data) > maxPastedFileBytes {
+		return fmt.Errorf("pasted file is too large (%d bytes); the limit is %d bytes", len(data), maxPastedFileBytes)
+	}
+	return nil
+}
+
+// SavePastedFileToHost writes a file pasted into a session whose program runs on
+// this machine, where there is no pod to copy it into, and returns its host path.
+func SavePastedFileToHost(params PasteParams) (string, error) {
+	return savePastedFileToDir(filepath.Join(os.TempDir(), "erun-pasted"), params, time.Now().UTC())
+}
+
+func savePastedFileToDir(dir string, params PasteParams, now time.Time) (string, error) {
+	if err := checkPastedFileSize(params.Data); err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", fmt.Errorf("save pasted file on this machine: %w", err)
+	}
+	hostPath := filepath.Join(dir, pastedFileFilename(now, params.MIMEType, params.Name))
+	if err := os.WriteFile(hostPath, params.Data, 0o600); err != nil {
+		return "", fmt.Errorf("save pasted file on this machine: %w", err)
+	}
+	return hostPath, nil
+}
+
+func SavePastedFileToRuntime(params PasteParams) (string, error) {
+	if err := checkPastedFileSize(params.Data); err != nil {
+		return "", err
 	}
 
 	remoteDir := pastedFileRemoteDir()
