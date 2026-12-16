@@ -16,8 +16,8 @@ func TestCodexLaunchPreservesTerminalScrollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(args, "--no-alt-screen") {
-		t.Fatalf("Codex can hide the desktop terminal scrollback: %v", args)
+	if slices.Contains(args, "--no-alt-screen") {
+		t.Fatalf("inline mode scrolls the Codex prompt away: %v", args)
 	}
 }
 
@@ -28,7 +28,7 @@ func TestCodexRestartResumesOnlyItsOwnWorkspace(t *testing.T) {
 	var dirs []string
 	app.deps.startTerminal = func(p StartParams) (PTY, error) {
 		dirs = append(dirs, p.Dir)
-		if !slices.Equal(p.Args, []string{"resume", "--last", "--no-alt-screen", "--model", "example", "-c", "model_reasoning_effort=\"high\""}) || strings.Contains(strings.Join(p.Env, " "), "CLAUDE_CODE") {
+		if !slices.Equal(p.Args, []string{"resume", "--last", "--model", "example", "-c", "model_reasoning_effort=\"high\""}) || strings.Contains(strings.Join(p.Env, " "), "CLAUDE_CODE") {
 			t.Fatalf("unexpected launch: %+v", p)
 		}
 		return newStubTerminalSession(), nil
@@ -62,7 +62,7 @@ func TestCodexMCPArgsKeepProxyArgumentsSeparate(t *testing.T) {
 	mustNoErr(t, os.WriteFile(path, []byte(`{"mcpServers":{"tenant-dev":{"command":"/path with spaces/erun","args":["mcp","proxy","a\"b"]}}}`), 0o600), "write proxy")
 	args, err := CodexArgs(orchcmd.OrchestratorLaunch{Provider: "codex"}, path)
 	mustNoErr(t, err, "resolve proxy")
-	if len(args) != 5 || args[3] != "-c" || args[4] != `mcp_servers.tenant-dev={command="/path with spaces/erun",args=["mcp","proxy","a\"b"],tool_timeout_sec=600}` {
+	if len(args) != 4 || args[2] != "-c" || args[3] != `mcp_servers.tenant-dev={command="/path with spaces/erun",args=["mcp","proxy","a\"b"],tool_timeout_sec=600}` {
 		t.Fatalf("unexpected arguments: %q", args)
 	}
 }

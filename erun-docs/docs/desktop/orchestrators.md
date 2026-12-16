@@ -37,7 +37,7 @@ For the exact files behind these two layers and how they're injected into a sess
 
 ### Codex CLI
 
-ERun opens `codex resume --last --no-alt-screen` in a dedicated directory under `~/orchestrators/.codex-sessions/`. This keeps earlier output in the terminal scrollback so you can scroll up with a mouse or trackpad. Codex starts a conversation on first use and selects the latest saved conversation in that directory on reopen. Use `/new` to start fresh. Use `/resume` in the pane to select an earlier conversation. Deleting the orchestrator moves the directory aside so reusing its name starts fresh.
+ERun opens `codex resume --last` in a dedicated directory under `~/orchestrators/.codex-sessions/`. In fullscreen mode, Codex scrolls the conversation while keeping the prompt visible, including after switching panes. Codex starts a conversation on first use and selects the latest saved conversation in that directory on reopen. Use `/new` to start fresh. Use `/resume` in the pane to select an earlier conversation. Deleting the orchestrator moves the directory aside so reusing its name starts fresh.
 
 Closing the terminal or restarting ERun can interrupt an active turn. Check the last result and job status before continuing. If the CLI is missing, install it on this computer and reopen the orchestrator. If sign-in has expired, use `codex login` on this computer.
 

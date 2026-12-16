@@ -91,7 +91,7 @@ The install both **installs a skill when absent and refreshes it when the baked 
 
 ### Host orchestrator (desktop) {#host-orchestrator-desktop}
 
-For Codex CLI the desktop installs the canonical skills under `.agents/skills/` in a dedicated session directory within `~/orchestrators/.codex-sessions/<id>/`. The workspace's `AGENTS.md` carries the shared contract followed by the operator's role. Review project hooks in Codex before relying on activity or pacing. Reopening runs `codex resume --last --no-alt-screen` in that directory.
+For Codex CLI the desktop installs the canonical skills under `.agents/skills/` in a dedicated session directory within `~/orchestrators/.codex-sessions/<id>/`. The workspace's `AGENTS.md` carries the shared contract followed by the operator's role. Review project hooks in Codex before relying on activity or pacing. Reopening runs `codex resume --last` in that directory.
 
 For Claude Code the desktop app installs the same canonical skills into the host's `~/.claude/skills/<name>/` for host-side orchestrator sessions, using the identical marker-based install-or-refresh — so a host orchestrator tracks the latest skill on each launch while preserving any host-side edits.
 
