@@ -10,7 +10,7 @@ import (
 // createNewProcessGroup keeps port-forwards alive when the console that started `erun open` closes.
 const createNewProcessGroup = 0x00000200
 
-func DetachBackgroundProcess(cmd *exec.Cmd) {
+func detachBackgroundProcess(cmd *exec.Cmd) {
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}

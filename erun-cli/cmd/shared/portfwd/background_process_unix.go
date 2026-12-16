@@ -11,9 +11,9 @@ import (
 	"github.com/sophium/erun/erun-common/base/core"
 )
 
-// DetachBackgroundProcess starts a port-forward in its own session so it survives
+// detachBackgroundProcess starts a port-forward in its own session so it survives
 // `erun open` exiting; Setpgid alone would not.
-func DetachBackgroundProcess(cmd *exec.Cmd) {
+func detachBackgroundProcess(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 }
 
