@@ -99,7 +99,7 @@ func startMCPPortForward(ctx core.Context, statePath string, expectedState portf
 	process, err := portfwd.StartPortForwardWithBindRetry(ctx, "mcp", localPort, func() (*os.Process, error) {
 		logStart := portfwd.PortForwardLogSize(logPath)
 		p, err := portfwd.LaunchPortForwardProcessRetrying(func() (*os.Process, error) {
-			return launchMCPPortForwardProcess(logPath, args)
+			return portfwd.LaunchKubectl(logPath, args)
 		})
 		if err != nil {
 			return nil, err
@@ -118,25 +118,6 @@ func startMCPPortForward(ctx core.Context, statePath string, expectedState portf
 		return 0, err
 	}
 	return localPort, nil
-}
-
-func launchMCPPortForwardProcess(logPath string, args []string) (*os.Process, error) {
-	logFile, err := portfwd.OpenPortForwardLog(logPath)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		_ = logFile.Close()
-	}()
-
-	cmd := core.Command("kubectl", args...)
-	cmd.Stdout = logFile
-	cmd.Stderr = logFile
-	portfwd.DetachBackgroundProcess(cmd)
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
-	return cmd.Process, nil
 }
 
 // logStart is where this attempt's output begins in logPath; the caller takes it before launching.
