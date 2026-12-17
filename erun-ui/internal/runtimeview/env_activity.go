@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/model"
 	"github.com/sophium/erun/erun-common/infra/activity/idlestatus"
 	"github.com/sophium/erun/erun-common/infra/kube"
@@ -205,7 +206,13 @@ func environmentBusyFromIdleStatus(status model.EnvironmentIdleStatus) (bool, st
 		}
 	}
 	for _, marker := range status.Markers {
-		if marker.Name == "working-hours" || marker.Idle {
+		if marker.Idle {
+			continue
+		}
+		// MCP records each request on arrival, including a second marker for
+		// Codex clients. Both outlive the request until the auto-stop timeout.
+		switch marker.Name {
+		case "working-hours", config.ActivityKindMCP, config.ActivityKindCodex:
 			continue
 		}
 		if detail := idlestatus.EnvironmentActivityMarkerDetail(marker.Name); detail != "" {

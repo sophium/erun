@@ -67,12 +67,26 @@ func TestEnvironmentBusyFromIdleStatus(t *testing.T) {
 			wantDetail: "running build or agent processes",
 		},
 		{
-			name: "an agent over MCP is named",
+			name: "a completed MCP call is not ongoing work",
 			status: model.EnvironmentIdleStatus{Markers: []model.EnvironmentIdleMarker{
 				activeMarker(config.ActivityKindMCP),
 			}},
+		},
+		{
+			name: "a Codex MCP request also writes a client marker",
+			status: model.EnvironmentIdleStatus{Markers: []model.EnvironmentIdleMarker{
+				activeMarker(config.ActivityKindMCP),
+				activeMarker(config.ActivityKindCodex),
+			}},
+		},
+		{
+			name: "recent MCP traffic does not hide sampled work",
+			status: model.EnvironmentIdleStatus{Markers: []model.EnvironmentIdleMarker{
+				activeMarker(config.ActivityKindMCP),
+				activeMarker(records.ActivityKindProcess),
+			}},
 			wantBusy:   true,
-			wantDetail: "an agent is driving it over MCP",
+			wantDetail: "running build or agent processes",
 		},
 	}
 

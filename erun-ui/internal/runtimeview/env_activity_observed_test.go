@@ -200,3 +200,12 @@ func TestObserveEnvironmentActivityViaPodSkipsEnvironmentsWithNoCluster(t *testi
 		t.Fatalf("an environment with no cluster reports nothing, got %+v", got)
 	}
 }
+
+func TestCompletedMCPRequestLeavesSidebarIdle(t *testing.T) {
+	got := observeViaPodWith(t, "ctx", func(context.Context, uimodel.Selection, string) (string, error) {
+		return `{"markers":[{"name":"working-hours","idle":false},{"name":"mcp","idle":false,"reason":"recent activity","secondsRemaining":1766},{"name":"process","idle":true},{"name":"lease","idle":true}]}`, nil
+	})
+	if !got.Reachable || !got.Observed || got.Busy || got.Detail != "" {
+		t.Fatalf("completed MCP request left the environment busy: %+v", got)
+	}
+}
