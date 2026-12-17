@@ -1,7 +1,7 @@
 class Erun < Formula
   desc "Multi-tenant multi-environment deployment and management tool"
   homepage "https://github.com/sophium/erun"
-  url "https://github.com/sophium/erun/archive/refs/tags/v1.0.310.tar.gz"
+  url "https://github.com/sophium/erun/archive/refs/tags/v1.0.311.tar.gz"
   sha256 "3eb50f2a3ab7cdc700439c7730e2f1402e973a6e62a2fa2058420491ca98526c"
   license "MIT"
 
