@@ -64,11 +64,21 @@ test.describe('an idle environment clears a stale desktop latch', () => {
       busy: true,
       detail: 'holding: gradle-build',
     });
-    await expect(
-      sidebar.getByRole('status', {
-        name: `${tenant} / ${environment} is busy — holding: gradle-build`,
-      }),
-    ).toBeVisible();
+    const spinner = sidebar.getByRole('status', {
+      name: `${tenant} / ${environment} is busy — holding: gradle-build`,
+    });
+    await expect(spinner).toBeVisible();
+
+    // TestCompletedMCPRequestLeavesSidebarIdle covers the poller verdict
+    // when the lease ends and only the MCP request marker remains.
+    await emitEnvActivity(page, {
+      tenant,
+      environment,
+      reachable: true,
+      observed: true,
+      busy: false,
+    });
+    await expect(sidebar.getByRole('status', { name: new RegExp(environment) })).toHaveCount(0);
   });
 });
 
