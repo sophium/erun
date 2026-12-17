@@ -3,6 +3,8 @@ package activity
 import (
 	"testing"
 	"time"
+
+	"github.com/sophium/erun/erun-common/base/config"
 )
 
 // At deploy start the prior release still reads "deployed" with the old version.
@@ -190,4 +192,45 @@ func containsPair(args []string, flag, value string) bool {
 func helmUpdatedNow(t *testing.T) string {
 	t.Helper()
 	return time.Now().Format("2006-01-02 15:04:05.999999999 -0700 MST")
+}
+
+func TestHelmRevisionCompletesAfterCustomPinChanges(t *testing.T) {
+	envs := map[string]config.EnvConfig{
+		"petios/develop": {Name: "develop", RuntimeChart: "custom", RuntimeVersion: "1.0.310"},
+	}
+	app := newTestService(Deps{Store: fakeStore{envs: envs}})
+	release := helmReleaseSnapshot{Name: "petios-devops", Namespace: "petios-develop", Revision: "92", AppVersion: "1.0.311", Status: "pending-upgrade", Updated: time.Now().Add(-5 * time.Minute).Format(time.RFC3339)}
+	app.applyHelmReleaseSnapshot("cloud", release)
+	env := envs["petios/develop"]
+	env.RuntimeVersion = "1.0.311"
+	envs["petios/develop"] = env
+	release.Status = "deployed"
+	app.applyHelmReleaseSnapshot("other", release)
+	release.Revision = "91"
+	app.applyHelmReleaseSnapshot("cloud", release)
+	if _, ok := app.queue.findActive("petios", "develop"); !ok {
+		t.Fatal("unrelated release completed the upgrade")
+	}
+	release.Revision = "92"
+	app.applyHelmReleaseSnapshot("cloud", release)
+	if got := app.queue.list(); len(got) != 1 || got[0].Status != StatusSucceeded || got[0].Version != env.RuntimeVersion {
+		t.Fatalf("expected completed upgrade with new pin, got %+v", got)
+	}
+}
+
+func TestHelmLaterRevisionReplacesMissedCompletion(t *testing.T) {
+	app := newTestService(Deps{})
+	r := helmReleaseSnapshot{Name: "petios-devops", Namespace: "petios-review", AppVersion: "1.0.311", Revision: "99", Status: "pending-upgrade"}
+	app.applyHelmReleaseSnapshot("cloud", r)
+	r.Revision = "100"
+	app.applyHelmReleaseSnapshot("cloud", r)
+	got := app.queue.list()
+	if len(got) != 2 || got[0].ID == got[1].ID || got[0].Status != StatusRunning || got[1].Status != StatusSkipped {
+		t.Fatalf("expected a new pending revision and a superseded entry, got %+v", got)
+	}
+	r.Status = "failed"
+	app.applyHelmReleaseSnapshot("cloud", r)
+	if _, ok := app.queue.findActive("petios", "review"); ok {
+		t.Fatal("failed upgrade still running")
+	}
 }

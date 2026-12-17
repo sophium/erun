@@ -46,6 +46,7 @@ type ContainerStatus struct {
 // Entry is a tracked long-running command, rebuilt each launch
 // from helm releases and live PTY sessions, never persisted.
 type Entry struct {
+	helmRevision      int64
 	ID                string            `json:"id"`
 	Command           string            `json:"command"`
 	Tenant            string            `json:"tenant"`
@@ -249,11 +250,18 @@ func (s *queueStore) recordOutputLine(tenant, environment, line string) {
 
 // finish is idempotent to absorb duplicate deploy trace lines.
 func (s *queueStore) finish(id string, status Status, errMsg string) (Entry, bool) {
+	return s.finishWithVersion(id, status, errMsg, "")
+}
+
+func (s *queueStore) finishWithVersion(id string, status Status, errMsg, version string) (Entry, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	entry, ok := s.active[id]
 	if !ok {
 		return Entry{}, false
+	}
+	if version != "" {
+		entry.Version = version
 	}
 	entry.Status = status
 	if errMsg != "" {
