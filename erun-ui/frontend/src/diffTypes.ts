@@ -25,6 +25,8 @@ export interface DiffFile {
   additions: number;
   deletions: number;
   binary?: boolean;
+  // Why an untracked file is listed without its content.
+  contentOmitted?: string;
   hunks?: DiffHunk[];
 }
 

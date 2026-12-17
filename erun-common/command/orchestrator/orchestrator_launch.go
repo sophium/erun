@@ -12,9 +12,10 @@ import (
 // DefaultOrchestratorModel matches an environment agent's default model.
 const DefaultOrchestratorModel = "opus"
 
-// OrchestratorLaunch is how an orchestrator's Claude session launches.
+// OrchestratorLaunch is how an orchestrator's session launches.
 type OrchestratorLaunch struct {
-	// Model is never empty.
+	Provider string
+	// Empty selects the local Codex default.
 	Model       string
 	Effort      string
 	EffortFlags string
@@ -30,6 +31,9 @@ type OrchestratorLaunch struct {
 func ResolveOrchestratorLaunch(orchestrator config.OrchestratorConfig, catalog *config.OpenRouterConfig) (OrchestratorLaunch, error) {
 	if err := ValidateOrchestratorLaunchSettings(orchestrator, catalog); err != nil {
 		return OrchestratorLaunch{}, err
+	}
+	if orchestrator.Provider == "codex" {
+		return OrchestratorLaunch{Provider: "codex", Model: strings.TrimSpace(orchestrator.Model), Effort: strings.TrimSpace(orchestrator.Effort)}, nil
 	}
 	var gateway *config.OpenRouterConfig
 	if orchestrator.UseGateway {
@@ -85,18 +89,16 @@ func orchestratorLaunchEnv(model string, gateway *config.OpenRouterConfig) []str
 // ValidateOrchestratorLaunchSettings is the one check every writer and the launch consult.
 // Reasons name no command; each surface adds its own remedy.
 func ValidateOrchestratorLaunchSettings(orchestrator config.OrchestratorConfig, catalog *config.OpenRouterConfig) error {
-	if orchestrator.UseGateway && !catalog.Configured() {
-		return orchestratorLaunchSettingError{
-			kind:   orchestratorLaunchSettingNoCatalog,
-			reason: "the gateway is turned on but no gateway catalog is configured",
-		}
+	if orchestrator.Provider != "codex" && orchestrator.UseGateway && !catalog.Configured() {
+		return orchestratorLaunchSettingError{kind: orchestratorLaunchSettingNoCatalog, reason: "the gateway is turned on but no gateway catalog is configured"}
 	}
-	if effort := strings.TrimSpace(orchestrator.Effort); effort != "" && !ailaunch.ValidClaudeEffort(effort) {
-		return orchestratorLaunchSettingError{
-			kind:   orchestratorLaunchSettingBadEffort,
-			reason: fmt.Sprintf("invalid effort %q: must be one of %s", effort, strings.Join(ailaunch.ClaudeEffortLevels, ", ")),
-		}
+	if err := validateProviderSettings(orchestrator); err != nil {
+		return err
 	}
+	return validateLaunchModel(orchestrator, catalog)
+}
+
+func validateLaunchModel(orchestrator config.OrchestratorConfig, catalog *config.OpenRouterConfig) error {
 	model := strings.TrimSpace(orchestrator.Model)
 	if model == "" {
 		return nil
@@ -115,6 +117,32 @@ func ValidateOrchestratorLaunchSettings(orchestrator config.OrchestratorConfig, 
 			kind:   orchestratorLaunchSettingUndriveableModel,
 			reason: fmt.Sprintf("model %q cannot be driven through the gateway: its provider requires its own reasoning echoed back", model),
 		}
+	}
+	return nil
+}
+
+func validateProviderSettings(orchestrator config.OrchestratorConfig) error {
+	switch orchestrator.Provider {
+	case "", "claude":
+		return validateClaudeEffort(orchestrator.Effort)
+	case "codex":
+		if orchestrator.UseGateway {
+			return fmt.Errorf("turn off the Claude gateway to use Codex")
+		}
+		switch strings.TrimSpace(orchestrator.Effort) {
+		case "", "minimal", "low", "medium", "high", "xhigh":
+			return nil
+		default:
+			return orchestratorLaunchSettingError{kind: orchestratorLaunchSettingBadEffort, reason: "invalid Codex effort: choose default, minimal, low, medium, high or xhigh"}
+		}
+	default:
+		return fmt.Errorf("unknown orchestrator provider %q: choose claude or codex", orchestrator.Provider)
+	}
+}
+
+func validateClaudeEffort(value string) error {
+	if effort := strings.TrimSpace(value); effort != "" && !ailaunch.ValidClaudeEffort(effort) {
+		return orchestratorLaunchSettingError{kind: orchestratorLaunchSettingBadEffort, reason: fmt.Sprintf("invalid effort %q: must be one of %s", effort, strings.Join(ailaunch.ClaudeEffortLevels, ", "))}
 	}
 	return nil
 }

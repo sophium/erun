@@ -23,6 +23,7 @@ export interface OrchestratorLaunchForm {
   // retryChoices re-reads the catalog after a failed read.
   retryChoices: () => void;
   settings: OrchestratorLaunchSettings;
+  setProvider: (provider: string) => void;
   setGateway: (useGateway: OrchestratorUseGateway) => void;
   setModel: (model: OrchestratorModel) => void;
   setEffort: (effort: OrchestratorEffort) => void;
@@ -70,6 +71,10 @@ export function useOrchestratorLaunchForm(
     choicesLoading,
     retryChoices: readChoices,
     settings,
+    setProvider: (provider) => {
+      if (provider === 'claude' || provider === 'codex')
+        setSettings({ provider, useGateway: false, model: '', effort: '' });
+    },
     setGateway: (useGateway) => {
       setSettings((current) => ({ ...current, useGateway }));
     },

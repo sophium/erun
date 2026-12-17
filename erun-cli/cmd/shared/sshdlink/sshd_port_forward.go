@@ -134,7 +134,7 @@ func startSSHDPortForward(ctx core.Context, statePath string, expectedState sshd
 	process, err := portfwd.StartPortForwardWithBindRetry(ctx, "sshd", info.Port, func() (*os.Process, error) {
 		logStart := portfwd.PortForwardLogSize(logPath)
 		p, err := portfwd.LaunchPortForwardProcessRetrying(func() (*os.Process, error) {
-			return launchSSHDPortForwardProcess(logPath, args)
+			return portfwd.LaunchKubectl(logPath, args)
 		})
 		if err != nil {
 			return nil, err
@@ -153,25 +153,6 @@ func startSSHDPortForward(ctx core.Context, statePath string, expectedState sshd
 		return model.SSHConnectionInfo{}, err
 	}
 	return info, nil
-}
-
-func launchSSHDPortForwardProcess(logPath string, args []string) (*os.Process, error) {
-	logFile, err := portfwd.OpenPortForwardLog(logPath)
-	if err != nil {
-		return nil, err
-	}
-	defer func() {
-		_ = logFile.Close()
-	}()
-
-	cmd := core.Command("kubectl", args...)
-	cmd.Stdout = logFile
-	cmd.Stderr = logFile
-	portfwd.DetachBackgroundProcess(cmd)
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
-	return cmd.Process, nil
 }
 
 // logStart must be taken by the caller before launching kubectl.

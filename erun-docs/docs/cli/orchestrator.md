@@ -80,6 +80,8 @@ erun orchestrator set-alias my-orchestrator --alias none
 
 ## Launch settings: gateway, model, and effort {#launch-settings}
 
+For a [Codex CLI orchestrator](/desktop/orchestrators), `set-model` and `set-effort` change the next launch. Use `default` to restore Codex settings. Codex accepts `minimal`, `low`, `medium`, `high` or `xhigh` subject to model support. The gateway applies only to Claude Code. The defaults below describe Claude Code.
+
 Three settings decide how an orchestrator's Claude session launches. The desktop's Edit orchestrator dialog calls them **Use gateway**, **Model**, and **Effort** (see [Desktop app · Orchestrators](/desktop/orchestrators)); the three commands below write the same fields from the terminal, and [`erun list`](/cli/list) prints each one back once it is set. An orchestrator with none of them set launches exactly as every orchestrator did before they existed: on this machine's own Claude Code configuration, on `opus`, at `ultracode` effort.
 
 **These commands only write `config.yaml`.** A running orchestrator keeps the session it launched with; the desktop marks it "Restart to apply" until you restart it, and a stopped orchestrator picks the new values up on its next start. Each value is validated against the gateway catalog when you write it, and validated again when the orchestrator starts: a catalog edited after the write can make a recorded value unlaunchable, and the orchestrator then refuses to start with the same reason these commands give, rather than launching something other than what you recorded.

@@ -52,6 +52,46 @@ test.describe('the diff panel shows a directory the orchestrator works in', () =
     }
   });
 
+  test('an untracked file too large to preview is listed with the reason its content is not shown', async ({
+    app,
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    const directory = makeChangedGitRepo();
+    fs.writeFileSync(path.join(directory, 'capture.log'), 'x'.repeat(2 * 1024 * 1024));
+    await stubDirectoryPicker(page, directory);
+    const name = 'directory-diff-omitted-test';
+
+    try {
+      await app.sidebar.newOrchestratorButton().click();
+      await app.orchestratorDialog.waitForOpen();
+      await app.orchestratorDialog.directoriesAddButton().click();
+      await expect(app.orchestratorDialog.directoryRow(directory)).toBeVisible();
+      await app.orchestratorDialog.create(name);
+      await app.orchestratorDialog.waitForClosed();
+
+      await openOrchestratorReviewPanel(app, name);
+      await page.getByText('Local directory — no hosted review').waitFor({ state: 'visible' });
+
+      await expect(async () => {
+        await app.reviewPanel.refreshDiff();
+        await expect
+          .poll(() => app.reviewPanel.treeFilePaths(), { timeout: 2_000 })
+          .toContain('capture.log');
+      }).toPass();
+      await expect(
+        app.reviewPanel
+          .diffContentRegion()
+          .getByText(
+            'New file, content not shown: 2.00 MiB, over the 1 MiB per-file limit for untracked content',
+          ),
+      ).toBeVisible();
+    } finally {
+      removeOrchestrator(name);
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   // LoadDiff is held 27s, past the old 25s step cap, then continues to the real
   // backend so the diff is still read with host git.
   test('a directory diff that lands past the step cap is waited out, not cut off', async ({

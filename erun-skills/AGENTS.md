@@ -11,7 +11,7 @@ reusable agent definitions, and their Claude Code plugin manifest.
   The root marketplace distributes this module as the `erun-tools` git-subdir
   plugin. Its manifest uses automatic skill/agent discovery, not a hand-maintained list.
 - Runtime installers populate both assistants' skills and Claude's reusable agents.
-  Codex reusable-agent installation is not implemented here.
+  The desktop renders these Markdown roles for host Codex orchestrators in `erun-ui/internal/orchestrator/codex.go`.
 - Edit canonical sources, not baked or installed copies. A source change affects
   runtime fingerprints; no base-image fingerprint bump is needed for erun-devops.
   Marketplace publication updates its pinned source SHA as part of release, not

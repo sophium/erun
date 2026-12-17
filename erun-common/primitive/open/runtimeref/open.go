@@ -13,12 +13,15 @@ func RemoteShellWorktreePath(req configpkg.ShellLaunchParams) string {
 	return RemoteWorktreePath(req)
 }
 
+// RemoteHomeDir is the runtime pod user's home, where its worktrees live.
+const RemoteHomeDir = "/home/erun"
+
 func RemoteWorktreePathForRepoName(repoName string) string {
 	repoName = strings.TrimSpace(repoName)
 	if repoName == "" {
 		repoName = "worktree"
 	}
-	return path.Join("/home", "erun", "git", repoName)
+	return path.Join(RemoteHomeDir, "git", repoName)
 }
 
 // APIDeploymentName is templated from `.Values.tenant`, not the Helm release name.

@@ -85,14 +85,20 @@ func (s *Service) reportUnreachableOrchestratorEdges(name string, unreachable []
 func (s *Service) spawnOrchestratorSession(spawn orchestratorSpawn) (Info, error) {
 	id, name, envs := spawn.id, spawn.name, spawn.envs
 	mcpConfigPath := s.wireOrchestratorMCP(id, name, envs)
-	dir, err := s.ensureOrchestratorWorkspaceFor(id)
+	var dir string
+	var err error
+	if spawn.launch.launch.Provider == "codex" {
+		dir, err = s.prepareCodexWorkspace(id)
+	} else {
+		dir, err = s.ensureOrchestratorWorkspaceFor(id)
+	}
 	if err != nil {
 		return Info{}, err
 	}
 	sessionEnv := orchestratorSessionEnv(id, spawn.launch.env)
 	launch := orchestratorPTYLaunch{dir: dir, env: sessionEnv, launch: spawn.launch.launch, mcpConfigPath: mcpConfigPath, cols: spawn.cols, rows: spawn.rows}
 	wired := orchestratorAgentLaunch{scope: orchestratorScopeOf(envs), launched: resolvedLaunchOf(spawn.launch.launch)}
-	if !spawn.transient {
+	if !spawn.transient && launch.launch.Provider != "codex" {
 		launch.agent, err = s.prepareOrchestratorAgent(spawn, launch)
 		if err != nil {
 			return Info{}, err
@@ -217,6 +223,9 @@ func (s *Service) startOrchestratorPTY(launch orchestratorPTYLaunch, initialProm
 func (s *Service) orchestratorRespawnFunc(spawn orchestratorSpawn, launch orchestratorPTYLaunch) func() (PTY, error) {
 	spawn.restart = false
 	return func() (PTY, error) {
+		if launch.launch.Provider == "codex" {
+			return s.startOrchestratorPTY(launch, "")
+		}
 		agent, err := s.prepareOrchestratorAgent(spawn, launch)
 		if err != nil {
 			return nil, err

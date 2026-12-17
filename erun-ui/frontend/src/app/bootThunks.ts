@@ -75,7 +75,10 @@ export const boot = (): AppThunk<Promise<void>> => async (dispatch, getState) =>
   try {
     dispatch(showTerminalMessage('Loading environments...', true));
     const loaded = await dispatch(
-      stateApi.endpoints.getInitialState.initiate(undefined, { forceRefetch: true }),
+      stateApi.endpoints.getInitialState.initiate(undefined, {
+        forceRefetch: true,
+        subscribe: false,
+      }),
     ).unwrap();
     const tenants = normalizeBootTenants(loaded.tenants);
     dispatch(setTenants(tenants));

@@ -108,3 +108,35 @@ test('a refresh triggered during an in-flight getIdleStatus still produces a fre
     dispatch(idleApi.util.resetApiState());
   }
 });
+
+// The idle poll runs about once a second for the life of the app. A poll that
+// leaves its RTK Query subscription behind piles up one entry per poll, and the
+// middleware re-serializes them all on every sync — after a day or two the page
+// spends its time in garbage collection.
+test('repeated idle polls leave no RTK Query subscription behind', async () => {
+  stubWailsBridge({
+    LoadIdleStatus: () => Promise.resolve(idleStatus('running')),
+  });
+
+  const store = buildTestStore();
+  const dispatch = store.dispatch as unknown as AppDispatch;
+  const selection: UISelection = { tenant: 'acme', environment: 'dev' };
+  store.dispatch(setSelected(selection));
+  thunkExtra.controller = {
+    scheduleIdleStatusPoll: () => undefined,
+  } as unknown as TerminalController | null;
+
+  for (let poll = 0; poll < 25; poll++) {
+    await dispatch(refreshIdleStatus());
+  }
+
+  const subscriptions = store.dispatch(
+    idleApi.internalActions.internal_getRTKQSubscriptions(),
+  ) as unknown as { getSubscriptionCount: (queryCacheKey: string) => number };
+  const queryCacheKey = Object.keys(store.getState()[wailsApi.reducerPath].queries).find((key) =>
+    key.startsWith('getIdleStatus('),
+  );
+  assert.ok(queryCacheKey, 'the polls populated the getIdleStatus cache entry');
+  assert.equal(subscriptions.getSubscriptionCount(queryCacheKey), 0);
+  assert.equal(store.getState().idle.idleStatus?.cloudContextStatus, 'running');
+});

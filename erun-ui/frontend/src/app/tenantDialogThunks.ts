@@ -112,7 +112,7 @@ export const loadTenantConfig = (): AppThunk<Promise<void>> => async (dispatch, 
   );
   try {
     const result = await dispatch(
-      tenantApi.endpoints.getTenantConfig.initiate(dialog.tenant),
+      tenantApi.endpoints.getTenantConfig.initiate(dialog.tenant, { subscribe: false }),
     ).unwrap();
     if (result.cloudProviders) {
       dispatch(setCloudProviders(result.cloudProviders));

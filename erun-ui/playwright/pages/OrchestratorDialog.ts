@@ -85,6 +85,15 @@ export class OrchestratorDialog {
     return this.locator(mode).getByRole('button', { name: `Remove ${directory}` });
   }
 
+  // Label matches OrchestratorDialog.Directories.tsx's per-directory role checkbox.
+  directoryRoleCheckbox(
+    directory: string,
+    role: 'Code' | 'Build',
+    mode: 'New orchestrator' | 'Edit orchestrator' = 'New orchestrator',
+  ): Locator {
+    return this.locator(mode).getByRole('checkbox', { name: `${role} role for ${directory}` });
+  }
+
   // Id matches OrchestratorDialog.Environments.helpers.ts's envRoleFieldId.
   envRoleTrigger(tenant: string, environment: string): Locator {
     return this.page.locator(`#orchestrator-env-role-${tenant}-${environment}`);
@@ -151,7 +160,7 @@ export class OrchestratorDialog {
     return this.locator(mode).getByRole('combobox', { name: 'Model', exact: true });
   }
 
-  async setGatewayModel(
+  async setModelOption(
     label: string,
     mode: 'New orchestrator' | 'Edit orchestrator' = 'New orchestrator',
   ): Promise<void> {
@@ -159,7 +168,7 @@ export class OrchestratorDialog {
     await this.page.getByRole('option', { name: label, exact: true }).click();
   }
 
-  async gatewayModelOptionNames(
+  async modelOptionNames(
     mode: 'New orchestrator' | 'Edit orchestrator' = 'New orchestrator',
   ): Promise<string[]> {
     await this.modelTrigger(mode).click();
@@ -168,6 +177,19 @@ export class OrchestratorDialog {
     const names = await options.allInnerTexts();
     await this.page.keyboard.press('Escape');
     return names.map((name) => name.trim());
+  }
+
+  providerTrigger(mode: 'New orchestrator' | 'Edit orchestrator' = 'New orchestrator'): Locator {
+    return this.locator(mode).getByRole('combobox', { name: 'Agent provider', exact: true });
+  }
+
+  async chooseCodex(): Promise<void> {
+    await this.providerTrigger().click();
+    await this.page.getByRole('option', { name: 'Codex CLI', exact: true }).click();
+  }
+
+  reasoningTrigger(mode: 'New orchestrator' | 'Edit orchestrator' = 'New orchestrator'): Locator {
+    return this.locator(mode).getByRole('combobox', { name: 'Reasoning effort', exact: true });
   }
 
   effortTrigger(mode: 'New orchestrator' | 'Edit orchestrator' = 'New orchestrator'): Locator {

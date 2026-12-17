@@ -1,4 +1,4 @@
-# 173 bound methods
+# 176 bound methods
 AddReviewer(S6352e5242a) (S6cec89cb67, error)
 AdvanceMergeQueue(S666b04c207) (Sf6c65a634e, error)
 ApplyPinVersion(S47452a445a, string) (Sfb62737d4d, error)
@@ -17,7 +17,7 @@ CloseSession(int) (error)
 ConfirmWindowClose() (error)
 ConnectERunPlatform(S0fd231874b) (S19aabe44f5, error)
 ConsumeInterruptedActivityNotice() ([]Sae1059ee48)
-CreateOrchestrator(string, []S2fe116f949, []string, string, S0c27181f39) (S548f559dbc, error)
+CreateOrchestrator(string, []S2fe116f949, []S730c94a848, string, Sf6649cf06f) (Se7356eb5ab, error)
 CreatePlatformContext(Sd3429f91e9) (S0bad0efcc5, error)
 CreateReview(Sf25019fa96) (Sf6c65a634e, error)
 CreateReviewComment(Sa1968dec61) (S84ecead565, error)
@@ -48,10 +48,11 @@ GetDeploy(string) (Sae1059ee48)
 GetMyTenantInviteRequest(S1df8a2c893) (*Sffd1c6222c, error)
 InitAWSCloudProvider(S77b3352bc7) (S19aabe44f5, error)
 InitCloudContext(S608d387954) (S13b441e68c, error)
-InvestigateFailure(string, string, string, int, int) (S548f559dbc, error)
+InvestigateFailure(string, string, string, int, int) (Se7356eb5ab, error)
 IsContributeEligible(S47452a445a) (bool)
 KillSession(int) (bool)
 ListAgentOutputs(S47452a445a) (Sadddbdf731, error)
+ListCodexModels() ([]string, error)
 ListDeploys() ([]Sae1059ee48)
 ListEnvironmentExposures(S47452a445a) (S5291c58d4f, error)
 ListEnvironmentServices(S47452a445a) (S5cb452a38a, error)
@@ -60,7 +61,7 @@ ListOrchestratorAliasChoices() ([]string, error)
 ListOrchestratorEnvCandidates() ([]S124a59f381, error)
 ListOrchestratorLaunchChoices() (Sd29f74933a, error)
 ListOrchestratorOutputs(string) (Sadddbdf731, error)
-ListOrchestrators() ([]S548f559dbc)
+ListOrchestrators() ([]Se7356eb5ab)
 ListPinnableVersions(S47452a445a) ([]string, error)
 ListRemoteAppSessions(S47452a445a) ([]string)
 ListTenantPlatformEnrollmentStatuses(S48e45e225c) ([]Sc77e324b09)
@@ -69,8 +70,8 @@ LoadCloudContextStatuses() ([]S13b441e68c, error)
 LoadCloudProviderStatuses() ([]S19aabe44f5, error)
 LoadClusterRegistry(S9dbe6a2edc) (S95ee0fd6fe, error)
 LoadDeployComponents(S47452a445a) (S4603b9d465, error)
-LoadDiff(S47452a445a, S235cabda24) (S6a6d9d61ed, error)
-LoadDirectoryDiff(string, S235cabda24) (S6a6d9d61ed, error)
+LoadDiff(S47452a445a, S235cabda24) (Sceded7b77b, error)
+LoadDirectoryDiff(string, S235cabda24) (Sceded7b77b, error)
 LoadERunConfig() (S2680327028, error)
 LoadEnvTrace(S47452a445a) (S6f93eab7ef, error)
 LoadEnvironmentConfig(S47452a445a) (S9abd6debf2, error)
@@ -79,7 +80,7 @@ LoadEnvironmentJobs(string, string) ([]Sabe8b14e21, error)
 LoadGatewayCredentialStatus() (S706820ae70, error)
 LoadGatewayModels(string) ([]Sf8382731a5, error)
 LoadGatewayRoutingDrift() ([]S5484b542a0, error)
-LoadHostDiff(S47452a445a, S235cabda24) (S6a6d9d61ed, error)
+LoadHostDiff(S47452a445a, S235cabda24) (Sceded7b77b, error)
 LoadHostGatewayDefaults() (Saf5d24504a, error)
 LoadHostedRegistry() (S99f311250a, error)
 LoadIdleStatus(S47452a445a) (Sbf0c027a0d, error)
@@ -113,23 +114,25 @@ RecoverPendingHelmRelease(string) (S6ea227096a)
 RegisterPlatformEnvironment(Scb3a981584) (S8e5ba59283, error)
 RemoveReviewer(S6352e5242a) (error)
 RepaintSession(int) (error)
-ReportBugFailure(string, string, string, int, int) (S94c0049798, error)
+ReportBugFailure(string, string, string, int, int) (Sdf78a4d8b7, error)
 ResetEnvironmentActivityObservations() ()
 ResetEnvironmentUsageObservations() ()
 ResizeRuntimeToRecommendation(S47452a445a, bool) (S6d00571f66, error)
 ResizeSession(int, int, int) (error)
 ResolveEnvironmentHostPath(S47452a445a, string) (Sfb76ffa2df, error)
+ResolveHostPath(string) (Sfb76ffa2df, error)
 ResolveOrchestratorToReopen() (S9eac9ed938)
 ResolveReviewComment(S0de17dc682) (S84ecead565, error)
 ResolveUpgradePlan() (Sd32351f053, error)
 RestartApp(string) (error)
-RestartOrchestrator(string, int, int) (S548f559dbc, error)
+RestartOrchestrator(string, int, int) (Se7356eb5ab, error)
 RevealHostPath(string) (error)
 RevealOrchestratorGuidance(string, string, string) (error)
 RevertPinVersion(S47452a445a) (Sfb62737d4d, error)
 RunHostArtifact(S47452a445a, string) (error)
 RunOrchestratorOutputOnHost(string, string) (error)
 SaveAWSCloudProviderAlias(S77b3352bc7) (S19aabe44f5, error)
+SaveDroppedFile(int, string) (Sca59d9e6cd, error)
 SaveERunConfig(S2680327028) (S2680327028, error)
 SaveEnvironmentConfig(S47452a445a, S9abd6debf2) (S9abd6debf2, error)
 SaveGatewayCredential(string) (S706820ae70, error)
@@ -154,7 +157,7 @@ StartForceDeploySession(S47452a445a, int, int) (S9357dc5663, error)
 StartInitSession(S47452a445a, int, int) (S9357dc5663, error)
 StartInitialDeploySession(S47452a445a, int, int) (S9357dc5663, error)
 StartLocalSession(S47452a445a, int, int, int) (S9357dc5663, error)
-StartOrchestrator(string, int, int) (S548f559dbc, error)
+StartOrchestrator(string, int, int) (Se7356eb5ab, error)
 StartSSHDInitSession(S47452a445a, int, int) (S9357dc5663, error)
 StartSession(S47452a445a, int, int, int) (S9357dc5663, error)
 StartUpgradeEnvironmentSession(S47452a445a, int, int) (S9357dc5663, error)
@@ -168,7 +171,7 @@ TenantReviewCreateCapability(string) (Seeb4957507, error)
 TriggerEnvironmentActivitySweep() ()
 UnexposeEnvironment(S47452a445a) (S959766d007, error)
 UnresolveReviewComment(S0de17dc682) (S84ecead565, error)
-UpdateOrchestrator(string, string, []S2fe116f949, []string, string, S0c27181f39) (S548f559dbc, error)
+UpdateOrchestrator(string, string, []S2fe116f949, []S730c94a848, string, Sf6649cf06f) (Se7356eb5ab, error)
 UploadHostedDefinition(string, string) (Sbcb6935e22, error)
 WhipNow([]Sc05b3e87d2) (S42598a99b1, error)
 WhipTargets() (S252c090f6b, error)
@@ -179,7 +182,6 @@ S032b6b196c = {tenant: string, environment,omitempty: string, mcpUrl,omitempty: 
 S05f33aceb5 = {total: float64, used: float64, free: float64, unit: string, formatted: string, floored: bool}
 S088e6b7c93 = {cpuMilli,omitempty: int64, memoryBytes,omitempty: int64, cpu,omitempty: string, memory,omitempty: string}
 S0bad0efcc5 = {kind: string, context,omitempty: *Sb250f0bf40, plan,omitempty: []string, message,omitempty: string}
-S0c27181f39 = {useGateway: bool, model: string, effort: string}
 S0cd1fd207a = {branch: string, message: string}
 S0de17dc682 = {tenant: string, reviewId: string, commentId: string}
 S0f825bf6bc = {tenant: string, environment: string, available: bool, message,omitempty: string, sessionsRunning: int, sessions,omitempty: []S33f5ebd4c5, processes,omitempty: []S89a72c5b87, memoryHeld,omitempty: string, memoryHeldMiB,omitempty: int64}
@@ -229,7 +231,6 @@ S51f2e08636 = {plan: []string, quotaOk: bool}
 S5291c58d4f = {configured: bool, restricted: bool, error,omitempty: string, services: []S871dc6c180, notConfiguredReason,omitempty: string}
 S52d64d239c = {tenant: string, environment: string, id: string, signal,omitempty: string}
 S5484b542a0 = {tenant: string, environment: string, deployed: string, wanted: string}
-S548f559dbc = {id: string, name: string, environments: []Saed1eb1753, tenants: []string, directories: []string, sessionId: int, status: string, busy: bool, busyAtUnix,omitempty: int64, transient: bool, shellRunning: bool, shellCommand,omitempty: string, shellStartedAtUnix,omitempty: int64, nudgeCount: int, nudgeCapped: bool, lastNudgeAtUnix,omitempty: int64, autoNudgeCount: int, lastAutoNudgeAtUnix,omitempty: int64, whipCount: int, lastWhipAtUnix,omitempty: int64, lastCappedAtUnix,omitempty: int64, nudgeHistoryUnreadable,omitempty: bool, pacingUnreachable,omitempty: bool, restartRequired: bool, roleChanged: bool, alias,omitempty: string, useGateway,omitempty: bool, model,omitempty: string, effort,omitempty: string, launchSettingsChanged: bool}
 S562dd1b9c0 = {action: string, message: string}
 S586969bd3c = {state: string, platformState,omitempty: string, reviewId,omitempty: string, name,omitempty: string, repository,omitempty: string, queuePosition,omitempty: int, unresolvedThreads,omitempty: *int, lastFailedBuildId,omitempty: string, lastMergedBuildId,omitempty: string, canAdvanceMergeQueue: bool}
 S5bbaf19b29 = {cpu: S2be8cbf540, memory: Sd4ba9913a5}
@@ -242,13 +243,13 @@ S6352e5242a = {tenant: string, reviewId: string, userId: string}
 S666b04c207 = {tenant: string, repository: string, targetBranch: string}
 S67942ff16e = {name: string, schedulable: S297792204a, schedulableComplete: bool, worstCase: S297792204a}
 S6895257fd8 = {tenantId: string, tenantName,omitempty: string, userId: string, username,omitempty: string, roles,omitempty: []string, issuer,omitempty: string, subject,omitempty: string, createdAt,omitempty: string, updatedAt,omitempty: string}
-S6a6d9d61ed = {workingDirectory,omitempty: string, rawDiff: string, summary: Sb0db297e80, files,omitempty: []Sa7be46e518, tree,omitempty: []S1ad88e899c, reviewBase,omitempty: S32df103215, reviewCommits,omitempty: []Sdef5af16cd, scope,omitempty: string, selectedCommit,omitempty: string, includesWorktree,omitempty: bool}
 S6cec89cb67 = {userId: string, username,omitempty: string}
 S6d00571f66 = {tenant: string, environment: string, available: bool, message,omitempty: string, noOp,omitempty: bool, actions,omitempty: []S93881728c0, verdicts,omitempty: []string, evidence,omitempty: string}
 S6d4d279623 = {kind: string, content: string, oldLine,omitempty: int, newLine,omitempty: int}
 S6ea227096a = {ok: bool, output: string, error,omitempty: string}
 S6f93eab7ef = {available: bool, content,omitempty: string, path: string, reason,omitempty: string, notice,omitempty: string}
 S706820ae70 = {ref: string, source,omitempty: string, hint,omitempty: string, hostEndpoint,omitempty: string}
+S730c94a848 = {directory: string, roles: []string}
 S7579ec965d = {environmentId: string, name: string, type: string, contextId,omitempty: string, kubernetesContext,omitempty: string, runtimeVersion,omitempty: string, status: string, provisionError,omitempty: string, deployedVersion,omitempty: string, deleteError,omitempty: string}
 S75d410954a = {recordedLine: string, observedLine: string}
 S76a8e3cb42 = {reviewId: string, apiError,omitempty: string, restricted,omitempty: string, accessRemedies,omitempty: map[string]Se83d28cfc2, error,omitempty: string, review,omitempty: *Sf6c65a634e, comments,omitempty: []S84ecead565, commentsRestricted,omitempty: string, commentsError,omitempty: string, builds,omitempty: []Sf9d6af8bc0, buildsRestricted,omitempty: string, buildsError,omitempty: string, queuePosition,omitempty: int, unresolvedThreads,omitempty: int, canComment: bool, canClose: bool, canResolveComments: bool, reviewers,omitempty: []S6cec89cb67, reviewersRestricted,omitempty: string, reviewersError,omitempty: string, canAssignReviewers: bool, canRemoveReviewers: bool, availableReviewers,omitempty: []S6cec89cb67}
@@ -272,7 +273,6 @@ S9233187f64 = {name: string, type,omitempty: string, mcpUrl,omitempty: string, a
 S926e05c7f3 = {available: bool, content,omitempty: string, path: string, reason,omitempty: string}
 S9357dc5663 = {sessionId: int, selection: S47452a445a, slot,omitempty: int, kind,omitempty: string, orchestrated,omitempty: bool, occupancy,omitempty: []Scd81c7b72d}
 S93881728c0 = {resource: string, from: string, to: string}
-S94c0049798 = {orchestrator: S548f559dbc, admitted: bool, reason,omitempty: string, message,omitempty: string, existingId,omitempty: string}
 S959766d007 = {wildcardName: string}
 S95ee0fd6fe = {kubernetesContext: string, deployed: bool, service,omitempty: string, namespace,omitempty: string, port,omitempty: int, insecure: bool, message,omitempty: string}
 S994eb0f697 = {useMantle,omitempty: *bool, useBedrock,omitempty: *bool, useGateway,omitempty: *bool, models,omitempty: []string, maxOutputTokens,omitempty: *int, effort,omitempty: *string, defaultModel,omitempty: *string, verboseDebug,omitempty: bool}
@@ -287,7 +287,6 @@ Sa0cb3e3c60 = {reference: string, version: string, chart: string, source: string
 Sa1968dec61 = {tenant: string, reviewId: string, commitId: string, filePath: string, line: int, body: string}
 Sa24d6f5693 = {tenant: string, inviteRequestId: string}
 Sa36fa0c370 = {version: string, registry,omitempty: string}
-Sa7be46e518 = {path: string, oldPath,omitempty: string, newPath,omitempty: string, status: string, additions: int, deletions: int, binary,omitempty: bool, hunks,omitempty: []Sc4314330a8}
 Sa7efbebd1f = {alias: string, username: string, issuer: string, subject: string}
 Sa86f5caf3a = {stoppedAt: string, armedAt,omitempty: string, graceSeconds: int64, source,omitempty: string, reason: string, cloudContextName,omitempty: string, policy,omitempty: *Saa6804f97d, markers,omitempty: []S2897b99ae3}
 Sa8b20ca9fa = {jobId: string, jobType: string, issueRef,omitempty: string, summary: string, status: string, actorKind: string, actorId: string, startedAt,omitempty: string, endedAt,omitempty: string}
@@ -312,6 +311,7 @@ Sbc72086974 = {durationSeconds: float64, failed,omitempty: bool, cgroup,omitempt
 Sbcb0d82dc6 = {issueKey: string, items: []S920854c977}
 Sbcb6935e22 = {revision: int, describe: string, localChange: Sb00f859cd2}
 Sbd42d202e8 = {mount: string, available: bool, unavailable,omitempty: string, totalBytes,omitempty: int64, total,omitempty: string, usedBytes,omitempty: int64, used,omitempty: string, percentUsed,omitempty: float64, percent,omitempty: string}
+Sbd90598a80 = {path: string, oldPath,omitempty: string, newPath,omitempty: string, status: string, additions: int, deletions: int, binary,omitempty: bool, contentOmitted,omitempty: string, hunks,omitempty: []Sc4314330a8}
 Sbef7ffbf2c = {tenant: string, repository: string, targetBranch: string, reason: string}
 Sbf0c027a0d = {timeoutSeconds: int64, secondsUntilStop: int64, stopEligible: bool, outsideWorkingHours: bool, managedCloud: bool, fromPod: bool, stopBlockedReason,omitempty: string, stopError,omitempty: string, cloudContextName,omitempty: string, cloudContextStatus,omitempty: string, cloudContextLabel,omitempty: string, markers,omitempty: []S9ed8e44bb6, leases,omitempty: []Scd81c7b72d, stopPendingSince,omitempty: string, secondsUntilForcedStop,omitempty: int64, gracePeriodSeconds,omitempty: int64}
 Sc0249851c8 = {id: string, status: string, title: string, detail: string, fix,omitempty: string}
@@ -327,6 +327,7 @@ Scb3a981584 = {tenant: string, name: string, type: string, contextId,omitempty: 
 Scccce9fa75 = {id: string, tenant: string, environment: string}
 Scd81c7b72d = {name: string, secondsHeld,omitempty: int64, jobId,omitempty: string}
 Scdd7870c0f = {runtime: S088e6b7c93, unavailable,omitempty: string}
+Sceded7b77b = {workingDirectory,omitempty: string, rawDiff: string, summary: Sb0db297e80, files,omitempty: []Sbd90598a80, tree,omitempty: []S1ad88e899c, reviewBase,omitempty: S32df103215, reviewCommits,omitempty: []Sdef5af16cd, scope,omitempty: string, selectedCommit,omitempty: string, includesWorktree,omitempty: bool}
 Sd0461257d8 = {tenants: []Sd82958a870, selected,omitempty: *S47452a445a, message,omitempty: string, build: Sb20a7b2732, versionSuggestions,omitempty: []S9bb2832348, versionSuggestionNotices,omitempty: []Seb28dd8c1d, cloudProviders,omitempty: []S19aabe44f5, configUnreadable,omitempty: bool}
 Sd0b4f0b197 = {id: string, name: string}
 Sd0f71acdbe = {baseUrl,omitempty: string, authTokenRef,omitempty: string, defaultModel,omitempty: string, models,omitempty: []S8e4977ed93}
@@ -340,10 +341,12 @@ Sdadba8f2a7 = {resolvable: bool, reason,omitempty: string}
 Sdb9538124f = {tenant: string, environment: string, healthy: bool, checks: []Sc0249851c8}
 Sdef5af16cd = {hash: string, shortHash: string, subject: string, author: string, date: string}
 Sdf5c4d7698 = {tenant: string, sourceBranch: string, targetBranch: string}
+Sdf78a4d8b7 = {orchestrator: Se7356eb5ab, admitted: bool, reason,omitempty: string, message,omitempty: string, existingId,omitempty: string}
 Sdfe4d17359 = {request,omitempty: *Sffd1c6222c, rateLimited,omitempty: *S018cbfc211}
 Se1a7469be3 = {tab: string, restricted,omitempty: string, error,omitempty: string}
 Se53e16e081 = {describe: string, apiHost: string, tenantId: string, environmentId: string, definitionRevision: int, localChange: Sb00f859cd2, drift,omitempty: *Sf1ab96caf8}
 Se6c68812b3 = {available: bool, status: string}
+Se7356eb5ab = {id: string, name: string, environments: []Saed1eb1753, tenants: []string, directories: []string, directoryRefs: []S730c94a848, sessionId: int, status: string, busy: bool, busyAtUnix,omitempty: int64, transient: bool, shellRunning: bool, shellCommand,omitempty: string, shellStartedAtUnix,omitempty: int64, nudgeCount: int, nudgeCapped: bool, lastNudgeAtUnix,omitempty: int64, autoNudgeCount: int, lastAutoNudgeAtUnix,omitempty: int64, whipCount: int, lastWhipAtUnix,omitempty: int64, lastCappedAtUnix,omitempty: int64, nudgeHistoryUnreadable,omitempty: bool, pacingUnreachable,omitempty: bool, restartRequired: bool, roleChanged: bool, alias,omitempty: string, provider,omitempty: string, useGateway,omitempty: bool, model,omitempty: string, effort,omitempty: string, launchSettingsChanged: bool}
 Se83d28cfc2 = {command,omitempty: string, roleName,omitempty: string}
 Sea29d670ba = {tenant: string, reviewId: string}
 Seb28dd8c1d = {image: string, kind: string}
@@ -354,6 +357,7 @@ Seeb4957507 = {canCreate: bool, restricted,omitempty: string, accessRemedy,omite
 Seff0c25e82 = {url: string, port: int}
 Sf1ab96caf8 = {localRevision: int, platformRevision: int, behind: bool, describe: string, error,omitempty: string}
 Sf25019fa96 = {tenant: string, repository: string, name: string, targetBranch: string, sourceBranch: string}
+Sf6649cf06f = {provider,omitempty: string, useGateway: bool, model: string, effort: string}
 Sf6bcb80816 = {tenant: string, environment: string, channel: string, current: string, target: string, lagging: bool, candidates,omitempty: []Sa36fa0c370, unresolvedReason,omitempty: string, isGate,omitempty: bool}
 Sf6c65a634e = {reviewId: string, tenantId: string, authorUserId,omitempty: string, authorUsername,omitempty: string, name: string, repository,omitempty: string, targetBranch: string, sourceBranch: string, status: string, unresolvedThreads,omitempty: *int, blocked,omitempty: bool, lastFailedBuildId,omitempty: string, lastReadyBuildId,omitempty: string, lastMergedBuildId,omitempty: string, createdAt,omitempty: string, updatedAt,omitempty: string}
 Sf82cc642f6 = {available: bool, branch,omitempty: string, issueNumber,omitempty: int, issueTitle,omitempty: string, reason,omitempty: string}

@@ -11,7 +11,7 @@ import (
 )
 
 // CreateOrchestrator persists a new, stopped orchestrator and wires each env's review directory.
-func (s *Service) CreateOrchestrator(name string, envs []EnvInput, dirs []string, alias string, launch LaunchInput) (Info, error) {
+func (s *Service) CreateOrchestrator(name string, envs []EnvInput, dirs []DirectoryInput, alias string, launch LaunchInput) (Info, error) {
 	refs, dirRefs, err := s.resolveOrchestratorScope(envs, dirs)
 	if err != nil {
 		return Info{}, err
@@ -39,7 +39,7 @@ func (s *Service) CreateOrchestrator(name string, envs []EnvInput, dirs []string
 
 // UpdateOrchestrator replaces the whole entry, so every field comes from the caller:
 // the dialog must send back what it was shown, including terminal-set values.
-func (s *Service) UpdateOrchestrator(id, name string, envs []EnvInput, dirs []string, alias string, launch LaunchInput) (Info, error) {
+func (s *Service) UpdateOrchestrator(id, name string, envs []EnvInput, dirs []DirectoryInput, alias string, launch LaunchInput) (Info, error) {
 	id = strings.TrimSpace(id)
 	refs, dirRefs, err := s.resolveOrchestratorScope(envs, dirs)
 	if err != nil {
@@ -62,6 +62,9 @@ func (s *Service) UpdateOrchestrator(id, name string, envs []EnvInput, dirs []st
 	}
 	if index < 0 {
 		return Info{}, fmt.Errorf("orchestrator %q not found", id)
+	}
+	if (configs[index].Provider == "codex") != (launch.Provider == "codex") {
+		return Info{}, fmt.Errorf("create a separate orchestrator to use another provider")
 	}
 	if err := s.linkOrchestratorEnvironments(refs); err != nil {
 		return Info{}, err
@@ -159,6 +162,11 @@ func (s *Service) RestartOrchestrator(id string, cols, rows int) (Info, error) {
 	launch, err := s.resolvePersistedOrchestratorLaunch(def)
 	if err != nil {
 		return Info{}, err
+	}
+	if launch.launch.Provider == "codex" {
+		if _, _, err = s.d.ResolveLaunch(launch.launch, "", "", ""); err != nil {
+			return Info{}, err
+		}
 	}
 	s.StopOrchestratorSession(id)
 	return s.spawnOrchestratorSession(orchestratorSpawn{
@@ -301,12 +309,15 @@ func (s *Service) ListOrchestrators() []Info {
 func (s *Service) StopOrchestrator(id string) error {
 	id = strings.TrimSpace(id)
 	stopped := s.StopOrchestratorSession(id)
-	_, err := s.findOrchestratorConfig(id)
+	def, err := s.findOrchestratorConfig(id)
 	if err != nil {
 		if stopped {
 			return nil
 		}
 		return fmt.Errorf("orchestrator %q not found", id)
+	}
+	if def.Provider == "codex" {
+		return nil
 	}
 	if err := s.stopOrchestratorAgent(id); err != nil {
 		return fmt.Errorf("stop the Claude background agent for %s: %w", id, err)
@@ -340,7 +351,13 @@ func (s *Service) StopOrchestratorSession(id string) bool {
 func (s *Service) DeleteOrchestrator(id string) error {
 	id = strings.TrimSpace(id)
 	s.StopOrchestratorSession(id)
-	if err := s.deleteOrchestratorAgent(id); err != nil {
+	if def, err := s.findOrchestratorConfig(id); err != nil {
+		return err
+	} else if def.Provider == "codex" {
+		if err := retireCodexWorkspace(id); err != nil {
+			return err
+		}
+	} else if err := s.deleteOrchestratorAgent(id); err != nil {
 		return fmt.Errorf("remove the Claude background agent for %s: %w", id, err)
 	}
 	if err := clearOrchestratorNudgeHistoryEntry(s.d.NudgeHistoryPath(), id); err != nil {
@@ -421,6 +438,11 @@ func (s *Service) Running(id string) bool {
 	return running
 }
 
+func (s *Service) UsesCodex(id string) bool {
+	def, ok := s.persistedDefinition(id)
+	return ok && def.Provider == "codex"
+}
+
 // PersistedLaunchError is why starting id's definition now would be refused,
 // resolved exactly as that start resolves it; nil when it would start or id is unknown.
 func (s *Service) PersistedLaunchError(id string) error {
@@ -428,7 +450,10 @@ func (s *Service) PersistedLaunchError(id string) error {
 	if !found {
 		return nil
 	}
-	_, err := s.resolvePersistedOrchestratorLaunch(def)
+	plan, err := s.resolvePersistedOrchestratorLaunch(def)
+	if err == nil && plan.launch.Provider == "codex" {
+		_, _, err = s.d.ResolveLaunch(plan.launch, "", "", "")
+	}
 	return err
 }
 

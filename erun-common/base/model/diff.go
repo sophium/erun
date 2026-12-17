@@ -20,14 +20,16 @@ type DiffSummary struct {
 }
 
 type DiffFile struct {
-	Path      string     `json:"path"`
-	OldPath   string     `json:"oldPath,omitempty"`
-	NewPath   string     `json:"newPath,omitempty"`
-	Status    string     `json:"status"`
-	Additions int        `json:"additions"`
-	Deletions int        `json:"deletions"`
-	Binary    bool       `json:"binary,omitempty"`
-	Hunks     []DiffHunk `json:"hunks,omitempty"`
+	Path      string `json:"path"`
+	OldPath   string `json:"oldPath,omitempty"`
+	NewPath   string `json:"newPath,omitempty"`
+	Status    string `json:"status"`
+	Additions int    `json:"additions"`
+	Deletions int    `json:"deletions"`
+	Binary    bool   `json:"binary,omitempty"`
+	// ContentOmitted says why an untracked file is listed without its content.
+	ContentOmitted string     `json:"contentOmitted,omitempty"`
+	Hunks          []DiffHunk `json:"hunks,omitempty"`
 }
 
 type DiffHunk struct {

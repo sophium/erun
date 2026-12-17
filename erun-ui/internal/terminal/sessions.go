@@ -158,6 +158,9 @@ func (s *Service) handleSessionOutput(managed *Session, chunk []byte, lastOutput
 		SessionID: managed.Serial,
 		Data:      base64.StdEncoding.EncodeToString(chunk),
 	})
+	s.mu.Lock()
+	managed.bracketedPaste.observe(chunk)
+	s.mu.Unlock()
 	s.d.OnOutput(managed, chunk)
 	s.recordAIActivity(managed)
 	s.maybeNudgeAIRepaint(managed, chunk)
@@ -259,6 +262,9 @@ type Session struct {
 
 	// repaintNudged makes the AI repaint nudge fire once per attach.
 	repaintNudged bool
+
+	// bracketedPaste follows the program's DECSET 2004 through its output.
+	bracketedPaste bracketedPasteMode
 
 	// LastInputAt/inputGen keep the repaint nudge out of a pane being typed into;
 	// inputGen is a counter so a nudge can detect input since it was scheduled.

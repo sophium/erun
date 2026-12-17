@@ -5,6 +5,7 @@ import {
   OpenIDE,
   ReconnectMCP,
   ResizeSession,
+  SaveDroppedFile,
   SavePastedFile,
   SendSessionInput,
   StartAISession,
@@ -58,6 +59,11 @@ interface InputArgs {
 interface OpenIDEArgs {
   selection: UISelection;
   ide: string;
+}
+
+interface SaveDroppedFileArgs {
+  sessionId: number;
+  path: string;
 }
 
 interface SavePastedFileArgs {
@@ -134,6 +140,11 @@ export const sessionApi = wailsApi.injectEndpoints({
     savePastedFile: builder.mutation<PastedFileResult, SavePastedFileArgs>({
       queryFn: wailsQueryFn<SavePastedFileArgs, PastedFileResult>(({ sessionId, payload }) =>
         SavePastedFile(sessionId, payload),
+      ),
+    }),
+    saveDroppedFile: builder.mutation<PastedFileResult, SaveDroppedFileArgs>({
+      queryFn: wailsQueryFn<SaveDroppedFileArgs, PastedFileResult>(({ sessionId, path }) =>
+        SaveDroppedFile(sessionId, path),
       ),
     }),
   }),

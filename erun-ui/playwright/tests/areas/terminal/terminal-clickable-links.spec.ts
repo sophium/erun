@@ -3,7 +3,12 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { expect, test } from '../../../fixtures/erunApp.js';
-import { LOCAL_SHELL_PROMPT, openerCalls, SEED_TENANT } from '../../../fixtures/seedRoot.js';
+import {
+  isolatedHomeDir,
+  LOCAL_SHELL_PROMPT,
+  openerCalls,
+  SEED_TENANT,
+} from '../../../fixtures/seedRoot.js';
 import type { AppShell } from '../../../pages/index.js';
 import { captureInvokes, type InvokeCall, parseInvoke } from '../../../pages/index.js';
 import type { Page } from '@playwright/test';
@@ -31,14 +36,17 @@ async function hoverAndClickDecoratedLink(app: AppShell): Promise<void> {
   await app.terminalPane.clickFirstRow();
 }
 
-// An unresolved pod path gets no decoration, so the backend round trip is the
+// An unresolved path gets no decoration, so the backend round trip is the
 // only signal; each attempt is bounded so a dropped hover can be re-driven.
-async function hoverAndClickAfterBackendResolve(app: AppShell, page: Page): Promise<void> {
+async function hoverAndClickAfterBackendResolve(
+  app: AppShell,
+  page: Page,
+  method = 'ResolveEnvironmentHostPath',
+): Promise<void> {
   await expect(async () => {
-    const resolved = page.waitForResponse(
-      (res) => parseInvoke(res.request())?.method === 'ResolveEnvironmentHostPath',
-      { timeout: 3_000 },
-    );
+    const resolved = page.waitForResponse((res) => parseInvoke(res.request())?.method === method, {
+      timeout: 3_000,
+    });
     await app.terminalPane.hoverFirstRow();
     await resolved;
   }).toPass({ timeout: 10_000 });
@@ -128,6 +136,45 @@ test.describe('clickable terminal links (#1354)', () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test('a ~/ path in a host-side tab opens the file under the home directory', async ({
+    app,
+    page,
+    seededEnv,
+  }) => {
+    const target = path.join(isolatedHomeDir(), 'Downloads', 'erun-link-round-3.mp4');
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, 'x');
+    try {
+      const sessionId = await app.openEnvironmentTerminal(SEED_TENANT, seededEnv.environment);
+      await expect(app.terminalPane.rows()).toContainText(LOCAL_SHELL_PROMPT);
+      await printLine(app, sessionId, '~/Downloads/erun-link-round-3.mp4');
+      const invokes = captureInvokes(page);
+
+      await hoverAndClickDecoratedLink(app);
+
+      await expect.poll(() => openHostPathCalls(invokes)).toContain(target);
+      await expect.poll(() => openerCalls()).toContain(target);
+    } finally {
+      fs.rmSync(target, { force: true });
+    }
+  });
+
+  test('a host path that does not exist is not offered as a link', async ({
+    app,
+    page,
+    seededEnv,
+  }) => {
+    const sessionId = await app.openEnvironmentTerminal(SEED_TENANT, seededEnv.environment);
+    await expect(app.terminalPane.rows()).toContainText(LOCAL_SHELL_PROMPT);
+    await printLine(app, sessionId, '~/Downloads/erun-link-missing.mp4');
+    const invokes = captureInvokes(page);
+
+    await hoverAndClickAfterBackendResolve(app, page, 'ResolveHostPath');
+
+    await expect(app.terminalPane.screen()).not.toHaveClass(/xterm-cursor-pointer/);
+    expect(openHostPathCalls(invokes)).toHaveLength(0);
   });
 
   // A path from the pod-side tab must resolve via ResolveEnvironmentHostPath,

@@ -5,7 +5,10 @@ import { test } from 'vitest';
 import {
   classifyTerminalClipboardKey,
   type ClipboardPlatform,
+  droppedFiles,
+  isFileDrag,
   parseOscClipboardWrite,
+  shellEscapeHostPath,
   terminalCopyOutcome,
 } from './clipboard';
 
@@ -134,4 +137,30 @@ test('a malformed OSC 52 payload is dropped rather than thrown', () => {
 test('an oversized OSC 52 payload is refused before it is decoded', () => {
   assert.equal(parseOscClipboardWrite(osc52('c', 'x'.repeat(128 * 1024))), null);
   assert.equal(parseOscClipboardWrite(osc52('c', 'x'.repeat(4096)))?.length, 4096);
+});
+
+function dragEvent(types: string[], files: File[]): DragEvent {
+  return { dataTransfer: { types, files } } as unknown as DragEvent;
+}
+
+test('a drag from outside the page that carries files is a file drag', () => {
+  const file = new File(['png'], 'shot.png', { type: 'image/png' });
+  const event = dragEvent(['Files'], [file]);
+  assert.equal(isFileDrag(event), true);
+  assert.deepEqual(droppedFiles(event), [file]);
+});
+
+test('an in-page or text drag is not a file drag', () => {
+  assert.equal(isFileDrag(dragEvent(['text/plain'], [])), false);
+  assert.equal(isFileDrag({ dataTransfer: null } as unknown as DragEvent), false);
+  assert.deepEqual(droppedFiles({ dataTransfer: null } as unknown as DragEvent), []);
+});
+
+test('a dropped host path is typed with shell metacharacters escaped', () => {
+  assert.equal(
+    shellEscapeHostPath("/Users/me/a b/it's (1).png"),
+    "/Users/me/a\\ b/it\\'s\\ \\(1\\).png",
+  );
+  assert.equal(shellEscapeHostPath('/tmp/plain-file_1.txt'), '/tmp/plain-file_1.txt');
+  assert.equal(shellEscapeHostPath('/tmp/café\u202fAM.png'), '/tmp/café\u202fAM.png');
 });

@@ -35,11 +35,13 @@ import { safeFit } from './terminalFit';
 import { scheduleTerminalFocus } from './terminalFocus';
 import { applyTerminalLayoutVars } from './terminalLayoutVars';
 import { installTerminalLinkHandling } from './terminalLinkHandling';
+import { TerminalMouseEncoding } from './terminalMouseEncoding';
 import { registerTerminalQueryResponseHandlers } from './terminalQueryResponses';
 import { TerminalReattachRepaint } from './terminalReattachRepaint';
 import { TerminalSessionRegistry } from './TerminalSessionRegistry';
 import { plainTerminalText } from './terminalStatus';
 import { TerminalSwitchQueue } from './TerminalSwitchQueue';
+import { TerminalViewportScrollGuard } from './terminalViewportScrollGuard';
 import { TerminalWailsEvents } from './terminalWailsEvents';
 import { TerminalWriteSourceQueue } from './TerminalWriteSourceQueue';
 import { thunkExtra } from './thunkExtra';
@@ -51,6 +53,7 @@ export class TerminalController {
   readonly sessions = new TerminalSessionRegistry();
   // Source session of each in-flight write, so query replies reach the asking session.
   private readonly writeSources = new TerminalWriteSourceQueue();
+  private readonly mouseEncoding = new TerminalMouseEncoding();
   private terminal: Terminal | null = null;
   private fitAddon: FitAddon | null = null;
   private serializeAddon: SerializeAddon | null = null;
@@ -80,8 +83,7 @@ export class TerminalController {
   private pathLinkProviderDisposable: IDisposable | null = null;
   private clipboardOscDisposable: IDisposable | null = null;
   private readonly wailsEvents = new TerminalWailsEvents();
-  private pasteHandler: ((event: ClipboardEvent) => void) | null = null;
-  private contextMenuHandler: ((event: MouseEvent) => void) | null = null;
+  private clipboardDomDisposable: (() => void) | null = null;
   private readonly reviewDiffKeyboardNav = new ReviewDiffKeyboardNav({
     getDiffList: () => this._diffList,
     getTreeContainer: () => this.treeContainer,
@@ -106,6 +108,7 @@ export class TerminalController {
       this.performSwitch(from, to, appendedAtRequest);
     },
   });
+  private readonly viewportScrollGuard = new TerminalViewportScrollGuard();
   private readonly clipboard = new TerminalClipboard({
     getTerminal: () => this.terminal,
     getTerminalRoot: () => this.terminalRoot,
@@ -165,16 +168,7 @@ export class TerminalController {
         this.writeSources.currentIsReplay(),
       );
     }
-    this.pasteHandler = (event: ClipboardEvent) => {
-      void this.clipboard.handlePaste(event).catch((error: unknown) => {
-        store.dispatch(showTerminalError(readError(error)));
-      });
-    };
-    root.addEventListener('paste', this.pasteHandler, true);
-    this.contextMenuHandler = (event: MouseEvent) => {
-      this.clipboard.handleContextMenu(event);
-    };
-    root.addEventListener('contextmenu', this.contextMenuHandler);
+    this.clipboardDomDisposable = this.clipboard.attachDomHandlers(root);
   }
 
   mount(elements: MountElements): () => void {
@@ -208,6 +202,7 @@ export class TerminalController {
     this.serializeAddon = new SerializeAddon();
     this.terminal.loadAddon(this.serializeAddon);
     this.terminal.open(elements.terminalRoot);
+    this.viewportScrollGuard.attach(elements.terminalRoot);
     safeFit(this.fitAddon);
     this.publishTerminalDims();
     // The new pane is blank; reset the queue's record of what it holds.
@@ -228,6 +223,7 @@ export class TerminalController {
       // Replayed buffers must not answer queries again; the reply would land as input.
       () => this.writeSources.currentIsReplay(),
     );
+    this.terminalQueryResponseDisposables.push(...this.mouseEncoding.attach(this.terminal));
     this.terminalDataDisposable = this.terminal.onData((data) => {
       // Before the write: a pending resize cycle must stand down before input lands.
       this.reattachRepaint.noteInput();
@@ -288,6 +284,7 @@ export class TerminalController {
     this.reviewDiffKeydownDisposable?.();
     this.reviewDiffKeydownDisposable = null;
     this.terminalQueryResponseDisposables = [];
+    this.viewportScrollGuard.detach();
     this.terminal?.dispose();
     this.terminal = null;
     this.fitAddon = null;
@@ -299,13 +296,8 @@ export class TerminalController {
   private removeClipboardHandlers(): void {
     this.clipboardOscDisposable?.dispose();
     this.clipboardOscDisposable = null;
-    const root = this.terminalRoot;
-    if (this.pasteHandler && root) {
-      root.removeEventListener('paste', this.pasteHandler, true);
-    }
-    if (this.contextMenuHandler && root) {
-      root.removeEventListener('contextmenu', this.contextMenuHandler);
-    }
+    this.clipboardDomDisposable?.();
+    this.clipboardDomDisposable = null;
   }
 
   focusTerminalSoon(): void {
@@ -339,7 +331,9 @@ export class TerminalController {
   }
 
   private resetPane(): void {
+    this.mouseEncoding.reset();
     this.terminal?.reset();
+    this.viewportScrollGuard.noteReset();
     this.terminal?.clear();
     // Record the pane as empty, not session 0: zero is a real switch target.
     this.switchQueue.noteRendered(0);
@@ -528,7 +522,11 @@ export class TerminalController {
     if (sessionId <= 0 || !this.terminal || !this.serializeAddon) {
       return;
     }
-    this.sessions.captureSnapshot(sessionId, this.serializeAddon.serialize(), appendedAtDispatch);
+    this.sessions.captureSnapshot(
+      sessionId,
+      this.serializeAddon.serialize() + this.mouseEncoding.serialize(),
+      appendedAtDispatch,
+    );
   }
 
   // activateSession renders sessionId from its snapshot plus delta, or from a

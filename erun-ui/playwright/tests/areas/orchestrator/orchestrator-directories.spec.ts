@@ -57,6 +57,57 @@ test.describe('the orchestrator dialog can bind a directory of its own', () => {
     }
   });
 
+  // A host directory is both written in and gated in, so it carries several
+  // roles at once, and they persist rather than living only in the form.
+  test('a directory keeps several roles through a save and a reopen', async ({ app, page }) => {
+    const directory = makeDirectory();
+    await stubDirectoryPicker(page, directory);
+    const name = 'directories-roles-test';
+
+    try {
+      await app.sidebar.newOrchestratorButton().click();
+      await app.orchestratorDialog.waitForOpen();
+      await app.orchestratorDialog.directoriesAddButton().click();
+      const code = app.orchestratorDialog.directoryRoleCheckbox(directory, 'Code');
+      const build = app.orchestratorDialog.directoryRoleCheckbox(directory, 'Build');
+      await expect(code).not.toBeChecked();
+      await expect(build).not.toBeChecked();
+      await code.click();
+      await build.click();
+      await expect(code).toBeChecked();
+      await expect(build).toBeChecked();
+      await app.orchestratorDialog.create(name);
+      await app.orchestratorDialog.waitForClosed();
+
+      await app.sidebar.openOrchestratorDialog(name);
+      const editCode = app.orchestratorDialog.directoryRoleCheckbox(
+        directory,
+        'Code',
+        'Edit orchestrator',
+      );
+      const editBuild = app.orchestratorDialog.directoryRoleCheckbox(
+        directory,
+        'Build',
+        'Edit orchestrator',
+      );
+      await expect(editCode).toBeChecked();
+      await expect(editBuild).toBeChecked();
+
+      // Dropping one role saves the other alone.
+      await editCode.click();
+      await app.orchestratorDialog.save();
+      await app.orchestratorDialog.waitForClosed('Edit orchestrator');
+      await app.sidebar.openOrchestratorDialog(name);
+      await expect(editCode).not.toBeChecked();
+      await expect(editBuild).toBeChecked();
+      await app.orchestratorDialog.cancel('Edit orchestrator');
+      await app.orchestratorDialog.waitForClosed('Edit orchestrator');
+    } finally {
+      removeOrchestrator(name);
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   // An env is linked too: removing a directory-only orchestrator's only
   // directory is refused.
   test('removing a directory persists through an edit', async ({ app, page }) => {

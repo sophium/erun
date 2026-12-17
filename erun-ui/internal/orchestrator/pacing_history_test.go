@@ -94,7 +94,7 @@ func TestOrchestratorPacingCappedHistorySurvivesRearm(t *testing.T) {
 	app.orchestrators["agent"] = &orchestratorSession{id: "agent", serial: 5, name: "agent", startedAt: longAgo}
 
 	for i := 0; i < orchestratorPacingMaxNudges+1; i++ {
-		app.ReconcileOrchestratorPacing()
+		app.reconcileOrchestratorPacingOne(app.orchestratorPacingRows()[0], longAgo.Add(time.Duration(i+1)*orchestratorPacingStaleAfter), false)
 	}
 	_, unlock := lockTerminalForTest(app)
 	capped := app.orchestrators["agent"].pacingCapped

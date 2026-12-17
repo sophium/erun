@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/sophium/erun/erun-common/base/core"
@@ -94,6 +95,50 @@ func TestOpenHostPathRejectsMissingFile(t *testing.T) {
 
 	if err := service.OpenHostPath(filepath.Join(t.TempDir(), "missing.txt")); err == nil {
 		t.Fatal("expected a missing host file to error")
+	}
+}
+
+func TestResolveHostPathExpandsAHomeRelativePath(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	target := filepath.Join(home, "Downloads", "VETENV-740-round-3.mp4")
+	requireNoError(t, os.MkdirAll(filepath.Dir(target), 0o755), "mkdir")
+	requireNoError(t, os.WriteFile(target, []byte("x"), 0o644), "write target")
+
+	resolution, err := newTestService(Deps{}).ResolveHostPath("~/Downloads/VETENV-740-round-3.mp4")
+	requireNoError(t, err, "resolve host path")
+	if resolution.Kind != "host" || resolution.HostPath != target {
+		t.Fatalf("expected ~/ to resolve under the home directory to %s, got %+v", target, resolution)
+	}
+}
+
+func TestResolveHostPathOffersNoLinkForAMissingFile(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	missing := filepath.Join(home, "Downloads", "missing.mp4")
+
+	for _, text := range []string{"~/Downloads/missing.mp4", missing, "/Downloads/missing.mp4"} {
+		resolution, err := newTestService(Deps{}).ResolveHostPath(text)
+		requireNoError(t, err, "resolve host path")
+		if resolution.Kind != "unresolved" || !strings.Contains(resolution.Reason, "does not exist on this machine") {
+			t.Fatalf("expected %q unresolved with its reason, got %+v", text, resolution)
+		}
+	}
+}
+
+func TestResolveEnvironmentHostPathExpandsAHomeRelativePodPath(t *testing.T) {
+	local := t.TempDir()
+	requireNoError(t, os.MkdirAll(filepath.Join(local, "erun-ui"), 0o755), "mkdir")
+	requireNoError(t, os.WriteFile(filepath.Join(local, "erun-ui", "app.go"), []byte("package main\n"), 0o644), "write file")
+
+	service := newTestService(Deps{Store: hostWorkspaceStore(local)})
+
+	resolution, err := service.ResolveEnvironmentHostPath(uimodel.Selection{Tenant: "frs", Environment: "dev"}, "~/git/frs/erun-ui/app.go")
+	requireNoError(t, err, "resolve pod path")
+	if resolution.Kind != "mirror" || resolution.HostPath != filepath.Join(local, "erun-ui", "app.go") {
+		t.Fatalf("expected ~/ to mean the pod's home and map to the mirror, got %+v", resolution)
 	}
 }
 

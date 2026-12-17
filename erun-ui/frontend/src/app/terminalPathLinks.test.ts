@@ -17,6 +17,29 @@ test('matches the reported case: a path in agent prose', () => {
   assert.equal(matches[0]?.text, '/Users/me/Downloads/chip-migration-audit.xlsx');
 });
 
+test('matches a ~/ path whole, never as the absolute path after the tilde', () => {
+  const line = '~/Downloads/VETENV-740-reviews/VETENV-740-round-3-20261204-1141.mp4';
+  const matches = findAbsolutePathMatches(line);
+  assert.deepEqual(
+    matches.map((match) => match.text),
+    ['~/Downloads/VETENV-740-reviews/VETENV-740-round-3-20261204-1141.mp4'],
+  );
+});
+
+test('matches a ~/ path in prose alongside an absolute one', () => {
+  const line = 'See ~/Downloads/film.mp4, or /tmp/film.mp4.';
+  const matches = findAbsolutePathMatches(line);
+  assert.deepEqual(
+    matches.map((match) => match.text),
+    ['~/Downloads/film.mp4', '/tmp/film.mp4'],
+  );
+});
+
+test('does not treat ~user/ or a ~ inside a word as a home path', () => {
+  assert.deepEqual(findAbsolutePathMatches('~bob/notes.md'), []);
+  assert.deepEqual(findAbsolutePathMatches('backup~/notes.md'), []);
+});
+
 test('strips trailing sentence punctuation', () => {
   const matches = findAbsolutePathMatches('See /etc/hosts.');
   assert.equal(matches.length, 1);

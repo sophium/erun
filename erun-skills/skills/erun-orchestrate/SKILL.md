@@ -232,7 +232,11 @@ and refactoring rules stay in the repository root, not this workflow.
 - Replace a CLI binary safely while retaining rollback. For desktop restarts use
   `erun app restart --orchestrator "$ERUN_ORCHESTRATOR_ID"`, not a custom persistent
   relauncher that may resurrect the app after every quit.
-- A host orchestrator runs as a Claude Code background agent, so a desktop restart
+- For a Codex CLI orchestrator, record the current task and active job IDs before
+  a desktop restart. Reopening resumes the latest saved thread in the dedicated
+  workspace. Check job status before repeating work. The host provider does not
+  determine the worker. Use the requested worker when starting an agent job.
+- A Claude orchestrator runs as a Claude Code background agent, so a desktop restart
   does not end your session: the `erun app restart` call returns, your turn
   continues, and the new desktop reattaches to you. Carry on with the task and
   verify the rebuilt desktop yourself; there is no resume prompt to wait for.

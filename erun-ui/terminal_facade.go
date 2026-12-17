@@ -69,6 +69,10 @@ func (a *App) SavePastedFile(sessionID int, payload terminal.PastedFilePayload) 
 	return a.terminal.SavePastedFile(sessionID, payload)
 }
 
+func (a *App) SaveDroppedFile(sessionID int, path string) (terminal.PastedFileResult, error) {
+	return a.terminal.SaveDroppedFile(sessionID, path)
+}
+
 func (a *App) SendSessionInput(sessionID int, data string) error {
 	return a.terminal.SendSessionInput(sessionID, data)
 }
@@ -150,6 +154,9 @@ func (a *App) newTerminalService() *terminal.Service {
 		},
 		SavePastedFile: func(params terminal.PasteParams) (string, error) {
 			return a.deps.savePastedFile(params)
+		},
+		SaveHostPastedFile: func(params terminal.PasteParams) (string, error) {
+			return a.deps.saveHostPastedFile(params)
 		},
 		LoadDiff: func(ctx context.Context, endpoint, bearer string, options uimodel.DiffOptions) (model.DiffResult, error) {
 			return a.deps.loadDiff(ctx, endpoint, bearer, options)

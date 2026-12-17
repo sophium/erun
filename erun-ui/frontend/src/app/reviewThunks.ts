@@ -140,7 +140,7 @@ async function fetchTargetDiff(
     const args = { directory: target.directory, options };
     await dispatch(reviewApi.util.getRunningQueryThunk('getDirectoryDiff', args));
     return dispatch(
-      reviewApi.endpoints.getDirectoryDiff.initiate(args, { forceRefetch: true }),
+      reviewApi.endpoints.getDirectoryDiff.initiate(args, { forceRefetch: true, subscribe: false }),
     ).unwrap();
   }
   const args = {
@@ -148,7 +148,9 @@ async function fetchTargetDiff(
     options,
   };
   await dispatch(reviewApi.util.getRunningQueryThunk('getDiff', args));
-  return dispatch(reviewApi.endpoints.getDiff.initiate(args, { forceRefetch: true })).unwrap();
+  return dispatch(
+    reviewApi.endpoints.getDiff.initiate(args, { forceRefetch: true, subscribe: false }),
+  ).unwrap();
 }
 
 async function loadOneReviewDiff(

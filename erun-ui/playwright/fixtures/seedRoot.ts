@@ -119,6 +119,14 @@ export function seedClaudeAgent(agent: ClaudeStubAgent): void {
   );
 }
 
+// seedClaudeConversation stages the transcript an agent writes on its first turn,
+// under the session id the stub reports for it.
+export function seedClaudeConversation(agentId: string): void {
+  const dir = path.join(isolatedHomeDir(), '.claude', 'projects', '-playwright');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `${agentId}-0000-4000-8000-000000000000.jsonl`), '{}\n');
+}
+
 export function tabSetupHoldsDir(): string {
   return path.join(isolatedRoot(), 'tab-setup-holds');
 }
@@ -282,8 +290,8 @@ export function createIsolatedLayout(): void {
   // Openers are always stubbed so a spec never opens a real file on the desktop.
   const openers = isWindows ? ['explorer'] : ['open', 'xdg-open'];
   const stubs = e2eK3dEnabled()
-    ? ['aws', ...openers]
-    : ['kubectl', 'helm', 'docker', 'aws', 'erun', 'claude', ...openers];
+    ? ['aws', 'codex', ...openers]
+    : ['kubectl', 'helm', 'docker', 'aws', 'erun', 'claude', 'codex', ...openers];
   for (const name of stubs) {
     writeStubBinary(name);
   }
@@ -420,6 +428,16 @@ function writeStubBinary(name: string): void {
       '    ;;',
       '  *) exit 0 ;;',
       'esac',
+      '',
+    ].join('\n');
+  } else if (name === 'codex') {
+    body = [
+      ...stubRegisterPreamble(name),
+      `if [ "$1" = debug ] && [ "$2" = models ]; then echo '{"models":[{"slug":"example-model","visibility":"list"},{"slug":"private-model","visibility":"hide"},{"slug":"second-model","visibility":"list"}]}'; exit 0; fi`,
+      '[ "$1" = resume ] && [ "$2" = --last ] || exit 1',
+      'register_stub',
+      "printf 'codex@playwright:~$ \\n'",
+      'exec sleep 2147483647',
       '',
     ].join('\n');
   } else if (name === 'claude') {

@@ -19,7 +19,7 @@ import (
 
 // The orchestrator and whip surface; the behavior lives in internal/orchestrator.
 
-func (a *App) CreateOrchestrator(name string, envs []orchestratorsvc.EnvInput, dirs []string, alias string, launch orchestratorsvc.LaunchInput) (orchestratorsvc.Info, error) {
+func (a *App) CreateOrchestrator(name string, envs []orchestratorsvc.EnvInput, dirs []orchestratorsvc.DirectoryInput, alias string, launch orchestratorsvc.LaunchInput) (orchestratorsvc.Info, error) {
 	return a.orchestrator.CreateOrchestrator(name, envs, dirs, alias, launch)
 }
 
@@ -75,7 +75,7 @@ func (a *App) StopOrchestrator(id string) error {
 	return a.orchestrator.StopOrchestrator(id)
 }
 
-func (a *App) UpdateOrchestrator(id, name string, envs []orchestratorsvc.EnvInput, dirs []string, alias string, launch orchestratorsvc.LaunchInput) (orchestratorsvc.Info, error) {
+func (a *App) UpdateOrchestrator(id, name string, envs []orchestratorsvc.EnvInput, dirs []orchestratorsvc.DirectoryInput, alias string, launch orchestratorsvc.LaunchInput) (orchestratorsvc.Info, error) {
 	return a.orchestrator.UpdateOrchestrator(id, name, envs, dirs, alias, launch)
 }
 
@@ -271,15 +271,27 @@ func (t orchestratorTerminal) Close() { _ = t.a.terminal.CloseManaged(t.managed)
 // WriteIfOpen reads the PTY under the terminal lock, so a concurrent close or
 // respawn cannot race the write.
 func (t orchestratorTerminal) WriteIfOpen(text string) bool {
+	return t.writeIfOpen(func() string { return text })
+}
+
+func (t orchestratorTerminal) PasteIfOpen(text string) bool {
+	return t.writeIfOpen(func() string { return t.managed.FrameAsPaste(text) })
+}
+
+// writeIfOpen resolves the bytes under the same lock as the PTY, so they match the
+// process the write reaches.
+func (t orchestratorTerminal) writeIfOpen(bytesFor func() string) bool {
 	var session terminal.PTY
+	var data string
 	t.a.terminal.WithLock(func(*terminal.Locked) {
 		if !t.managed.Closed {
 			session = t.managed.PTY
+			data = bytesFor()
 		}
 	})
 	if session == nil {
 		return false
 	}
-	_, err := io.WriteString(session, text)
+	_, err := io.WriteString(session, data)
 	return err == nil
 }

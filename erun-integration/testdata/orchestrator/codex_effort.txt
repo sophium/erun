@@ -1,0 +1,2 @@
+Set effort minimal for orchestrator eng-1
+audit: erun orchestrator set-effort --effort minimal eng-1

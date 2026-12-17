@@ -251,6 +251,9 @@ func (a *App) restartLaunchRefusal(id string) string {
 		return ""
 	}
 	if err := a.orchestrator.PersistedLaunchError(id); err != nil {
+		if a.orchestrator.UsesCodex(id) {
+			return fmt.Sprintf("The restart will not reopen %s: %v. Fix the launch settings or installation and reopen the saved Codex conversation.", id, err)
+		}
 		return fmt.Sprintf("The restart will not reopen %s: %v. Its background agent keeps running; fix that and open it again.", id, err)
 	}
 	return ""

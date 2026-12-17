@@ -6,6 +6,7 @@ import {
   claudeAgents,
   claudeAgentsPath,
   seedClaudeAgent,
+  seedClaudeConversation,
 } from '../../../fixtures/seedRoot.js';
 
 // The Go side owns the agent lifecycle; this covers only what the rendered app
@@ -42,6 +43,7 @@ test.describe('an orchestrator runs as a background agent named after it', () =>
     await expect.poll(() => named().length).toBe(1);
     const [agent] = named();
     expect(agent?.running).toBe(true);
+    seedClaudeConversation(agent?.id ?? '');
 
     await app.tabStrip.closeTab(SEED_ORCHESTRATOR);
     await expect(app.sidebar.orchestratorStatusDot(SEED_ORCHESTRATOR, 'stopped')).toBeVisible();
@@ -54,6 +56,40 @@ test.describe('an orchestrator runs as a background agent named after it', () =>
     await expect.poll(() => named().map((kept) => kept.id)).toEqual([agent?.id]);
     await app.tabStrip.closeTab(SEED_ORCHESTRATOR);
     await expect(app.sidebar.orchestratorStatusDot(SEED_ORCHESTRATOR, 'stopped')).toBeVisible();
+  });
+
+  test('a stopped agent whose conversation was never saved is replaced, not attached', async ({
+    app,
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    const snapshot = snapshotAgentsFile();
+    try {
+      fs.writeFileSync(claudeAgentsPath(), '');
+      const named = () => claudeAgents().filter((agent) => agent.name === SEED_ORCHESTRATOR);
+      await app.sidebar.openOrchestratorSession(SEED_ORCHESTRATOR);
+      await expect(app.sidebar.orchestratorStatusDot(SEED_ORCHESTRATOR, 'running')).toBeVisible();
+      await expect.poll(() => named().length).toBe(1);
+      const [first] = named();
+
+      await app.tabStrip.closeTab(SEED_ORCHESTRATOR);
+      await expect(app.sidebar.orchestratorStatusDot(SEED_ORCHESTRATOR, 'stopped')).toBeVisible();
+      await expect.poll(() => named().map((kept) => kept.running)).toEqual([false]);
+
+      await app.sidebar.openOrchestratorSession(SEED_ORCHESTRATOR);
+      await expect(app.sidebar.orchestratorStatusDot(SEED_ORCHESTRATOR, 'running')).toBeVisible();
+      await expect.poll(() => named().map((kept) => kept.id === first?.id)).toEqual([false]);
+
+      await app.titlebar.openMessageCenter('warning');
+      await expect(
+        app.titlebar.messageCenterRow(/conversation is not on disk.*starts a new one/),
+      ).toBeVisible();
+      await page.keyboard.press('Escape');
+      await app.tabStrip.closeTab(SEED_ORCHESTRATOR);
+      await expect(app.sidebar.orchestratorStatusDot(SEED_ORCHESTRATOR, 'stopped')).toBeVisible();
+    } finally {
+      restoreAgentsFile(snapshot);
+    }
   });
 
   test('two agents with its name are reported with the remedy, never guessed between', async ({

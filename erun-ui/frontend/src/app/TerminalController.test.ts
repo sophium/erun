@@ -16,6 +16,8 @@ interface BrowserGlobalsWindow {
   clearTimeout: typeof globalThis.clearTimeout;
   setInterval: (handler: () => void, timeout: number) => number;
   clearInterval: (id: number) => void;
+  requestAnimationFrame: (callback: () => void) => number;
+  cancelAnimationFrame: (id: number) => void;
   innerWidth: number;
 }
 
@@ -42,6 +44,9 @@ interface BrowserGlobalsDocument {
   // The reattach poller's interval would outlive the case.
   setInterval: () => 0,
   clearInterval: () => undefined,
+  // A reset holds viewport scroll events for two frames; nothing here scrolls.
+  requestAnimationFrame: () => 0,
+  cancelAnimationFrame: () => undefined,
   innerWidth: 1440,
 };
 

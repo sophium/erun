@@ -46,3 +46,10 @@ func OrchestratorEnvRoleIneligibilityReason(envType config.EnvironmentType, role
 	}
 	return "This environment's type isn't recognized, so it can't be linked to an orchestrator."
 }
+
+// OrchestratorDirectoryRoleAllowed reports whether role may be declared for one of an
+// orchestrator's own directories: code or build, since no pod stands behind it for
+// the runtime role to operate.
+func OrchestratorDirectoryRoleAllowed(role model.OrchestratorEnvRole) bool {
+	return role == model.OrchestratorEnvRoleCode || role == model.OrchestratorEnvRoleBuild
+}

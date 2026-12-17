@@ -14,6 +14,7 @@ import {
 } from 'erun-kit';
 import * as React from 'react';
 
+import { readError } from '@/app/errors';
 import type { OrchestratorModel, OrchestratorUseGateway } from '@/app/slices/orchestratorsSlice';
 import {
   ORCHESTRATOR_EFFORT_FIELD_ID,
@@ -33,18 +34,59 @@ import {
 } from '@/components/app/OrchestratorDialog.Launch.helpers';
 import type { OrchestratorLaunchForm } from '@/components/app/OrchestratorDialog.Launch.hooks';
 
+import { ListCodexModels } from '../../../wailsjs/go/main/App';
+
 // OrchestratorLaunchFields: changes take effect on the session's next restart.
 export function OrchestratorLaunchFields({
   launch,
+  editing,
   disabled,
 }: {
   launch: OrchestratorLaunchForm;
+  editing: boolean;
   disabled?: boolean;
 }): React.ReactElement {
   const { choices, choicesError, settings } = launch;
+  const codex = settings.provider === 'codex';
+  const provider = (
+    <SelectField
+      id="orchestrator-provider"
+      label="Agent provider"
+      value={settings.provider ?? 'claude'}
+      options={[
+        { value: 'claude', label: 'Claude Code' },
+        { value: 'codex', label: 'Codex CLI' },
+      ]}
+      disabled={disabled === true || editing}
+      onChange={launch.setProvider}
+      helper={editing ? 'Create a separate orchestrator to use another provider.' : undefined}
+    />
+  );
+  if (codex)
+    return (
+      <div className="grid gap-3">
+        {provider}
+        <CodexModelField model={settings.model} disabled={disabled} onChange={launch.setModel} />
+        <SelectField
+          id={ORCHESTRATOR_EFFORT_FIELD_ID}
+          label="Reasoning effort"
+          value={orchestratorLaunchSelectValue(settings.effort)}
+          options={['default', 'minimal', 'low', 'medium', 'high', 'xhigh'].map((value) => ({
+            value,
+            label: value === 'default' ? 'Codex default' : value,
+          }))}
+          disabled={disabled}
+          onChange={(next) => {
+            launch.setEffort(orchestratorLaunchValue(next));
+          }}
+          helper="Codex uses your local sign-in. Review activity hooks with /hooks on first launch. Reopening resumes the latest conversation in this workspace."
+        />
+      </div>
+    );
   const gateway = orchestratorGatewayControl(choices, settings.useGateway);
   return (
     <div className="grid gap-3">
+      {provider}
       <OrchestratorGatewayField
         checked={settings.useGateway}
         control={gateway}
@@ -205,6 +247,7 @@ function OrchestratorGatewayModelField({
 
 // OrchestratorModelInput is free-text: off the gateway any model id is accepted.
 function OrchestratorModelInput({
+  codex = false,
   choices,
   model,
   disabled,
@@ -214,6 +257,7 @@ function OrchestratorModelInput({
   model: OrchestratorModel;
   disabled?: boolean;
   onChange: (model: OrchestratorModel) => void;
+  codex?: boolean;
 }): React.ReactElement {
   const helpId = `${ORCHESTRATOR_MODEL_FIELD_ID}-help`;
   const invalid = orchestratorModelInvalid(model);
@@ -221,7 +265,7 @@ function OrchestratorModelInput({
   return (
     <div className="grid gap-2">
       <div className="flex items-center justify-between gap-2">
-        <Label htmlFor={ORCHESTRATOR_MODEL_FIELD_ID}>Model</Label>
+        <Label htmlFor={ORCHESTRATOR_MODEL_FIELD_ID}>{codex ? 'Custom model ID' : 'Model'}</Label>
         {model !== '' && (
           <Button
             type="button"
@@ -257,8 +301,97 @@ function OrchestratorModelInput({
           invalid ? 'text-destructive' : 'text-muted-foreground',
         )}
       >
-        {orchestratorModelHelper(choices, model)}
+        {codex && !invalid
+          ? 'Enter a Codex model ID or leave blank for the CLI default.'
+          : orchestratorModelHelper(choices, model)}
       </div>
+    </div>
+  );
+}
+
+const CUSTOM_MODEL = '__custom__!';
+
+function CodexModelField({
+  model,
+  disabled,
+  onChange,
+}: {
+  model: string;
+  disabled?: boolean;
+  onChange: (model: string) => void;
+}): React.ReactElement {
+  const [models, setModels] = React.useState<string[]>([]);
+  const [error, setError] = React.useState('');
+  const [attempt, setAttempt] = React.useState(0);
+  const [manual, setManual] = React.useState(false);
+  const loading = models.length === 0 && !error;
+  React.useEffect(() => {
+    let active = true;
+    ListCodexModels().then(
+      (items) => {
+        if (!active) return;
+        if (!Array.isArray(items) || !items.length) {
+          setError('Codex returned no models. Check your sign-in and retry.');
+          return;
+        }
+        setModels(items);
+      },
+      (cause: unknown) => {
+        if (active) setError(readError(cause) || 'Could not read Codex models.');
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [attempt]);
+  const saved = model !== '' && !models.includes(model);
+  return (
+    <div className="grid gap-2">
+      <SelectField
+        id="orchestrator-codex-model"
+        label="Model"
+        value={manual ? CUSTOM_MODEL : orchestratorLaunchSelectValue(model)}
+        options={[
+          { value: 'default', label: 'Codex default' },
+          ...models.map((value) => ({ value, label: value })),
+          ...(saved && !manual ? [{ value: model, label: model }] : []),
+          { value: CUSTOM_MODEL, label: 'Custom model…' },
+        ]}
+        disabled={disabled === true || loading}
+        helper={loading ? 'Reading models from Codex CLI…' : undefined}
+        onChange={(value) => {
+          setManual(value === CUSTOM_MODEL);
+          if (value !== CUSTOM_MODEL) onChange(orchestratorLaunchValue(value));
+        }}
+      />
+      {error !== '' && (
+        <div className="flex items-center gap-2">
+          <span role="alert" className="text-xs text-destructive">
+            {error}
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={disabled}
+            onClick={() => {
+              setError('');
+              setAttempt((current) => current + 1);
+            }}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
+      {manual && (
+        <OrchestratorModelInput
+          choices={null}
+          model={model}
+          disabled={disabled}
+          onChange={onChange}
+          codex
+        />
+      )}
     </div>
   );
 }

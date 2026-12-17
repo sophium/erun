@@ -98,6 +98,7 @@ type orchestratorPacingRow struct {
 	startedAt        time.Time
 	nudgeCount       int
 	capped           bool
+	lastInput        time.Time
 	lastNudgeAtUnix  int64
 	lastLoggedReason orchestratorPacingReason
 	envs             []configpkg.OrchestratorEnvConfig
@@ -195,6 +196,7 @@ func (s *Service) orchestratorPacingRows() []orchestratorPacingRow {
 				startedAt:        session.startedAt,
 				nudgeCount:       session.pacingNudgeCount,
 				capped:           session.pacingCapped,
+				lastInput:        session.pacingLastInput,
 				lastNudgeAtUnix:  session.pacingLastNudgeAtUnix,
 				lastLoggedReason: session.pacingLastReason,
 				envs:             session.envs,
@@ -234,7 +236,7 @@ func (s *Service) reconcileOrchestratorPacingOne(row orchestratorPacingRow, now 
 	// Any report after the last nudge is a turn boundary; requiring Busy would miss
 	// a short reply that returns to idle between ticks.
 	if ok && report.at.Unix() > row.lastNudgeAtUnix {
-		s.RearmOrchestratorPacing(row.id)
+		s.rearmPacing(row.id, time.Time{})
 		row.nudgeCount = 0
 		row.capped = false
 	}
@@ -248,7 +250,7 @@ func (s *Service) reconcileOrchestratorPacingOne(row orchestratorPacingRow, now 
 
 	candidate := orchestratorPacingCandidate{
 		alive:        row.alive,
-		lastActiveAt: lastActiveAt,
+		lastActiveAt: pacingReference(lastActiveAt, row.lastInput),
 		nudgeCount:   row.nudgeCount,
 		capped:       row.capped,
 		unmanaged:    row.unmanaged,
@@ -265,6 +267,14 @@ func (s *Service) reconcileOrchestratorPacingOne(row orchestratorPacingRow, now 
 	case orchestratorPacingNone:
 	}
 	return decision, reason
+}
+
+// A nudge starts a new wait but is not evidence that the agent answered.
+func pacingReference(activity, input time.Time) time.Time {
+	if input.After(activity) {
+		return input
+	}
+	return activity
 }
 
 // logOrchestratorPacingTransition logs only when the reason changes.
@@ -297,8 +307,13 @@ func (s *Service) logOrchestratorPacingTransition(row orchestratorPacingRow, rea
 // RearmOrchestratorPacing clears the cap budget on fresh activity or operator
 // input, leaving the cumulative hover-card counters alone.
 func (s *Service) RearmOrchestratorPacing(id string) {
+	s.rearmPacing(id, time.Now())
+}
+
+func (s *Service) rearmPacing(id string, input time.Time) {
 	s.withState(func() {
 		if session := s.orchestrators[id]; session != nil {
+			session.pacingLastInput = pacingReference(session.pacingLastInput, input)
 			session.pacingNudgeCount = 0
 			session.pacingCapped = false
 		}
@@ -323,6 +338,7 @@ func (s *Service) sendOrchestratorPacingNudge(id string, serial int, now time.Ti
 			return
 		}
 		managed = live
+		session.pacingLastInput = now
 		session.pacingNudgeCount++
 		session.pacingLastNudgeAtUnix = now.Unix()
 		if explicit {
@@ -354,9 +370,11 @@ func (s *Service) sendOrchestratorPacingNudge(id string, serial int, now time.Ti
 }
 
 // writeOrchestratorPacingNudge submits with a separate, settled carriage return;
-// a combined write risks the CR being read as pasted text.
+// a combined write risks the CR being read as pasted text. The text goes as one
+// paste: typed keystrokes that a busy program reads back in a burst make it take
+// the CR as a newline, and the nudge piles up unsent.
 func (s *Service) writeOrchestratorPacingNudge(managed Terminal) bool {
-	if !managed.WriteIfOpen(getOrchestratorWhipConfig().Message) {
+	if !managed.PasteIfOpen(getOrchestratorWhipConfig().Message) {
 		return false
 	}
 	time.Sleep(orchestratorPacingNudgeSettle)

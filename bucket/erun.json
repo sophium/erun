@@ -1,5 +1,5 @@
 {
-  "version": "1.0.310",
+  "version": "1.0.311",
   "description": "Multi-tenant multi-environment deployment and management tool",
   "homepage": "https://github.com/sophium/erun",
   "license": "MIT",
@@ -9,9 +9,9 @@
     "nodejs",
     "yarn"
   ],
-  "url": "https://github.com/sophium/erun/archive/refs/tags/v1.0.310.zip",
-  "hash": "1c15bc7f10cf1645a237f3674634467c3fd0eb045ce341496c8f410c1f132994",
-  "extract_dir": "erun-1.0.310",
+  "url": "https://github.com/sophium/erun/archive/refs/tags/v1.0.311.zip",
+  "hash": "c4fc925a3a045d78b584f36917c84378c98a1c80d23c19257a43de556b6f9a3f",
+  "extract_dir": "erun-1.0.311",
   "installer": {
     "script": [
       "$env:CGO_ENABLED = '0'",
