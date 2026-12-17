@@ -145,3 +145,39 @@ test('the launcher count converges when the activity event carrying it is held p
     withTestBudget(),
   );
 });
+
+// TestHelmRevisionCompletesAfterCustomPinChanges covers the live Helm poll behind these events.
+test('a completed Helm upgrade moves to Recent when the custom runtime pin changes', async ({
+  app,
+  page,
+}) => {
+  await app.activityDrawer.open();
+  const entry = {
+    ...runningEntry({
+      id: 'custom-helm-revision',
+      command: 'deploy',
+      tenant: 'petios',
+      environment: 'develop',
+      status: 'running',
+    }),
+    source: 'helm',
+    actionKind: '',
+    version: '1.0.310',
+    release: 'petios-devops',
+    namespace: 'petios-develop',
+  };
+  const card = (name: string) =>
+    page.getByRole('region', { name }).locator('article').filter({ hasText: 'petios/develop' });
+  await emitActivityState(page, entry);
+  await expect(card('Now')).toContainText('1.0.310');
+  const endedAt = new Date().toISOString();
+  await emitActivityState(page, {
+    ...entry,
+    status: 'succeeded',
+    version: '1.0.311',
+    lastUpdated: endedAt,
+    endedAt,
+  });
+  await expect(card('Recent')).toContainText('1.0.311');
+  await expect(card('Now')).toHaveCount(0);
+});

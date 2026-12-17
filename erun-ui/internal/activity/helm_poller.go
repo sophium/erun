@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 
@@ -98,33 +99,43 @@ func (s *Service) applyHelmReleaseSnapshot(kubeContext string, release helmRelea
 	if !ok {
 		return
 	}
+	// Helm assigns the revision before the CLI saves the new runtime pin.
+	// Its updated time also predates discovery when an upgrade is already underway.
+	revision, _ := strconv.ParseInt(release.Revision, 10, 64)
+	active, tracking := s.queue.findActiveByCommand("deploy", tenant, environment)
+	if active.helmRevision > 0 {
+		if active.KubernetesContext != kubeContext || revision < active.helmRevision {
+			return
+		}
+		if revision > active.helmRevision {
+			s.finishHelmActivity(active, StatusSkipped, "superseded by a newer Helm revision", "")
+			tracking = false
+		}
+	}
+	if !tracking {
+		switch normalizeHelmStatus(release.Status) {
+		case "pending-install", "pending-upgrade", "pending-rollback", "uninstalling":
+			s.upsertHelmActivity(tenant, environment, kubeContext, release, revision)
+		}
+		return
+	}
+	s.reconcileActiveHelmRelease(active, release)
+}
+
+func (s *Service) reconcileActiveHelmRelease(active Entry, release helmReleaseSnapshot) {
 	switch normalizeHelmStatus(release.Status) {
-	case "pending-install", "pending-upgrade", "pending-rollback", "uninstalling":
-		s.upsertHelmActivity(tenant, environment, kubeContext, release)
 	case "deployed":
-		s.finishHelmDeployedIfActive(tenant, environment, release)
+		version := s.observedRuntimeVersion(active.Tenant, active.Environment, release)
+		if active.helmRevision > 0 || helmDeployedSnapshotMatchesEntry(release, version, active) {
+			s.finishHelmActivity(active, StatusSucceeded, "", version)
+		}
 	case "failed":
-		s.finishHelmActivityIfActive(tenant, environment, StatusFailed, "helm release failed")
+		s.finishHelmActivity(active, StatusFailed, "helm release failed", "")
 	}
 }
 
-// helmDeployedFreshnessSkew absorbs poller intervals and clock skew without admitting a stale deploy.
+// Trace entries have no Helm revision, so require a fresh version match.
 const helmDeployedFreshnessSkew = 60 * time.Second
-
-// finishHelmDeployedIfActive finalizes only the tracked deploy: version match
-// rejects a stale release, freshness catches same-version redeploys.
-func (s *Service) finishHelmDeployedIfActive(tenant, environment string, release helmReleaseSnapshot) {
-	active, ok := s.queue.findActiveByCommand("deploy", tenant, environment)
-	if !ok {
-		return
-	}
-	if !helmDeployedSnapshotMatchesEntry(release, s.observedRuntimeVersion(tenant, environment, release), active) {
-		return
-	}
-	if final, finished := s.queue.finish(active.ID, StatusSucceeded, ""); finished {
-		s.unlockTerminalsForActivity(final)
-	}
-}
 
 // observedRuntimeVersion is the release's appVersion (the chart's), unless the
 // env states its runtime chart separately, where the recorded runtime version wins.
@@ -198,12 +209,14 @@ func parseHelmUpdated(value string) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// The entry ID derives from tenant/env/version so the poller and trace handler converge on one entry.
-func (s *Service) upsertHelmActivity(tenant, environment, kubeContext string, release helmReleaseSnapshot) {
+// Give each observed revision its own identity, even on a same-version redeploy.
+func (s *Service) upsertHelmActivity(tenant, environment, kubeContext string, release helmReleaseSnapshot, revision int64) {
 	if _, ok := s.queue.findActiveByCommand("deploy", tenant, environment); ok {
 		return
 	}
 	entry, fresh := s.queue.start(Entry{
+		helmRevision:      revision,
+		StartedAt:         s.queue.now().UTC(),
 		Command:           "deploy",
 		Tenant:            tenant,
 		Environment:       environment,
@@ -222,12 +235,8 @@ func (s *Service) upsertHelmActivity(tenant, environment, kubeContext string, re
 }
 
 // Idempotent: other paths may finalize first.
-func (s *Service) finishHelmActivityIfActive(tenant, environment string, status Status, errMsg string) {
-	active, ok := s.queue.findActiveByCommand("deploy", tenant, environment)
-	if !ok {
-		return
-	}
-	if final, finished := s.queue.finish(active.ID, status, errMsg); finished {
+func (s *Service) finishHelmActivity(active Entry, status Status, errMsg, version string) {
+	if final, finished := s.queue.finishWithVersion(active.ID, status, errMsg, version); finished {
 		s.unlockTerminalsForActivity(final)
 	}
 }
