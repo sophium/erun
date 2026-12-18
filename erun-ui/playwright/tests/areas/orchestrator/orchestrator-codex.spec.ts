@@ -16,13 +16,11 @@ test('Codex opens again after closing its tab while Claude is available', async 
       await expect(app.sidebar.orchestratorStatusDot(name, 'running')).toBeVisible();
       // TestCodexResumeWaitsForPreviousDesktop covers contention between desktops.
       // An explicit restart must also release the workspace before resuming.
-      if (turn === 0) {
-        await app.sidebar.openOrchestratorDialog(name);
-        await dialog.footerRestartButton().click();
-        await dialog.waitForClosed('Edit orchestrator');
-        await expect(app.tabStrip.tab(name)).toHaveCount(1);
-        await expect(app.sidebar.orchestratorStatusDot(name, 'running')).toBeVisible();
-      }
+      await app.sidebar.openOrchestratorDialog(name);
+      await dialog.footerRestartButton().click();
+      await dialog.waitForClosed('Edit orchestrator');
+      await expect(app.tabStrip.tab(name)).toHaveCount(1);
+      await expect(app.sidebar.orchestratorStatusDot(name, 'running')).toBeVisible();
       await app.tabStrip.closeTab(name);
       await expect(app.sidebar.orchestratorStatusDot(name, 'stopped')).toBeVisible();
     }
