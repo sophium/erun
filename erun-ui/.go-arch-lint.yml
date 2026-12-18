@@ -15,6 +15,8 @@ vendors:
     in: ["github.com/creack/pty", "github.com/creack/pty/**"]
   github-com-fsnotify-fsnotify:
     in: ["github.com/fsnotify/fsnotify", "github.com/fsnotify/fsnotify/**"]
+  github-com-gofrs-flock:
+    in: ["github.com/gofrs/flock"]
   github-com-google-uuid:
     in: ["github.com/google/uuid", "github.com/google/uuid/**"]
   github-com-modelcontextprotocol-go-sdk:
@@ -92,6 +94,7 @@ deps:
       - internal-uimodel
     canUse:
       - github-com-adrg-xdg
+      - github-com-gofrs-flock
       - github-com-google-uuid
       - github-com-sophium-erun-erun-common
   internal-runtimeview:
