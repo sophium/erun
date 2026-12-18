@@ -208,14 +208,18 @@ func (s *Service) startOrchestratorPTY(launch orchestratorPTYLaunch, initialProm
 	if err != nil {
 		return nil, err
 	}
-	return s.d.StartTerminal(StartParams{
+	params := StartParams{
 		Dir:        launch.dir,
 		Executable: executable,
 		Args:       args,
 		Env:        launch.env,
 		Cols:       launch.cols,
 		Rows:       launch.rows,
-	})
+	}
+	if launch.launch.Provider == "codex" {
+		return s.startCodexPTY(params)
+	}
+	return s.d.StartTerminal(params)
 }
 
 // orchestratorRespawnFunc reattaches after a crash; the agent kept its conversation.

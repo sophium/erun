@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	orchcmd "github.com/sophium/erun/erun-common/command/orchestrator"
 )
@@ -119,4 +120,64 @@ func TestCodexActivityHookUsesWorkspaceIdentity(t *testing.T) {
 			t.Fatalf("expected a portable hook bound to the workspace: %s", command)
 		}
 	}
+}
+
+func TestCodexResumeWaitsForPreviousDesktop(t *testing.T) {
+	app := orchestratorTestApp(t)
+	defer app.shutdown(context.Background())
+	app.deps.resolveOrchestratorLaunch = testCodexResolver(t)
+	launch := orchestratorPTYLaunch{dir: t.TempDir(), launch: orchcmd.OrchestratorLaunch{Provider: "codex"}}
+	starts := 0
+	app.deps.startTerminal = func(p StartParams) (PTY, error) {
+		starts++
+		if !slices.Equal(p.Args, []string{"resume", "--last"}) {
+			t.Fatalf("resume changed: %q", p.Args)
+		}
+		return newStubTerminalSession(), nil
+	}
+	first, err := app.startOrchestratorPTY(launch, "")
+	mustNoErr(t, err, "first desktop")
+	defer func() { _ = first.Close() }()
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	defer cancel()
+	app.ctx = ctx
+	if second, err := app.startOrchestratorPTY(launch, ""); err == nil || starts != 1 || ctx.Err() == nil {
+		t.Fatalf("competing resume started before previous desktop closed: %v, %v, starts=%d", second, err, starts)
+	}
+	app.ctx = context.Background()
+	mustNoErr(t, first.Close(), "close old desktop")
+	second, err := app.startOrchestratorPTY(launch, "")
+	mustNoErr(t, err, "resume after handoff")
+	mustNoErr(t, second.Wait(), "normal exit")
+	third, err := app.startOrchestratorPTY(launch, "")
+	mustNoErr(t, err, "resume after normal exit")
+	mustNoErr(t, third.Close(), "close")
+}
+
+func TestCodexHandoffRetriesUntilExitAndReleasesOnStartFailure(t *testing.T) {
+	app := orchestratorTestApp(t)
+	defer app.shutdown(context.Background())
+	app.deps.resolveOrchestratorLaunch = testCodexResolver(t)
+	launch := orchestratorPTYLaunch{dir: t.TempDir(), launch: orchcmd.OrchestratorLaunch{Provider: "codex"}}
+	app.deps.startTerminal = func(StartParams) (PTY, error) { return nil, os.ErrPermission }
+	if _, err := app.startOrchestratorPTY(launch, ""); err == nil {
+		t.Fatal("expected start failure")
+	}
+	app.deps.startTerminal = func(StartParams) (PTY, error) { return newStubTerminalSession(), nil }
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	app.ctx = ctx
+	first, err := app.startOrchestratorPTY(launch, "")
+	mustNoErr(t, err, "retry failed start")
+	other := launch
+	other.dir = t.TempDir()
+	independent, err := app.startOrchestratorPTY(other, "")
+	mustNoErr(t, err, "unrelated workspace")
+	mustNoErr(t, independent.Close(), "close independent session")
+	done := make(chan error, 1)
+	time.AfterFunc(150*time.Millisecond, func() { done <- first.Close() })
+	second, err := app.startOrchestratorPTY(launch, "")
+	mustNoErr(t, err, "resume during shutdown")
+	mustNoErr(t, <-done, "close first")
+	mustNoErr(t, second.Close(), "close resumed session")
 }
