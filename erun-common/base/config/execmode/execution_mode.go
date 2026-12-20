@@ -28,22 +28,39 @@ var knownExecutionOperations = []string{
 	"kubectl-context-configure",
 }
 
-// ExecutionModeFor resolves an operation's mode; unknown values mean subprocess.
+// ExecutionModeFor resolves an operation's mode. Known operations with a
+// library implementation default to library; unknown values remain subprocess.
 func ExecutionModeFor(config configpkg.ERunConfig, operation string) string {
-	if config.Execution.Modes == nil {
+	configured, ok := config.Execution.Modes[operation]
+	if ok {
+		if strings.ToLower(strings.TrimSpace(configured)) == ExecutionModeLibrary {
+			return ExecutionModeLibrary
+		}
 		return ExecutionModeSubprocess
 	}
-	if strings.ToLower(strings.TrimSpace(config.Execution.Modes[operation])) == ExecutionModeLibrary {
+	if hasLibraryImplementation(operation) {
 		return ExecutionModeLibrary
 	}
 	return ExecutionModeSubprocess
 }
 
-// CurrentExecutionMode resolves operation's mode from the root config, defaulting
-// to subprocess when it cannot be read.
+func hasLibraryImplementation(operation string) bool {
+	for _, known := range knownExecutionOperations {
+		if operation == known {
+			return true
+		}
+	}
+	return false
+}
+
+// CurrentExecutionMode resolves operation's mode from the root config. Known
+// operations default to library even when the config cannot be read.
 func CurrentExecutionMode(operation string) string {
 	config, _, err := configpkg.LoadERunConfig()
 	if err != nil {
+		if hasLibraryImplementation(operation) {
+			return ExecutionModeLibrary
+		}
 		return ExecutionModeSubprocess
 	}
 	return ExecutionModeFor(config, operation)

@@ -40,7 +40,7 @@ Global defaults that apply across all tenants.
 | `runtimeregistry.repository` | string | same as above | Overrides the repository name in the namespace. |
 | `runtimeregistry.baseurl` | string | same as above | Registry HTTP endpoint. Defaults differ for Docker Hub vs GHCR. |
 | `runtimeregistry.tokenurl` | string | same as above | GHCR token endpoint. Only used on the GHCR flow. |
-| `execution.modes.<operation>` | string | Operations with a library alternative (see [Execution modes](#execution-modes)) | `"library"` switches that operation from its CLI subprocess to an equivalent Go library call; anything else (including unset) keeps the subprocess. |
+| `execution.modes.<operation>` | string | Operations with a library alternative (see [Execution modes](#execution-modes)) | `"subprocess"` opts that operation into its CLI executable; unset defaults to the equivalent Go library call. |
 | `openrouter.baseurl` | URL | `erun deploy`, the in-pod runtime | The gateway every environment's Claude Code is routed through, such as `https://openrouter.ai/api`. Unset leaves each environment on its own Claude sign-in. Set, it renders `ANTHROPIC_BASE_URL` on **every** environment regardless of cloud provider — see [Environment variables](/reference/env-vars). |
 | `openrouter.authtokenref` | string | `erun deploy` | Name of the credential in ERun's **own** operator secret store — the same store the Cloudflare token uses. It is a reference and never the token itself, so this file stays safe to back up and share. **Optional:** leaving it empty uses `claude-gateway`. The value is what an operator sets (in the desktop's ERun settings); when none has been set, `erun deploy` reuses this machine's own Claude Code credential **only when those settings already point at this same `baseurl`** — a credential is scoped to the service it was issued for, so a key belonging to another gateway (or to a direct Anthropic login) is refused rather than sent here, and the deploy says which case it hit. Either way `erun deploy` writes the key into each environment's namespace as the Secret `erun-claude-gateway`, which is why nothing per-environment is named anywhere. |
 | `openrouter.defaultmodel` | string | The desktop's AI tab, `erun open --ai` | The catalog entry an environment selects when it has not chosen one. Ignored when it names no catalog entry, so a stale value cannot route an environment at a model the gateway no longer serves. |
@@ -553,10 +553,12 @@ A handful of operations can run either as a subprocess shelling out to a CLI (`a
 ```yaml
 execution:
   modes:
-    aws-sts: library
+    aws-sts: subprocess
 ```
 
-- Every operation defaults to `subprocess` when unset (or set to anything other than `library`), so upgrading erun never silently changes what runs.
+- Every listed operation defaults to its Go library implementation when unset. Set an operation to `subprocess` to run its CLI executable instead; any configured value other than `library` also resolves to subprocess.
+- The trace continues to show the equivalent CLI command in either mode, so dry runs and audit output still describe the executable ERun would otherwise have launched.
+- Commands without a library implementation are unaffected and continue to run as subprocesses.
 - The switch takes effect immediately — no rebuild or release needed.
 - `erun doctor` reports the resolved mode for every operation that has a library alternative; see [`erun doctor`](/cli/doctor#what-it-checks).
 - Today's promoted operations:
