@@ -66,6 +66,7 @@ func withDefaultCloudDeps(deps erunUIDeps) erunUIDeps {
 }
 
 func withDefaultRuntimeDeps(deps erunUIDeps) erunUIDeps {
+	deps.probes = &desktopProbes{}
 	deps = withDefaultRuntimeResolutionDeps(deps)
 	deps = withDefaultRuntimeSessionDeps(deps)
 	deps = withDefaultOrchestratorLaunchDeps(deps)
@@ -92,7 +93,11 @@ func withDefaultRuntimeResolutionDeps(deps erunUIDeps) erunUIDeps {
 		deps.stopEnvironmentRuntime = stop.RunStopEnvironment
 	}
 	if deps.readRuntimeRunState == nil {
-		deps.readRuntimeRunState = stop.ReadRuntimeRunState
+		deps.readRuntimeRunState = func(trace core.Context, target stop.RuntimeScaleTarget) (stop.RuntimeRunState, error) {
+			ctx, finish := deps.probes.begin(context.Background())
+			defer finish()
+			return stop.ReadRuntimeRunStateContext(ctx, trace, target)
+		}
 	}
 	deps = withDefaultReachabilityDeps(deps)
 	if deps.setRemoteCloudAlias == nil {
@@ -177,16 +182,22 @@ func hostedRegistryReachabilityOverride() (bool, bool) {
 func withDefaultRuntimeSessionDeps(deps erunUIDeps) erunUIDeps {
 	if deps.ensureMCP == nil {
 		deps.ensureMCP = func(ctx context.Context, result config.OpenResult) error {
+			ctx, finish := deps.probes.begin(ctx)
+			defer finish()
 			return terminal.EnsureMCPViaOpenCommand(ctx, deps.resolveCLIPath(), result)
 		}
 	}
 	if deps.reconnectMCP == nil {
 		deps.reconnectMCP = func(ctx context.Context, result config.OpenResult, onLine func(string)) error {
+			ctx, finish := deps.probes.begin(ctx)
+			defer finish()
 			return terminal.RunOpenForReconnect(ctx, deps.resolveCLIPath(), result, onLine)
 		}
 	}
 	if deps.ensureSSHD == nil {
 		deps.ensureSSHD = func(ctx context.Context, result config.OpenResult) error {
+			ctx, finish := deps.probes.begin(ctx)
+			defer finish()
 			return terminal.EnsureSSHDViaOpenCommand(ctx, deps.resolveCLIPath(), result)
 		}
 	}

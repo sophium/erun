@@ -50,6 +50,7 @@ type erunUIStore interface {
 }
 
 type erunUIDeps struct {
+	probes                 *desktopProbes
 	store                  erunUIStore
 	findProjectRoot        projectroot.ProjectFinderFunc
 	resolveCLIPath         func() string
@@ -322,6 +323,7 @@ func (a *App) startup(ctx context.Context) {
 }
 
 func (a *App) shutdown(context.Context) {
+	a.deps.probes.shutdown()
 	a.settings.StopConfigWatcher()
 	a.activity.StopPollers()
 	a.cloudContexts.Stop()

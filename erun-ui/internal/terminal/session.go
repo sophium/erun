@@ -284,12 +284,26 @@ func ReconnectParams(params StartParams) StartParams {
 	return params
 }
 
-func EnsureMCPViaOpenCommand(ctx context.Context, cliPath string, result config.OpenResult) error {
-	args := buildOpenNoShellArgs(result.Tenant, result.Environment)
+// A blocked kubectl child inherits the reconnect pipes. Cancelling just
+// the CLI leaves both the child and the desktop's readers alive. Shared
+// forwards have their own sessions and are outside this group.
+func openProbeCommand(ctx context.Context, cliPath string, args []string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, cliPath, args...)
 	core.HideConsoleWindow(cmd)
 	core.BoundCommandWait(cmd)
 	cmd.Env = append(os.Environ(), "ERUN_IDLE_PROBE=1")
+	if runtime.GOOS != "windows" {
+		core.DetachEnvironmentJobChild(cmd)
+		cmd.Cancel = func() error {
+			return core.SignalEnvironmentJobProcessGroup(cmd.Process.Pid, "KILL")
+		}
+	}
+	return cmd
+}
+
+func EnsureMCPViaOpenCommand(ctx context.Context, cliPath string, result config.OpenResult) error {
+	args := buildOpenNoShellArgs(result.Tenant, result.Environment)
+	cmd := openProbeCommand(ctx, cliPath, args)
 	output, err := cmd.CombinedOutput()
 	if err == nil {
 		return nil
@@ -304,10 +318,7 @@ func EnsureMCPViaOpenCommand(ctx context.Context, cliPath string, result config.
 // RunOpenForReconnect passes --reconnect so it never deploys or starts a stopped environment.
 func RunOpenForReconnect(ctx context.Context, cliPath string, result config.OpenResult, onLine func(string)) error {
 	args := buildOpenNoShellArgs(result.Tenant, result.Environment)
-	cmd := exec.CommandContext(ctx, cliPath, args...)
-	core.HideConsoleWindow(cmd)
-	core.BoundCommandWait(cmd)
-	cmd.Env = append(os.Environ(), "ERUN_IDLE_PROBE=1")
+	cmd := openProbeCommand(ctx, cliPath, args)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return fmt.Errorf("activate MCP port-forward: %w", err)
@@ -357,10 +368,7 @@ func scanReconnectOutput(reader io.Reader, captureErr bool, onLine func(string),
 
 func EnsureSSHDViaOpenCommand(ctx context.Context, cliPath string, result config.OpenResult) error {
 	args := buildOpenNoShellArgs(result.Tenant, result.Environment)
-	cmd := exec.CommandContext(ctx, cliPath, args...)
-	core.HideConsoleWindow(cmd)
-	core.BoundCommandWait(cmd)
-	cmd.Env = append(os.Environ(), "ERUN_IDLE_PROBE=1")
+	cmd := openProbeCommand(ctx, cliPath, args)
 	output, err := cmd.CombinedOutput()
 	if err == nil {
 		return nil
