@@ -2,8 +2,8 @@ package mcpauth
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -17,6 +17,7 @@ import (
 	"github.com/sophium/erun/erun-common/base/seam/helmdeploy"
 	"github.com/sophium/erun/erun-common/infra/kube"
 	"github.com/sophium/erun/erun-common/infra/mcpauth"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // resolveMCPAuthPublicKey returns ok=false for a blank path: no auth, edge stays loopback-only.
@@ -157,13 +158,18 @@ func readLiveMCPAuthPublicKey(ctx core.Context, deployInput helmdeploy.HelmDeplo
 	}
 	jsonPath := "jsonpath={.data." + strings.ReplaceAll(mcpauth.DesktopMCPPublicKeyFile, ".", `\.`) + "}"
 	args = append(args, "-n", namespace, "get", "secret", secret, "-o", jsonPath)
-	output, err := core.Command("kubectl", args...).Output()
+	clientset, err := kube.KubernetesClientsetForContext(deployInput.KubernetesContext)
 	if err != nil {
 		ctx.Trace("deploy: mcp auth: secret " + secret + " could not be read")
 		return nil, false
 	}
-	pem, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(output)))
-	if err != nil || len(bytes.TrimSpace(pem)) == 0 {
+	secretObject, err := clientset.CoreV1().Secrets(namespace).Get(context.Background(), secret, metav1.GetOptions{})
+	if err != nil {
+		ctx.Trace("deploy: mcp auth: secret " + secret + " could not be read")
+		return nil, false
+	}
+	pem := secretObject.Data[mcpauth.DesktopMCPPublicKeyFile]
+	if len(bytes.TrimSpace(pem)) == 0 {
 		ctx.Trace("deploy: mcp auth: secret " + secret + " holds no readable public key")
 		return nil, false
 	}

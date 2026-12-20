@@ -1,7 +1,7 @@
 package diagnosis
 
 import (
-	"bytes"
+	"context"
 	"strings"
 
 	"github.com/sophium/erun/erun-common/base/config"
@@ -47,16 +47,9 @@ func RunTracedRuntimeContainerCommand(ctx core.Context, runner runtimepod.Runtim
 }
 
 func RunRuntimeContainerCommand(req config.ShellLaunchParams, container, script string) (model.RemoteCommandResult, error) {
-	cmd := core.Command("kubectl", kubectlContainerExecArgs(req, container, script)...)
-	var stdout bytes.Buffer
-	var stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	err := cmd.Run()
-	return model.RemoteCommandResult{
-		Stdout: stdout.String(),
-		Stderr: stderr.String(),
-	}, err
+	stdout, stderr, err := kube.LibraryExecInDeployment(context.Background(), req.KubernetesContext, req.Namespace,
+		runtimetarget.RuntimeReleaseName(req.Tenant), container, []string{"/bin/sh", "-lc", script})
+	return model.RemoteCommandResult{Stdout: stdout, Stderr: stderr}, err
 }
 
 func kubectlContainerExecArgs(req config.ShellLaunchParams, container, script string) []string {

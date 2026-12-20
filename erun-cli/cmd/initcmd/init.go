@@ -328,18 +328,11 @@ func normalizeKubernetesContexts(contexts []string) []string {
 }
 
 func ListKubernetesContexts() ([]string, error) {
-	output, err := core.Command("kubectl", "config", "get-contexts", "-o=name").Output()
+	contexts, current, err := kube.KubernetesContextNames()
 	if err != nil {
 		return nil, err
 	}
-	contexts := strings.Split(string(output), "\n")
-
-	currentOutput, err := core.Command("kubectl", "config", "current-context").Output()
-	if err == nil {
-		contexts = preferCurrentKubernetesContext(contexts, string(currentOutput))
-	}
-
-	return contexts, nil
+	return preferCurrentKubernetesContext(contexts, current), nil
 }
 
 func EnsureKubernetesNamespace(contextName, namespace string) error {

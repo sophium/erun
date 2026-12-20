@@ -12,18 +12,24 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	meta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/discovery"
+	discoverymemory "k8s.io/client-go/discovery/cached/memory"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
+	"k8s.io/client-go/restmapper"
 	"k8s.io/client-go/tools/clientcmd"
 	"k8s.io/client-go/tools/portforward"
 	"k8s.io/client-go/tools/remotecommand"
 	"k8s.io/client-go/transport/spdy"
+	yamlutil "sigs.k8s.io/yaml"
 )
 
 // KubernetesContextNames reads kubeconfig context names and the selected name
@@ -358,4 +364,140 @@ func LibraryStartDeploymentPortForward(ctx context.Context, contextName, namespa
 		return nil, err
 	}
 	return libraryStartPodPortForward(ctx, config, clientset, namespace, selector.String(), localPort, remotePort)
+}
+
+// dynamicClientForContext creates a dynamic API client using the same kubeconfig loader.
+func dynamicClientForContext(contextName string) (dynamic.Interface, error) {
+	config, err := kubernetesClientConfigLoader(contextName).ClientConfig()
+	if err != nil {
+		return nil, err
+	}
+	return dynamic.NewForConfig(config)
+}
+
+// LibraryDeploymentScale reads desired and ready replica counts, distinguishing absence.
+func LibraryDeploymentScale(contextName, namespace, name string) (bool, int, int, error) {
+	clientset, err := KubernetesClientsetForContext(contextName)
+	if err != nil {
+		return false, 1, 0, err
+	}
+	deployment, err := clientset.AppsV1().Deployments(strings.TrimSpace(namespace)).Get(context.Background(), strings.TrimSpace(name), metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return false, 0, 0, nil
+	}
+	if err != nil {
+		return false, 1, 0, err
+	}
+	desired, ready := 1, int(deployment.Status.ReadyReplicas)
+	if deployment.Spec.Replicas != nil {
+		desired = int(*deployment.Spec.Replicas)
+	}
+	return true, desired, ready, nil
+}
+
+// LibraryScaleDeployment updates a Deployment's replica count through the Scale API.
+func LibraryScaleDeployment(contextName, namespace, name string, replicas int32) error {
+	clientset, err := KubernetesClientsetForContext(contextName)
+	if err != nil {
+		return err
+	}
+	scale, err := clientset.AppsV1().Deployments(strings.TrimSpace(namespace)).GetScale(context.Background(), strings.TrimSpace(name), metav1.GetOptions{})
+	if err != nil {
+		return err
+	}
+	scale.Spec.Replicas = replicas
+	_, err = clientset.AppsV1().Deployments(strings.TrimSpace(namespace)).UpdateScale(context.Background(), strings.TrimSpace(name), scale, metav1.UpdateOptions{})
+	return err
+}
+
+// LibraryDeploymentScaleContext reads desired and ready replicas with cancellation.
+func LibraryDeploymentScaleContext(ctx context.Context, contextName, namespace, name string) (bool, int, int, error) {
+	clientset, err := KubernetesClientsetForContext(contextName)
+	if err != nil {
+		return false, 1, 0, err
+	}
+	deployment, err := clientset.AppsV1().Deployments(strings.TrimSpace(namespace)).Get(ctx, strings.TrimSpace(name), metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return false, 0, 0, nil
+	}
+	if err != nil {
+		return false, 1, 0, err
+	}
+	desired, ready := 1, int(deployment.Status.ReadyReplicas)
+	if deployment.Spec.Replicas != nil {
+		desired = int(*deployment.Spec.Replicas)
+	}
+	return true, desired, ready, nil
+}
+
+// DynamicClientForContext exposes the dynamic API client to higher-level Kubernetes read adapters.
+func DynamicClientForContext(contextName string) (dynamic.Interface, error) {
+	return dynamicClientForContext(contextName)
+}
+
+// KubernetesContextNamespace returns the ambient namespace for a context, defaulting to default.
+func KubernetesContextNamespace(contextName string) (string, error) {
+	config, err := clientcmd.NewDefaultClientConfigLoadingRules().Load()
+	if err != nil {
+		return "", err
+	}
+	contextName = strings.TrimSpace(contextName)
+	if contextName == "" {
+		contextName = strings.TrimSpace(config.CurrentContext)
+	}
+	selected := config.Contexts[contextName]
+	if selected == nil || strings.TrimSpace(selected.Namespace) == "" {
+		return metav1.NamespaceDefault, nil
+	}
+	return strings.TrimSpace(selected.Namespace), nil
+}
+
+// LibraryApplyManifest applies one Kubernetes object with server-side apply.
+// Discovery maps the GVK, including resources installed as CRDs.
+func LibraryApplyManifest(ctx context.Context, contextName, defaultNamespace, fieldManager, manifest string) error {
+	raw, err := yamlutil.YAMLToJSON([]byte(manifest))
+	if err != nil {
+		return fmt.Errorf("decode Kubernetes manifest: %w", err)
+	}
+	object := &unstructured.Unstructured{}
+	if err := json.Unmarshal(raw, &object.Object); err != nil {
+		return fmt.Errorf("decode Kubernetes object: %w", err)
+	}
+	gv, err := schema.ParseGroupVersion(object.GetAPIVersion())
+	if err != nil || object.GetKind() == "" || object.GetName() == "" {
+		return fmt.Errorf("Kubernetes manifest requires valid apiVersion, kind, and metadata.name")
+	}
+	config, err := kubernetesClientConfigLoader(contextName).ClientConfig()
+	if err != nil {
+		return err
+	}
+	client, err := dynamic.NewForConfig(config)
+	if err != nil {
+		return err
+	}
+	discoveryClient, err := discovery.NewDiscoveryClientForConfig(config)
+	if err != nil {
+		return err
+	}
+	mapper := restmapper.NewDeferredDiscoveryRESTMapper(discoverymemory.NewMemCacheClient(discoveryClient))
+	mapping, err := mapper.RESTMapping(schema.GroupKind{Group: gv.Group, Kind: object.GetKind()}, gv.Version)
+	if err != nil {
+		return fmt.Errorf("map %s %s to Kubernetes resource: %w", object.GetKind(), object.GetName(), err)
+	}
+	resource := client.Resource(mapping.Resource)
+	var target dynamic.ResourceInterface = resource
+	if mapping.Scope.Name() == meta.RESTScopeNameNamespace {
+		if object.GetNamespace() == "" {
+			object.SetNamespace(strings.TrimSpace(defaultNamespace))
+		}
+		target = resource.Namespace(object.GetNamespace())
+	}
+	force := true
+	raw, err = json.Marshal(object.Object)
+	if err != nil {
+		return err
+	}
+	_, err = target.Patch(ctx, object.GetName(), types.ApplyPatchType, raw,
+		metav1.PatchOptions{FieldManager: strings.TrimSpace(fieldManager), Force: &force})
+	return err
 }

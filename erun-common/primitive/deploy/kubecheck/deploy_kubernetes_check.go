@@ -1,6 +1,8 @@
 package kubecheck
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,6 +20,9 @@ import (
 	"github.com/sophium/erun/erun-common/primitive/deploy/observe"
 	"github.com/sophium/erun/erun-common/primitive/shared/dockerbuild"
 	"gopkg.in/yaml.v3"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
 func ResolveKubernetesDeployContext() (model.KubernetesDeployContext, error) {
@@ -128,8 +133,24 @@ func checkKubernetesDeploymentWithContext(ctx core.Context, params model.Kuberne
 	args = append(args, "get", "deployment", params.Name, "-o", "name")
 
 	ctx.TraceCommand("", "kubectl", args...)
-	rawOutput, err := core.Command("kubectl", args...).CombinedOutput()
-	output := string(rawOutput)
+	client, err := kube.DynamicClientForContext(kubectlContext)
+	if err != nil {
+		return false, err.Error(), err
+	}
+	resource := client.Resource(schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}).Namespace(strings.TrimSpace(params.Namespace))
+	deployment, err := resource.Get(context.Background(), strings.TrimSpace(params.Name), metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return false, "deployment " + params.Name + " not found", nil
+	}
+	if err != nil {
+		output := err.Error()
+		return false, output, fmt.Errorf("could not determine whether deployment %q is deployed: %w", params.Name, err)
+	}
+	outputBytes, marshalErr := json.Marshal(deployment.Object)
+	if marshalErr != nil {
+		return false, "", marshalErr
+	}
+	output := string(outputBytes)
 	if err == nil {
 		if !hasExpectedDeploymentSettings(params) {
 			return true, output, nil
@@ -140,20 +161,7 @@ func checkKubernetesDeploymentWithContext(ctx core.Context, params model.Kuberne
 		return deployed, output, matchErr
 	}
 
-	if kube.KubernetesResourceNotFound(output) || strings.Contains(strings.ToLower(output), "no resources found") {
-		return false, output, nil
-	}
-
-	detail := kubernetesDeploymentCheckFailureDetail(output, kubectlContext)
-	sanitized := observe.SanitizeKubectlFailureOutput(output)
-	// The raw output still reaches the per-env trace log.
-	if trimmedRaw := strings.TrimSpace(output); trimmedRaw != "" {
-		ctx.Logger.Debug("kubectl deployment check raw output: " + trimmedRaw)
-	}
-	if sanitized == "" {
-		return false, output, fmt.Errorf("could not determine whether deployment %q is deployed (%s): %w", params.Name, detail, err)
-	}
-	return false, output, fmt.Errorf("could not determine whether deployment %q is deployed (%s): %s", params.Name, detail, sanitized)
+	return false, output, nil
 }
 
 // kubernetesDeploymentCheckFailureDetail names the context erun already knows,
@@ -220,12 +228,17 @@ func deploymentMatchesExpectedSettings(ctx core.Context, params model.Kubernetes
 	args = append(args, "get", "deployment", params.Name, "-o", "json")
 
 	ctx.TraceCommand("", "kubectl", args...)
-	output, err := core.Command("kubectl", args...).CombinedOutput()
+	client, err := kube.DynamicClientForContext(params.KubernetesContext)
 	if err != nil {
-		if sanitized := observe.SanitizeKubectlFailureOutput(string(output)); sanitized != "" {
-			return false, fmt.Errorf("failed to inspect deployment %q: %w: %s", params.Name, err, sanitized)
-		}
 		return false, fmt.Errorf("failed to inspect deployment %q: %w", params.Name, err)
+	}
+	deploymentObject, err := client.Resource(schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}).Namespace(strings.TrimSpace(params.Namespace)).Get(context.Background(), strings.TrimSpace(params.Name), metav1.GetOptions{})
+	if err != nil {
+		return false, fmt.Errorf("failed to inspect deployment %q: %w", params.Name, err)
+	}
+	output, err := json.Marshal(deploymentObject.Object)
+	if err != nil {
+		return false, err
 	}
 
 	var deployment struct {

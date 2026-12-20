@@ -211,14 +211,15 @@ func readAttachedAppSessions(ctx core.Context, target RuntimeScaleTarget) ([]rem
 		remotesession.RemoteAppSessionHeartbeatScript(target.Tenant, target.Environment))
 
 	ctx.TraceCommand("", "kubectl", args...)
-	output, err := core.Command("kubectl", args...).Output()
+	stdout, stderr, err := kube.LibraryExecInDeployment(context.Background(), target.KubernetesContext, target.Namespace,
+		target.ReleaseName, "", []string{"/bin/sh", "-lc", remotesession.RemoteAppSessionHeartbeatScript(target.Tenant, target.Environment)})
 	if err != nil {
-		if stderr := core.StderrFromExitError(err); stderr != "" {
-			return nil, fmt.Errorf("%w: %s", err, stderr)
+		if strings.TrimSpace(stderr) != "" {
+			return nil, fmt.Errorf("%w: %s", err, strings.TrimSpace(stderr))
 		}
 		return nil, err
 	}
-	return remotesession.ParseRemoteAppSessionHeartbeats(string(output)), nil
+	return remotesession.ParseRemoteAppSessionHeartbeats(stdout), nil
 }
 
 // ClearEnvironmentStopIntent clears the recorded stop without touching the cluster; `open --deploy`
@@ -328,16 +329,15 @@ func ReadRuntimeRunStateContext(parent context.Context, ctx core.Context, target
 		"jsonpath={.spec.replicas}"+runtimeRunStateSeparator+"{.status.readyReplicas}")
 
 	ctx.TraceCommand("", "kubectl", args...)
-	rawOutput, err := core.CommandContext(parent, "kubectl", args...).CombinedOutput()
-	output := string(rawOutput)
+	present, desired, ready, err := kube.LibraryDeploymentScaleContext(parent, target.KubernetesContext, target.Namespace, target.ReleaseName)
 	if err != nil {
-		if isKubernetesNotFoundMessage(output) {
-			ctx.Trace(fmt.Sprintf("runtime run state: deployment %s is absent from namespace %s", target.ReleaseName, target.Namespace))
-			return RuntimeRunState{}, nil
-		}
 		return RuntimeRunState{}, fmt.Errorf("failed to read deployment %q: %w", target.ReleaseName, err)
 	}
-	state := parseRuntimeRunState(output)
+	if !present {
+		ctx.Trace(fmt.Sprintf("runtime run state: deployment %s is absent from namespace %s", target.ReleaseName, target.Namespace))
+		return RuntimeRunState{}, nil
+	}
+	state := RuntimeRunState{Present: true, DesiredReplicas: desired, ReadyReplicas: ready}
 	ctx.Trace(fmt.Sprintf("runtime run state: deployment %s wants %d replica(s), %d ready", target.ReleaseName, state.DesiredReplicas, state.ReadyReplicas))
 	return state, nil
 }
@@ -365,7 +365,8 @@ func isKubernetesNotFoundMessage(output string) bool {
 func scaleRuntimeDeployment(ctx core.Context, target RuntimeScaleTarget, replicas int) error {
 	args := kubectlRuntimeTargetArgs(target)
 	args = append(args, "scale", "deployment/"+target.ReleaseName, "--replicas="+strconv.Itoa(replicas))
-	return core.RunRawCommand(ctx, model.RawCommandSpec{Args: append([]string{"kubectl"}, args...)}, nil)
+	ctx.TraceCommand("", "kubectl", args...)
+	return kube.LibraryScaleDeployment(target.KubernetesContext, target.Namespace, target.ReleaseName, int32(replicas))
 }
 
 // WaitRuntimeAvailable blocks until the runtime Deployment reports Available.

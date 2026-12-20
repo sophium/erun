@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -14,6 +15,8 @@ import (
 	"github.com/sophium/erun/erun-common/base/seam/helmdeploy"
 	"github.com/sophium/erun/erun-common/infra/cloud/secretstore"
 	"github.com/sophium/erun/erun-common/infra/kube"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // renderGatewayCredentialsSecret renders the namespace Secret holding the erun-level gateway credential.
@@ -73,13 +76,20 @@ func PruneGatewayCredentialsSecret(ctx core.Context, deployInput helmdeploy.Helm
 	if ctx.DryRun {
 		return nil
 	}
-	return deleteGatewayCredentialsSecret(args)
+	return deleteGatewayCredentialsSecret(deployInput.KubernetesContext, deployInput.Namespace, openrouter.GatewaySecretName)
 }
 
-var deleteGatewayCredentialsSecret = func(args []string) error {
-	output, err := core.Command("kubectl", args...).CombinedOutput()
+var deleteGatewayCredentialsSecret = func(contextName, namespace, name string) error {
+	clientset, err := kube.KubernetesClientsetForContext(contextName)
 	if err != nil {
-		return fmt.Errorf("kubectl delete gateway credentials secret: %w: %s", err, strings.TrimSpace(string(output)))
+		return fmt.Errorf("prepare gateway credentials secret deletion: %w", err)
+	}
+	err = clientset.CoreV1().Secrets(strings.TrimSpace(namespace)).Delete(context.Background(), name, metav1.DeleteOptions{})
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("delete gateway credentials secret: %w", err)
 	}
 	return nil
 }

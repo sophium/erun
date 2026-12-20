@@ -2,6 +2,7 @@ package hostcreds
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"strings"
 	"time"
@@ -122,12 +123,9 @@ func hostAWSCredentialsWriteArgs(req config.ShellLaunchParams, script string) []
 }
 
 func writeHostAWSCredentials(req config.ShellLaunchParams, script, payload string) error {
-	cmd := core.Command("kubectl", hostAWSCredentialsWriteArgs(req, script)...)
-	cmd.Stdin = strings.NewReader(payload)
 	var output bytes.Buffer
-	cmd.Stdout = &output
-	cmd.Stderr = &output
-	if err := cmd.Run(); err != nil {
+	if err := kube.LibraryExecInDeploymentStreams(context.Background(), req.KubernetesContext, req.Namespace,
+		runtimetarget.RuntimeReleaseName(req.Tenant), "", []string{"/bin/sh", "-lc", script}, strings.NewReader(payload), &output, &output, false); err != nil {
 		if message := strings.TrimSpace(output.String()); message != "" {
 			return fmt.Errorf("write host credentials into %s: %w: %s", runtimetarget.RuntimeReleaseName(req.Tenant), err, message)
 		}

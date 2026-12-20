@@ -3,8 +3,8 @@ package config
 import (
 	"strings"
 
-	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/model"
+	"k8s.io/client-go/tools/clientcmd"
 )
 
 type OpenStore interface {
@@ -66,29 +66,23 @@ func resolveEffectiveKubernetesContext(environment, configured string, listConte
 }
 
 func listKubernetesContextNames() ([]string, error) {
-	output, err := core.Command("kubectl", "config", "get-contexts", "-o=name").Output()
+	config, err := clientcmd.NewDefaultClientConfigLoadingRules().Load()
 	if err != nil {
 		return nil, err
 	}
-
-	lines := strings.Split(string(output), "\n")
-	contexts := make([]string, 0, len(lines))
-	for _, line := range lines {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		contexts = append(contexts, line)
+	contexts := make([]string, 0, len(config.Contexts))
+	for name := range config.Contexts {
+		contexts = append(contexts, name)
 	}
 	return contexts, nil
 }
 
 func currentKubernetesContextName() (string, error) {
-	output, err := core.Command("kubectl", "config", "current-context").Output()
+	config, err := clientcmd.NewDefaultClientConfigLoadingRules().Load()
 	if err != nil {
 		return "", err
 	}
-	return strings.TrimSpace(string(output)), nil
+	return strings.TrimSpace(config.CurrentContext), nil
 }
 
 func containsTrimmedString(values []string, target string) bool {

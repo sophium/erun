@@ -1,6 +1,7 @@
 package expose
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -46,26 +47,35 @@ func powerDNSDeleteArgs(params DNSRecordDeleteParams) []string {
 
 // upsertPowerDNSRecord is live-only.
 func upsertPowerDNSRecord(params DNSRecordUpsertParams) error {
-	if out, err := core.Command("kubectl", powerDNSUpsertArgs(params)...).CombinedOutput(); err != nil {
-		return fmt.Errorf("kubectl exec pdnsutil replace-rrset: %w: %s", err, strings.TrimSpace(string(out)))
+	command := []string{"pdnsutil", "--config-dir=" + powerDNSConfigDir, "replace-rrset", params.Zone, strings.TrimSuffix(params.Name, "."+params.Zone), params.Type, strconv.Itoa(params.TTL), params.Value}
+	_, stderr, err := kube.LibraryExecInDeployment(context.Background(), params.KubernetesContext, params.PlatformNamespace, powerDNSDeploymentName(params.PowerDNSDeployment), "", command)
+	if err != nil {
+		return fmt.Errorf("exec pdnsutil replace-rrset: %w: %s", err, strings.TrimSpace(stderr))
 	}
 	return nil
 }
 
 // deletePowerDNSRecord is live-only.
 func deletePowerDNSRecord(params DNSRecordDeleteParams) error {
-	if out, err := core.Command("kubectl", powerDNSDeleteArgs(params)...).CombinedOutput(); err != nil {
-		return fmt.Errorf("kubectl exec pdnsutil delete-rrset: %w: %s", err, strings.TrimSpace(string(out)))
+	command := []string{"pdnsutil", "--config-dir=" + powerDNSConfigDir, "delete-rrset", params.Zone, strings.TrimSuffix(params.Name, "."+params.Zone), params.Type}
+	_, stderr, err := kube.LibraryExecInDeployment(context.Background(), params.KubernetesContext, params.PlatformNamespace, powerDNSDeploymentName(params.PowerDNSDeployment), "", command)
+	if err != nil {
+		return fmt.Errorf("exec pdnsutil delete-rrset: %w: %s", err, strings.TrimSpace(stderr))
 	}
 	return nil
 }
 
+func powerDNSDeploymentName(configured string) string {
+	if name := strings.TrimSpace(configured); name != "" {
+		return name
+	}
+	return opentarget.TenantResourcePrefix("") + "-powerdns"
+}
+
 // applyHostRoutingIngress is live-only.
 func applyHostRoutingIngress(params IngressApplyParams) error {
-	cmd := core.Command("kubectl", kube.KubectlApplyStdinArgs(params.Namespace, params.KubernetesContext)...)
-	cmd.Stdin = strings.NewReader(renderHostRoutingIngress(params))
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("kubectl apply ingress: %w: %s", err, strings.TrimSpace(string(out)))
+	if err := kube.LibraryApplyManifest(context.Background(), params.KubernetesContext, params.Namespace, "erun-expose", renderHostRoutingIngress(params)); err != nil {
+		return fmt.Errorf("apply ingress: %w", err)
 	}
 	return nil
 }
@@ -105,22 +115,16 @@ func applyDNS01TokenSecret(params TLSCertApplyParams) error {
 	return kube.ApplySecretManifest(params.KubernetesContext, params.Namespace, "dns01 token secret", manifest, args)
 }
 
-// Issuer and Certificate stay on kubectl: a cert-manager CR has no typed patch
-// metadata, so it merges by a different algorithm than the library Secret path.
 func applyPerEnvIssuer(params TLSCertApplyParams) error {
-	cmd := core.Command("kubectl", kube.KubectlApplyStdinArgs(params.Namespace, params.KubernetesContext)...)
-	cmd.Stdin = strings.NewReader(renderPerEnvIssuer(params))
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("kubectl apply per-env issuer: %w: %s", err, strings.TrimSpace(string(out)))
+	if err := kube.LibraryApplyManifest(context.Background(), params.KubernetesContext, params.Namespace, "erun-expose", renderPerEnvIssuer(params)); err != nil {
+		return fmt.Errorf("apply per-env issuer: %w", err)
 	}
 	return nil
 }
 
 func applyPerEnvCertificate(params TLSCertApplyParams) error {
-	cmd := core.Command("kubectl", kube.KubectlApplyStdinArgs(params.Namespace, params.KubernetesContext)...)
-	cmd.Stdin = strings.NewReader(renderPerEnvCertificate(params))
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("kubectl apply per-env certificate: %w: %s", err, strings.TrimSpace(string(out)))
+	if err := kube.LibraryApplyManifest(context.Background(), params.KubernetesContext, params.Namespace, "erun-expose", renderPerEnvCertificate(params)); err != nil {
+		return fmt.Errorf("apply per-env certificate: %w", err)
 	}
 	return nil
 }

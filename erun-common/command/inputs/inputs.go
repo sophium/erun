@@ -2,6 +2,7 @@ package inputs
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -175,15 +176,8 @@ func kubectlRemoteExecStdinArgs(req config.ShellLaunchParams, script string) []s
 
 // RunRemoteCommandWithStdin is the stdin-streaming counterpart of RunRemoteCommand.
 func RunRemoteCommandWithStdin(req config.ShellLaunchParams, script string, stdin io.Reader) (model.RemoteCommandResult, error) {
-	cmd := core.Command("kubectl", kubectlRemoteExecStdinArgs(req, script)...)
-	cmd.Stdin = stdin
-	var stdout bytes.Buffer
-	var stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	err := cmd.Run()
-	return model.RemoteCommandResult{
-		Stdout: stdout.String(),
-		Stderr: stderr.String(),
-	}, err
+	var stdout, stderr bytes.Buffer
+	err := kube.LibraryExecInDeploymentStreams(context.Background(), req.KubernetesContext, req.Namespace,
+		runtimetarget.RuntimeReleaseName(req.Tenant), "", []string{"/bin/sh", "-c", script}, stdin, &stdout, &stderr, false)
+	return model.RemoteCommandResult{Stdout: stdout.String(), Stderr: stderr.String()}, err
 }
