@@ -1,12 +1,10 @@
 package runtimeview
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
-	"os/exec"
 	"strings"
 	"time"
 
@@ -18,7 +16,9 @@ import (
 	"github.com/sophium/erun/erun-common/base/seam/runtimepod"
 	"github.com/sophium/erun/erun-common/command/podruntime"
 	"github.com/sophium/erun/erun-common/infra/cloud/shelllaunch"
+	"github.com/sophium/erun/erun-common/infra/kube"
 	"github.com/sophium/erun/erun-common/primitive/open/resolve"
+	"github.com/sophium/erun/erun-ui/internal/commandtrace"
 	"github.com/sophium/erun/erun-ui/internal/uimodel"
 )
 
@@ -59,7 +59,7 @@ func ReadUsageViaKubectl(parent context.Context, store config.OpenStore, selecti
 	ctx, cancel := context.WithTimeout(parent, runtimeUsageTimeout)
 	defer cancel()
 
-	reading, err := podruntime.RunRuntimeUsage(quietContext(), runtimeUsageRunner(ctx), runtimePodRequestsRunner(ctx), req, model.RuntimeUsageParams{})
+	reading, err := podruntime.RunRuntimeUsage(quietContext(), runtimeUsageRunner(ctx), runtimePodRequestsRunner(ctx, req), req, model.RuntimeUsageParams{})
 	if err != nil {
 		return Usage{}, errors.New(runtimeProbeFailureMessage(ctx, runtimeUsageTimeout, err, func(e error) string { return e.Error() }))
 	}
@@ -84,29 +84,24 @@ func runtimeUsageRunner(ctx context.Context) runtimepod.RuntimeContainerCommandR
 		if namespace := strings.TrimSpace(req.Namespace); namespace != "" {
 			args = append(args, "--namespace", namespace)
 		}
-		args = append(args, "exec", "-c", strings.TrimSpace(container),
-			"deployment/"+runtimetarget.RuntimeReleaseName(req.Tenant), "--", "/bin/sh", "-lc", script)
-		cmd := exec.CommandContext(ctx, "kubectl", args...)
-		core.HideConsoleWindow(cmd)
-		var stdout, stderr bytes.Buffer
-		cmd.Stdout = &stdout
-		cmd.Stderr = &stderr
-		err := cmd.Run()
-		return model.RemoteCommandResult{Stdout: stdout.String(), Stderr: stderr.String()}, err
+		deployment := runtimetarget.RuntimeReleaseName(req.Tenant)
+		args = append(args, "exec", "-c", strings.TrimSpace(container), "deployment/"+deployment, "--", "/bin/sh", "-lc", script)
+		commandtrace.Command("kubectl", args...)
+		stdout, stderr, err := kube.LibraryExecInDeployment(ctx, req.KubernetesContext, req.Namespace, deployment, container, []string{"/bin/sh", "-lc", script})
+		return model.RemoteCommandResult{Stdout: stdout, Stderr: stderr}, err
 	}
 }
 
-func runtimePodRequestsRunner(ctx context.Context) podruntime.RuntimePodRequestsRunnerFunc {
-	return func(args []string) ([]byte, error) {
-		cmd := exec.CommandContext(ctx, "kubectl", args...)
-		core.HideConsoleWindow(cmd)
-		var stdout, stderr bytes.Buffer
-		cmd.Stdout = &stdout
-		cmd.Stderr = &stderr
-		if err := cmd.Run(); err != nil {
-			return nil, fmt.Errorf("kubectl get pods: %w", err)
+func runtimePodRequestsRunner(ctx context.Context, req config.ShellLaunchParams) podruntime.RuntimePodRequestsRunnerFunc {
+	return func(_ []string) ([]byte, error) {
+		args := runtimetarget.KubectlTargetArgs(req)
+		args = append(args, "get", "pods", "-l", "app="+runtimetarget.RuntimeReleaseName(req.Tenant), "-o", "json")
+		commandtrace.Command("kubectl", args...)
+		raw, err := kube.LibraryListPodsJSON(ctx, req.KubernetesContext, req.Namespace, "app="+runtimetarget.RuntimeReleaseName(req.Tenant))
+		if err != nil {
+			return nil, fmt.Errorf("list runtime pods: %w", err)
 		}
-		return stdout.Bytes(), nil
+		return raw, nil
 	}
 }
 

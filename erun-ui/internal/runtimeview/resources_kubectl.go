@@ -4,15 +4,20 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"strings"
 
 	"github.com/sophium/erun/erun-common/base/config/runtimeresources"
-	"github.com/sophium/erun/erun-common/base/core"
+	"github.com/sophium/erun/erun-common/infra/kube"
+	"github.com/sophium/erun/erun-ui/internal/commandtrace"
 )
 
 func loadKubernetesNodes(ctx context.Context, kubernetesContext string) (kubernetesNodeList, error) {
-	output, err := kubectlJSON(ctx, kubernetesContext, "get", "nodes", "-o", "json")
+	args := []string{"get", "nodes", "-o", "json"}
+	if strings.TrimSpace(kubernetesContext) != "" {
+		args = append([]string{"--context", strings.TrimSpace(kubernetesContext)}, args...)
+	}
+	commandtrace.Command("kubectl", args...)
+	output, err := kube.LibraryGetNodesJSON(ctx, kubernetesContext)
 	if err != nil {
 		return kubernetesNodeList{}, err
 	}
@@ -31,7 +36,12 @@ func containerUsageKey(pod kubernetesPod, container kubernetesContainer) string 
 }
 
 func loadKubernetesContainerUsage(ctx context.Context, kubernetesContext string) kubernetesContainerUsage {
-	output, err := kubectlJSON(ctx, kubernetesContext, "top", "pod", "--all-namespaces", "--containers", "--no-headers")
+	args := []string{"top", "pod", "--all-namespaces", "--containers", "--no-headers"}
+	if strings.TrimSpace(kubernetesContext) != "" {
+		args = append([]string{"--context", strings.TrimSpace(kubernetesContext)}, args...)
+	}
+	commandtrace.Command("kubectl", args...)
+	output, err := kube.LibraryPodMetricsText(ctx, kubernetesContext)
 	if err != nil {
 		return nil
 	}
@@ -67,7 +77,12 @@ func parseKubernetesContainerUsage(output string) kubernetesContainerUsage {
 }
 
 func loadKubernetesPods(ctx context.Context, kubernetesContext string) (kubernetesPodList, error) {
-	output, err := kubectlJSON(ctx, kubernetesContext, "get", "pods", "--all-namespaces", "-o", "json")
+	args := []string{"get", "pods", "--all-namespaces", "-o", "json"}
+	if strings.TrimSpace(kubernetesContext) != "" {
+		args = append([]string{"--context", strings.TrimSpace(kubernetesContext)}, args...)
+	}
+	commandtrace.Command("kubectl", args...)
+	output, err := kube.LibraryListPodsJSON(ctx, kubernetesContext, "", "")
 	if err != nil {
 		return kubernetesPodList{}, err
 	}
@@ -76,24 +91,6 @@ func loadKubernetesPods(ctx context.Context, kubernetesContext string) (kubernet
 		return kubernetesPodList{}, fmt.Errorf("parse pods: %w", err)
 	}
 	return pods, nil
-}
-
-func kubectlJSON(ctx context.Context, kubernetesContext string, args ...string) ([]byte, error) {
-	kubernetesContext = strings.TrimSpace(kubernetesContext)
-	if kubernetesContext != "" {
-		args = append([]string{"--context", kubernetesContext}, args...)
-	}
-	cmd := exec.CommandContext(ctx, "kubectl", args...)
-	core.HideConsoleWindow(cmd)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		detail := strings.TrimSpace(string(output))
-		if detail != "" {
-			return nil, fmt.Errorf("%w: %s", err, detail)
-		}
-		return nil, err
-	}
-	return output, nil
 }
 
 type kubernetesNodeList struct {

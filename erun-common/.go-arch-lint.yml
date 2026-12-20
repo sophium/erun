@@ -13,6 +13,8 @@ vendors:
     in: ["github.com/aws/aws-sdk-go-v2/config", "github.com/aws/aws-sdk-go-v2/config/**"]
   github-com-aws-aws-sdk-go-v2-service-sts:
     in: ["github.com/aws/aws-sdk-go-v2/service/sts", "github.com/aws/aws-sdk-go-v2/service/sts/**"]
+  github-com-aws-aws-sdk-go-v2-service-ecr:
+    in: ["github.com/aws/aws-sdk-go-v2/service/ecr", "github.com/aws/aws-sdk-go-v2/service/ecr/**"]
   github-com-coreos-go-oidc-v3:
     in: ["github.com/coreos/go-oidc/v3", "github.com/coreos/go-oidc/v3/**"]
   github-com-go-jose-go-jose-v4:
@@ -1151,6 +1153,9 @@ deps:
       - base-core
       - base-model
       - infra-kube
+    canUse:
+      - github-com-aws-aws-sdk-go-v2-config
+      - github-com-aws-aws-sdk-go-v2-service-ecr
   infra-remoteinit:
     mayDependOn:
       - base-config
@@ -1695,6 +1700,7 @@ deps:
       - primitive-shared-opentarget
   primitive-open-shell:
     mayDependOn:
+      - infra-kube
       - base-config
       - base-config-runtimetarget
       - base-core

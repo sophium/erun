@@ -3,6 +3,7 @@ package shell
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"net/url"
@@ -15,6 +16,7 @@ import (
 	configpkg "github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/config/runtimetarget"
 	"github.com/sophium/erun/erun-common/base/core"
+	"github.com/sophium/erun/erun-common/infra/kube"
 )
 
 func seedableGitRemote(dir string) (host, user, repo string, ok bool) {
@@ -198,12 +200,11 @@ func seedRemoteSSHKey(req configpkg.ShellLaunchParams) error {
 	if strings.TrimSpace(keyMaterial) == "" {
 		return nil
 	}
-	cmd := core.Command("kubectl", RemoteSSHKeySeedArgs(req)...)
-	cmd.Stdin = strings.NewReader(keyMaterial)
 	var output bytes.Buffer
-	cmd.Stdout = &output
-	cmd.Stderr = &output
-	if err := cmd.Run(); err != nil {
+	err = kube.LibraryExecInDeploymentStreams(context.Background(), req.KubernetesContext, req.Namespace,
+		runtimetarget.RuntimeReleaseName(req.Tenant), "", []string{"/bin/sh", "-c", remoteSSHKeySeedScript},
+		strings.NewReader(keyMaterial), &output, &output, false)
+	if err != nil {
 		if message := strings.TrimSpace(output.String()); message != "" {
 			return fmt.Errorf("seed remote ssh key: %w: %s", err, message)
 		}

@@ -3,12 +3,12 @@ package main
 import (
 	"context"
 	"fmt"
-	"os/exec"
 	"strings"
 
 	"github.com/sophium/erun/erun-common/base/config/runtimetarget"
-	"github.com/sophium/erun/erun-common/base/core"
+	"github.com/sophium/erun/erun-common/infra/kube"
 	"github.com/sophium/erun/erun-common/primitive/open/runtimeref"
+	"github.com/sophium/erun/erun-ui/internal/commandtrace"
 	tenantsvc "github.com/sophium/erun/erun-ui/internal/tenant"
 )
 
@@ -28,30 +28,8 @@ func loadAPILog(ctx context.Context, input tenantsvc.DashboardInput) (string, er
 func loadAPILogFromKubernetes(ctx context.Context, kubernetesContext, tenant, environment string) (string, error) {
 	namespace := runtimetarget.KubernetesNamespaceName(tenant, environment)
 	// A selector names the replica; Recreate rollouts briefly have two matching pods.
-	return kubectlText(ctx, kubernetesContext,
-		"--namespace", namespace,
-		"logs",
-		"-l", "app="+runtimeref.APIDeploymentName(tenant),
-		"--prefix",
-		"-c", "erun-backend-api",
-		"--tail", "400",
-	)
-}
-
-func kubectlText(ctx context.Context, kubernetesContext string, args ...string) (string, error) {
-	kubernetesContext = strings.TrimSpace(kubernetesContext)
-	if kubernetesContext != "" {
-		args = append([]string{"--context", kubernetesContext}, args...)
-	}
-	cmd := exec.CommandContext(ctx, "kubectl", args...)
-	core.HideConsoleWindow(cmd)
-	output, err := cmd.CombinedOutput()
-	text := strings.TrimRight(string(output), "\n")
-	if err != nil {
-		if strings.TrimSpace(text) != "" {
-			return "", fmt.Errorf("%w: %s", err, text)
-		}
-		return "", err
-	}
-	return text, nil
+	selector := "app=" + runtimeref.APIDeploymentName(tenant)
+	commandtrace.Command("kubectl", "--context", kubernetesContext, "--namespace", namespace,
+		"logs", "-l", selector, "--prefix", "-c", "erun-backend-api", "--tail", "400")
+	return kube.LibraryPodLogsBySelector(ctx, kubernetesContext, namespace, selector, "erun-backend-api", 400)
 }

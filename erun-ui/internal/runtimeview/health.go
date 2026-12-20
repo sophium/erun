@@ -2,14 +2,14 @@ package runtimeview
 
 import (
 	"context"
-	"errors"
+	"encoding/json"
 	"fmt"
-	"os/exec"
 	"strings"
 
 	configpkg "github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/config/runtimetarget"
 	"github.com/sophium/erun/erun-common/infra/kube"
+	"github.com/sophium/erun/erun-ui/internal/commandtrace"
 	"github.com/sophium/erun/erun-ui/internal/uimodel"
 )
 
@@ -101,19 +101,27 @@ func (s *Service) runtimeDeployedHealthCheck(tenant, environment string, config 
 // kubectl failure is an error so the check reports "could not check".
 func CheckRuntimeDeployed(ctx context.Context, kubeContext, tenant, environment string) (bool, error) {
 	namespace := runtimetarget.KubernetesNamespaceName(tenant, environment)
-	output, err := kubectlJSON(ctx, kubeContext,
-		"get", "pods", "-n", namespace,
-		"-o", `jsonpath={range .items[*]}{range .spec.containers[*]}{.name}{"\n"}{end}{end}`)
+	args := []string{"get", "pods", "-n", namespace, "-o", `jsonpath={range .items[*]}{range .spec.containers[*]}{.name}{"\n"}{end}{end}`}
+	if strings.TrimSpace(kubeContext) != "" {
+		args = append([]string{"--context", strings.TrimSpace(kubeContext)}, args...)
+	}
+	commandtrace.Command("kubectl", args...)
+	output, err := kube.LibraryListPodsJSON(ctx, kubeContext, namespace, "")
 	if err != nil {
-		// A missing kubectl binary also prints "not found".
-		if !errors.Is(err, exec.ErrNotFound) && kube.KubernetesResourceNotFound(err.Error()) {
+		if kube.KubernetesResourceNotFound(err.Error()) {
 			return false, nil
 		}
 		return false, err
 	}
-	for _, name := range strings.Split(string(output), "\n") {
-		if strings.TrimSpace(name) == runtimetarget.DevopsComponentName {
-			return true, nil
+	var pods kubernetesPodList
+	if err := json.Unmarshal(output, &pods); err != nil {
+		return false, fmt.Errorf("parse runtime pods: %w", err)
+	}
+	for _, pod := range pods.Items {
+		for _, container := range pod.Spec.Containers {
+			if strings.TrimSpace(container.Name) == runtimetarget.DevopsComponentName {
+				return true, nil
+			}
 		}
 	}
 	return false, nil

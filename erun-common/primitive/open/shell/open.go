@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"github.com/sophium/erun/erun-common/base/model"
 	"github.com/sophium/erun/erun-common/infra/activity/remotesession"
 	"github.com/sophium/erun/erun-common/infra/cloud/runtimewait"
+	"github.com/sophium/erun/erun-common/infra/kube"
 	"github.com/sophium/erun/erun-common/primitive/open/ailaunch"
 	"github.com/sophium/erun/erun-common/primitive/open/appsession"
 	"github.com/sophium/erun/erun-common/primitive/open/podwait"
@@ -87,11 +89,9 @@ func ExecShell(req configpkg.ShellLaunchParams) error {
 
 	// Not Command(): its CREATE_NO_WINDOW detaches the console, so `exec -it`
 	// gets no TTY.
-	cmd := core.NewExecCommand("kubectl", kubectlExecArgs(req, script)...)
-	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
+	err = kube.LibraryExecInDeploymentStreams(context.Background(), req.KubernetesContext, req.Namespace,
+		runtimetarget.RuntimeReleaseName(req.Tenant), "", []string{"/bin/sh", "-lc", script}, os.Stdin, os.Stdout, os.Stderr, true)
+	if err != nil {
 		if isShellReattachDeployExit(err) {
 			return ErrShellReattachDeploy
 		}

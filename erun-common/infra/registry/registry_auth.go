@@ -1,12 +1,17 @@
 package registry
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
+
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/ecr"
 
 	"github.com/sophium/erun/erun-common/base/core"
 )
@@ -289,14 +294,23 @@ func ResolveOCIRegistryBasicAuth(host string) (RegistryBasicAuth, bool) {
 }
 
 func execECRLoginPassword(region string) (string, bool) {
-	cmd := exec.Command("aws", "ecr", "get-login-password", "--region", region)
-	out, err := cmd.Output()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	config, err := awsconfig.LoadDefaultConfig(ctx, awsconfig.WithRegion(strings.TrimSpace(region)))
 	if err != nil {
 		return "", false
 	}
-	token := strings.TrimSpace(string(out))
-	if token == "" {
+	result, err := ecr.NewFromConfig(config).GetAuthorizationToken(ctx, &ecr.GetAuthorizationTokenInput{})
+	if err != nil || len(result.AuthorizationData) == 0 || result.AuthorizationData[0].AuthorizationToken == nil {
 		return "", false
 	}
-	return token, true
+	decoded, err := base64.StdEncoding.DecodeString(*result.AuthorizationData[0].AuthorizationToken)
+	if err != nil {
+		return "", false
+	}
+	username, password, ok := strings.Cut(string(decoded), ":")
+	if !ok || username != "AWS" || strings.TrimSpace(password) == "" {
+		return "", false
+	}
+	return password, true
 }

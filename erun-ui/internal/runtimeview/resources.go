@@ -12,6 +12,8 @@ import (
 	"github.com/sophium/erun/erun-common/base/config/runtimetarget"
 	"github.com/sophium/erun/erun-common/command/podruntime"
 	"github.com/sophium/erun/erun-common/command/setup"
+	"github.com/sophium/erun/erun-common/infra/kube"
+	"github.com/sophium/erun/erun-ui/internal/commandtrace"
 )
 
 func (s *Service) LoadRuntimeResourceStatus(input ResourceInput) (ResourceStatus, error) {
@@ -68,9 +70,12 @@ func ReadClusterRegistry(ctx context.Context, input ResourceInput) (ClusterRegis
 }
 
 func clusterRegistryServiceDeployed(ctx context.Context, kubernetesContext, service, namespace string) bool {
-	output, err := kubectlJSON(ctx, kubernetesContext,
-		"get", "svc", service, "-n", namespace, "-o", "jsonpath={.spec.clusterIP}")
-	clusterIP := strings.TrimSpace(string(output))
+	args := []string{"get", "svc", service, "-n", namespace, "-o", "jsonpath={.spec.clusterIP}"}
+	if strings.TrimSpace(kubernetesContext) != "" {
+		args = append([]string{"--context", strings.TrimSpace(kubernetesContext)}, args...)
+	}
+	commandtrace.Command("kubectl", args...)
+	clusterIP, err := kube.LibraryServiceClusterIP(ctx, kubernetesContext, namespace, service)
 	return err == nil && clusterIP != "" && clusterIP != "None"
 }
 

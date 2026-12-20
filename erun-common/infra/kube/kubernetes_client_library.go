@@ -1,0 +1,361 @@
+package kube
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"sort"
+	"strings"
+
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/kubernetes/scheme"
+	"k8s.io/client-go/rest"
+	"k8s.io/client-go/tools/clientcmd"
+	"k8s.io/client-go/tools/portforward"
+	"k8s.io/client-go/tools/remotecommand"
+	"k8s.io/client-go/transport/spdy"
+)
+
+// KubernetesContextNames reads kubeconfig context names and the selected name
+// with the same clientcmd loader used by KubernetesClientsetForContext.
+func KubernetesContextNames() ([]string, string, error) {
+	config, err := clientcmd.NewDefaultClientConfigLoadingRules().Load()
+	if err != nil {
+		return nil, "", err
+	}
+	names := make([]string, 0, len(config.Contexts))
+	for name := range config.Contexts {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names, strings.TrimSpace(config.CurrentContext), nil
+}
+
+// LibraryGetNodesJSON reads the cluster's Nodes with client-go and returns the
+// same JSON shape as `kubectl get nodes -o json`.
+func LibraryGetNodesJSON(ctx context.Context, contextName string) ([]byte, error) {
+	clientset, err := KubernetesClientsetForContext(contextName)
+	if err != nil {
+		return nil, err
+	}
+	list, err := clientset.CoreV1().Nodes().List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(list)
+}
+
+// LibraryListPodsJSON reads Pods with client-go and returns the same JSON shape
+// as `kubectl get pods -o json`. Empty namespace and selector mean all Pods.
+func LibraryListPodsJSON(ctx context.Context, contextName, namespace, selector string) ([]byte, error) {
+	clientset, err := KubernetesClientsetForContext(contextName)
+	if err != nil {
+		return nil, err
+	}
+	list, err := clientset.CoreV1().Pods(strings.TrimSpace(namespace)).List(ctx, metav1.ListOptions{LabelSelector: strings.TrimSpace(selector)})
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(list)
+}
+
+// LibraryServiceClusterIP returns a Service ClusterIP, or an empty string when
+// the Service does not exist.
+func LibraryServiceClusterIP(ctx context.Context, contextName, namespace, name string) (string, error) {
+	clientset, err := KubernetesClientsetForContext(contextName)
+	if err != nil {
+		return "", err
+	}
+	service, err := clientset.CoreV1().Services(strings.TrimSpace(namespace)).Get(ctx, strings.TrimSpace(name), metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(service.Spec.ClusterIP), nil
+}
+
+// LibraryPodLogsBySelector collects the selected Pods' logs in stable name
+// order, matching `kubectl logs -l ... --prefix` for a single container.
+func LibraryPodLogsBySelector(ctx context.Context, contextName, namespace, selector, container string, tail int64) (string, error) {
+	clientset, err := KubernetesClientsetForContext(contextName)
+	if err != nil {
+		return "", err
+	}
+	pods, err := clientset.CoreV1().Pods(strings.TrimSpace(namespace)).List(ctx, metav1.ListOptions{LabelSelector: strings.TrimSpace(selector)})
+	if err != nil {
+		return "", err
+	}
+	sort.Slice(pods.Items, func(i, j int) bool { return pods.Items[i].Name < pods.Items[j].Name })
+	options := &corev1.PodLogOptions{Container: strings.TrimSpace(container), TailLines: &tail}
+	var output strings.Builder
+	for _, pod := range pods.Items {
+		data, err := clientset.CoreV1().Pods(pod.Namespace).GetLogs(pod.Name, options).Do(ctx).Raw()
+		if err != nil {
+			return "", fmt.Errorf("read logs from pod %s: %w", pod.Name, err)
+		}
+		for _, line := range strings.Split(strings.TrimSuffix(string(data), "\n"), "\n") {
+			if line == "" {
+				continue
+			}
+			fmt.Fprintf(&output, "pod/%s container/%s: %s\n", pod.Name, container, line)
+		}
+	}
+	return strings.TrimSuffix(output.String(), "\n"), nil
+}
+
+// LibraryPodMetricsText returns the `kubectl top pod --containers --no-headers`
+// columns from the metrics.k8s.io API.
+func LibraryPodMetricsText(ctx context.Context, contextName string) (string, error) {
+	config, err := kubernetesClientConfigLoader(contextName).ClientConfig()
+	if err != nil {
+		return "", err
+	}
+	client, err := dynamic.NewForConfig(config)
+	if err != nil {
+		return "", err
+	}
+	resource := schema.GroupVersionResource{Group: "metrics.k8s.io", Version: "v1beta1", Resource: "pods"}
+	list, err := client.Resource(resource).Namespace(metav1.NamespaceAll).List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return "", err
+	}
+	var output strings.Builder
+	for _, item := range list.Items {
+		namespace := strings.TrimSpace(item.GetNamespace())
+		name := strings.TrimSpace(item.GetName())
+		containers, _, err := unstructured.NestedSlice(item.Object, "containers")
+		if err != nil {
+			return "", fmt.Errorf("read metrics for pod %s/%s: %w", namespace, name, err)
+		}
+		for _, raw := range containers {
+			container, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			containerName, _, _ := unstructured.NestedString(container, "name")
+			cpu, _, _ := unstructured.NestedString(container, "usage", "cpu")
+			memory, _, _ := unstructured.NestedString(container, "usage", "memory")
+			fmt.Fprintf(&output, "%s %s %s %s %s\n", namespace, name, containerName, cpu, memory)
+		}
+	}
+	return strings.TrimSuffix(output.String(), "\n"), nil
+}
+
+// LibraryExecInDeployment runs a command in the deployment's first running Pod
+// through the Kubernetes exec API, without starting kubectl.
+func LibraryExecInDeployment(ctx context.Context, contextName, namespace, deployment, container string, command []string) (string, string, error) {
+	var stdout, stderr bytes.Buffer
+	err := LibraryExecInDeploymentStreams(ctx, contextName, namespace, deployment, container, command, nil, &stdout, &stderr, false)
+	return stdout.String(), stderr.String(), err
+}
+
+// LibraryExecInDeploymentStreams runs a process through the Kubernetes exec API.
+func LibraryExecInDeploymentStreams(ctx context.Context, contextName, namespace, deployment, container string, command []string, stdin io.Reader, stdout, stderr io.Writer, tty bool) error {
+	config, err := kubernetesClientConfigLoader(contextName).ClientConfig()
+	if err != nil {
+		return err
+	}
+	clientset, err := kubernetes.NewForConfig(config)
+	if err != nil {
+		return err
+	}
+	deploymentObject, err := clientset.AppsV1().Deployments(strings.TrimSpace(namespace)).Get(ctx, strings.TrimSpace(deployment), metav1.GetOptions{})
+	if err != nil {
+		return err
+	}
+	selector, err := metav1.LabelSelectorAsSelector(deploymentObject.Spec.Selector)
+	if err != nil {
+		return err
+	}
+	pods, err := clientset.CoreV1().Pods(strings.TrimSpace(namespace)).List(ctx, metav1.ListOptions{LabelSelector: selector.String()})
+	if err != nil {
+		return err
+	}
+	sort.Slice(pods.Items, func(i, j int) bool { return pods.Items[i].Name < pods.Items[j].Name })
+	var selected *corev1.Pod
+	for i := range pods.Items {
+		if pods.Items[i].Status.Phase == corev1.PodRunning {
+			selected = &pods.Items[i]
+			break
+		}
+	}
+	if selected == nil && len(pods.Items) > 0 {
+		selected = &pods.Items[0]
+	}
+	if selected == nil {
+		return fmt.Errorf("deployment %q has no Pods", deployment)
+	}
+	request := clientset.CoreV1().RESTClient().Post().Resource("pods").Name(selected.Name).Namespace(selected.Namespace).SubResource("exec")
+	request.VersionedParams(&corev1.PodExecOptions{Container: strings.TrimSpace(container), Command: command, Stdin: stdin != nil, Stdout: stdout != nil, Stderr: stderr != nil && !tty, TTY: tty}, scheme.ParameterCodec)
+	executor, err := remotecommand.NewSPDYExecutor(config, "POST", request.URL())
+	if err != nil {
+		return err
+	}
+	return executor.StreamWithContext(ctx, remotecommand.StreamOptions{Stdin: stdin, Stdout: stdout, Stderr: stderr, Tty: tty})
+}
+
+// LibraryStartServicePortForward opens a localhost-only port-forward to a Pod
+// behind a Service using client-go's SPDY transport. The caller must invoke stop.
+func LibraryStartServicePortForward(ctx context.Context, contextName, namespace, serviceName string, remotePort int) (int, func(), error) {
+	config, err := kubernetesClientConfigLoader(contextName).ClientConfig()
+	if err != nil {
+		return 0, nil, err
+	}
+	clientset, err := kubernetes.NewForConfig(config)
+	if err != nil {
+		return 0, nil, err
+	}
+	namespace, serviceName = strings.TrimSpace(namespace), strings.TrimSpace(serviceName)
+	service, err := clientset.CoreV1().Services(namespace).Get(ctx, serviceName, metav1.GetOptions{})
+	if err != nil {
+		return 0, nil, err
+	}
+	var targetPort int
+	for _, port := range service.Spec.Ports {
+		if int(port.Port) != remotePort {
+			continue
+		}
+		if port.TargetPort.IntValue() > 0 {
+			targetPort = port.TargetPort.IntValue()
+		} else if port.TargetPort.String() != "" {
+			selected, listErr := clientset.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{LabelSelector: labels.Set(service.Spec.Selector).AsSelector().String()})
+			if listErr != nil {
+				return 0, nil, listErr
+			}
+			for _, pod := range selected.Items {
+				for _, container := range pod.Spec.Containers {
+					for _, podPort := range container.Ports {
+						if podPort.Name == port.TargetPort.String() {
+							targetPort = int(podPort.ContainerPort)
+							break
+						}
+					}
+					if targetPort > 0 {
+						break
+					}
+				}
+				if targetPort > 0 {
+					break
+				}
+			}
+		}
+		if targetPort == 0 {
+			targetPort = int(port.Port)
+		}
+		break
+	}
+	if targetPort <= 0 {
+		return 0, nil, fmt.Errorf("service %s/%s has no port %d", namespace, serviceName, remotePort)
+	}
+	session, err := libraryStartPodPortForward(ctx, config, clientset, namespace, labels.Set(service.Spec.Selector).AsSelector().String(), 0, targetPort)
+	if err != nil {
+		return 0, nil, err
+	}
+	return session.LocalPort, session.Stop, nil
+}
+
+// LibraryPortForwardSession owns a client-go port-forward until Stop or its Done channel closes.
+type LibraryPortForwardSession struct {
+	LocalPort int
+	Stop      func()
+	Done      <-chan error
+}
+
+func libraryStartPodPortForward(ctx context.Context, config *rest.Config, clientset *kubernetes.Clientset, namespace, selector string, localPort, targetPort int) (*LibraryPortForwardSession, error) {
+	pods, err := clientset.CoreV1().Pods(strings.TrimSpace(namespace)).List(ctx, metav1.ListOptions{LabelSelector: selector})
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(pods.Items, func(i, j int) bool { return pods.Items[i].Name < pods.Items[j].Name })
+	var pod *corev1.Pod
+	for i := range pods.Items {
+		if pods.Items[i].Status.Phase == corev1.PodRunning {
+			pod = &pods.Items[i]
+			break
+		}
+	}
+	if pod == nil && len(pods.Items) > 0 {
+		pod = &pods.Items[0]
+	}
+	if pod == nil {
+		return nil, fmt.Errorf("selector %q in namespace %s has no Pods", selector, namespace)
+	}
+	request := clientset.CoreV1().RESTClient().Post().Resource("pods").Name(pod.Name).Namespace(pod.Namespace).SubResource("portforward")
+	transport, upgrader, err := spdy.RoundTripperFor(config)
+	if err != nil {
+		return nil, err
+	}
+	dialer := spdy.NewDialer(upgrader, &http.Client{Transport: transport}, "POST", request.URL())
+	stop, ready := make(chan struct{}), make(chan struct{})
+	forwarder, err := portforward.NewOnAddresses(dialer, []string{"127.0.0.1"}, []string{fmt.Sprintf("%d:%d", localPort, targetPort)}, stop, ready, io.Discard, io.Discard)
+	if err != nil {
+		return nil, err
+	}
+	forwardErr := make(chan error, 1)
+	go func() { forwardErr <- forwarder.ForwardPorts() }()
+	stopFn := func() {
+		select {
+		case <-stop:
+		default:
+			close(stop)
+		}
+	}
+	select {
+	case <-ready:
+		ports, err := forwarder.GetPorts()
+		if err != nil {
+			stopFn()
+			return nil, err
+		}
+		go func() {
+			select {
+			case <-ctx.Done():
+				stopFn()
+			case <-stop:
+			}
+		}()
+		return &LibraryPortForwardSession{LocalPort: int(ports[0].Local), Stop: stopFn, Done: forwardErr}, nil
+	case err := <-forwardErr:
+		stopFn()
+		if err == nil {
+			err = fmt.Errorf("port-forward exited before becoming ready")
+		}
+		return nil, err
+	case <-ctx.Done():
+		stopFn()
+		return nil, ctx.Err()
+	}
+}
+
+// LibraryStartDeploymentPortForward forwards to a selected Pod owned by a Deployment.
+func LibraryStartDeploymentPortForward(ctx context.Context, contextName, namespace, deployment string, localPort, remotePort int) (*LibraryPortForwardSession, error) {
+	config, err := kubernetesClientConfigLoader(contextName).ClientConfig()
+	if err != nil {
+		return nil, err
+	}
+	clientset, err := kubernetes.NewForConfig(config)
+	if err != nil {
+		return nil, err
+	}
+	deploymentObject, err := clientset.AppsV1().Deployments(strings.TrimSpace(namespace)).Get(ctx, strings.TrimSpace(deployment), metav1.GetOptions{})
+	if err != nil {
+		return nil, err
+	}
+	selector, err := metav1.LabelSelectorAsSelector(deploymentObject.Spec.Selector)
+	if err != nil {
+		return nil, err
+	}
+	return libraryStartPodPortForward(ctx, config, clientset, namespace, selector.String(), localPort, remotePort)
+}
