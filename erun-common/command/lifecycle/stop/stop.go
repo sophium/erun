@@ -1,6 +1,7 @@
 package stop
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -317,12 +318,17 @@ const runtimeRunStateSeparator = "/"
 
 // ReadRuntimeRunState is read-only, so it runs under --dry-run too.
 func ReadRuntimeRunState(ctx core.Context, target RuntimeScaleTarget) (RuntimeRunState, error) {
+	return ReadRuntimeRunStateContext(context.Background(), ctx, target)
+}
+
+// ReadRuntimeRunStateContext lets a desktop cancel a deployment read on quit.
+func ReadRuntimeRunStateContext(parent context.Context, ctx core.Context, target RuntimeScaleTarget) (RuntimeRunState, error) {
 	args := kubectlRuntimeTargetArgs(target)
 	args = append(args, "get", "deployment", target.ReleaseName, "-o",
 		"jsonpath={.spec.replicas}"+runtimeRunStateSeparator+"{.status.readyReplicas}")
 
 	ctx.TraceCommand("", "kubectl", args...)
-	rawOutput, err := core.Command("kubectl", args...).CombinedOutput()
+	rawOutput, err := core.CommandContext(parent, "kubectl", args...).CombinedOutput()
 	output := string(rawOutput)
 	if err != nil {
 		if isKubernetesNotFoundMessage(output) {

@@ -246,6 +246,10 @@ func runHeadless(app *App, port int) error {
 	// wailsruntime.Quit log.Fatals without a Wails-built context, so headless quit
 	// cancels this context instead.
 	app.deps.quitApp = cancel
+	// The HTTP server drains requests before app.shutdown. Release in-flight
+	// probe handlers as soon as the headless quit signal arrives.
+	stopCancel := context.AfterFunc(ctx, app.deps.probes.cancel)
+	defer stopCancel()
 
 	// PTY/session code assumes a non-nil a.ctx, normally supplied by Wails.
 	app.startup(ctx)
