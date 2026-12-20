@@ -124,8 +124,9 @@ type erunUIDeps struct {
 }
 
 type App struct {
-	ctx  context.Context
-	deps erunUIDeps
+	ctx           context.Context
+	cancelDesktop context.CancelFunc
+	deps          erunUIDeps
 
 	// identity signs per-env MCP bearers; nil in unit tests.
 	identity *desktopIdentity
@@ -305,7 +306,9 @@ func (a *App) mcpBearer(tenant, environment string) string {
 }
 
 func (a *App) startup(ctx context.Context) {
-	a.ctx = ctx
+	// Wails can leave the window context live through OnShutdown. Own a
+	// cancellable child so in-flight pollers (including helm list) stop too.
+	a.ctx, a.cancelDesktop = context.WithCancel(ctx)
 	// GUI launches inherit launchd's minimal env, so import an allowlist from the
 	// login shell before any shell-out.
 	if !a.deps.skipLoginShellEnv {
@@ -323,6 +326,9 @@ func (a *App) startup(ctx context.Context) {
 }
 
 func (a *App) shutdown(context.Context) {
+	if a.cancelDesktop != nil {
+		a.cancelDesktop()
+	}
 	a.deps.probes.shutdown()
 	a.settings.StopConfigWatcher()
 	a.activity.StopPollers()
