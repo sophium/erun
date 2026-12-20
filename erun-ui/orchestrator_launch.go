@@ -102,8 +102,8 @@ type execClaudeAgentCLI struct{}
 // newDefaultClaudeAgents is a variable so the package's tests install their fake.
 var newDefaultClaudeAgents = func() orchestratorsvc.AgentCLI { return execClaudeAgentCLI{} }
 
-func (execClaudeAgentCLI) run(dir string, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), claudeAgentCommandTimeout)
+func (execClaudeAgentCLI) run(parent context.Context, dir string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(parent, claudeAgentCommandTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, terminal.DefaultAITool, args...)
 	cmd.Dir = dir
@@ -124,19 +124,19 @@ func (cli execClaudeAgentCLI) List() ([]orchestratorsvc.ClaudeAgent, error) {
 }
 
 func (cli execClaudeAgentCLI) Create(dir string, args []string) (string, error) {
-	out, err := cli.run(dir, args...)
+	out, err := cli.run(context.Background(), dir, args...)
 	return orchestratorsvc.ParseClaudeAgentCreated(string(out), err, dir)
 }
 
-func (cli execClaudeAgentCLI) Stop(id string) error {
-	if out, err := cli.run("", "stop", id); err != nil {
+func (cli execClaudeAgentCLI) Stop(ctx context.Context, id string) error {
+	if out, err := cli.run(ctx, "", "stop", id); err != nil {
 		return fmt.Errorf("claude stop %s: %w: %s", id, err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }
 
 func (cli execClaudeAgentCLI) Remove(id string) error {
-	if out, err := cli.run("", "rm", id); err != nil {
+	if out, err := cli.run(context.Background(), "", "rm", id); err != nil {
 		return fmt.Errorf("claude rm %s: %w: %s", id, err, strings.TrimSpace(string(out)))
 	}
 	return nil
