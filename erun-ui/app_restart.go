@@ -182,6 +182,7 @@ func (a *App) RestartApp(returnToOrchestratorID string) error {
 	if err := relaunch(); err != nil {
 		return fmt.Errorf("relaunch desktop app: %w", err)
 	}
+	a.restarting.Store(true)
 	a.markCloseConfirmed()
 	if a.deps.quitApp != nil {
 		a.deps.quitApp()

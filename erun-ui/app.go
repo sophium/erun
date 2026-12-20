@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -135,6 +136,7 @@ type App struct {
 	// proceed without prompting. It is guarded by the terminal lock
 	// (terminal.WithLock) until the window-close concern moves out of main.
 	closeConfirmed bool
+	restarting     atomic.Bool
 
 	// emitMu guards emitFn: the notify loop and session streamers may emit while SetEmitter runs.
 	emitMu sync.RWMutex
@@ -332,6 +334,9 @@ func (a *App) shutdown(context.Context) {
 	a.envops.StopAllWorkspaceSyncs()
 	a.terminal.CloseAll()
 	a.terminal.Wait()
+	if !a.restarting.Load() {
+		a.stopAttachedAgents()
+	}
 }
 
 func (a *App) beforeClose(ctx context.Context) bool {

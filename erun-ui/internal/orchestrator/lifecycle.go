@@ -461,3 +461,17 @@ func (s *Service) persistedDefinition(id string) (configpkg.OrchestratorConfig, 
 	def, err := s.findOrchestratorConfig(id)
 	return def, err == nil
 }
+
+// AttachedAgentIDs snapshots only this desktop's workers. Shutdown must not
+// clear reopen state, look up agents by name or stop an unrelated session.
+func (s *Service) AttachedAgentIDs() []string {
+	var ids []string
+	s.withState(func() {
+		for _, session := range s.orchestrators {
+			if session.agentID != "" {
+				ids = append(ids, session.agentID)
+			}
+		}
+	})
+	return ids
+}

@@ -1,6 +1,7 @@
 package orchestrator
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -36,7 +37,7 @@ func (agent ClaudeAgent) running() bool {
 type AgentCLI interface {
 	List() ([]ClaudeAgent, error)
 	Create(dir string, args []string) (string, error)
-	Stop(id string) error
+	Stop(context.Context, string) error
 	Remove(id string) error
 }
 
@@ -260,7 +261,7 @@ func (s *Service) recreateOrchestratorAgent(req orchestratorAgentRequest, agent 
 // started on; a stopped one starts on the settings just written.
 func (s *Service) attachableOrchestratorAgent(req orchestratorAgentRequest, agent ClaudeAgent, record orchestratorAgentRecord) (orchestratorAgentLaunch, error) {
 	if agent.running() && req.restart {
-		if err := s.d.ClaudeAgents().Stop(agent.ID); err != nil {
+		if err := s.d.ClaudeAgents().Stop(s.d.Context(), agent.ID); err != nil {
 			return orchestratorAgentLaunch{}, err
 		}
 		agent.PID = 0
@@ -294,7 +295,7 @@ func (s *Service) createOrchestratorAgent(req orchestratorAgentRequest, resume s
 // The transcript survives deletion, which lets a recreated agent resume it.
 func (s *Service) removeOrchestratorAgent(agent ClaudeAgent) error {
 	if agent.running() {
-		if err := s.d.ClaudeAgents().Stop(agent.ID); err != nil {
+		if err := s.d.ClaudeAgents().Stop(s.d.Context(), agent.ID); err != nil {
 			return err
 		}
 	}
@@ -308,7 +309,7 @@ func (s *Service) stopOrchestratorAgent(id string) error {
 	}
 	for _, agent := range findOrchestratorAgents(agents, id) {
 		if agent.running() {
-			if err := s.d.ClaudeAgents().Stop(agent.ID); err != nil {
+			if err := s.d.ClaudeAgents().Stop(s.d.Context(), agent.ID); err != nil {
 				return err
 			}
 		}

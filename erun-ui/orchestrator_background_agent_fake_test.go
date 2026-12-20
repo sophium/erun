@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -74,7 +75,7 @@ func (f *fakeClaudeAgents) Create(dir string, args []string) (string, error) {
 	return id, nil
 }
 
-func (f *fakeClaudeAgents) Stop(id string) error {
+func (f *fakeClaudeAgents) Stop(_ context.Context, id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.stops = append(f.stops, id)

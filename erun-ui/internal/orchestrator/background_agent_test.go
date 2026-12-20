@@ -120,7 +120,7 @@ func TestAStoppedAgentWhoseConversationWasNeverSavedIsRecreatedNotAttached(t *te
 	app, launches, emits := agentTestApp(t, agents)
 	id := startAgentOrchestrator(t, app, "erun")
 	first := agents.named(id)[0]
-	mustNoErr(t, agents.Stop(first.ID), "stop the agent before it ran a turn")
+	mustNoErr(t, agents.Stop(t.Context(), first.ID), "stop the agent before it ran a turn")
 
 	app.shutdown(context.Background())
 	reopened := newTestApp(*app.deps)
@@ -150,7 +150,7 @@ func TestAStoppedAgentWithASavedConversationIsAttachedNotRecreated(t *testing.T)
 	id := startAgentOrchestrator(t, app, "erun")
 	first := agents.named(id)[0]
 	stageOrchestratorConversation(t, first.SessionID)
-	mustNoErr(t, agents.Stop(first.ID), "stop the agent")
+	mustNoErr(t, agents.Stop(t.Context(), first.ID), "stop the agent")
 
 	app.StopOrchestratorSession(id)
 	_, err := app.StartOrchestrator(id, 80, 24)
