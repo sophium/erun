@@ -1,13 +1,16 @@
 package sshknownhosts
 
 import (
-	"bytes"
+	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 
-	"github.com/sophium/erun/erun-common/base/core"
+	"golang.org/x/crypto/ssh"
 )
 
 var userHomeDir = os.UserHomeDir
@@ -61,13 +64,31 @@ func UpsertKnownHost(path, alias, host string, port int) error {
 }
 
 func scanHostKeys(host string, port int) ([]string, error) {
-	cmd := core.Command("ssh-keyscan", "-p", fmt.Sprintf("%d", port), host)
-	stdout := new(bytes.Buffer)
-	stderr := new(bytes.Buffer)
-	cmd.Stdout = stdout
-	cmd.Stderr = stderr
-	err := cmd.Run()
-	return parseHostKeyScanOutput(stdout.String(), stderr.String(), err)
+	address := net.JoinHostPort(host, strconv.Itoa(port))
+	var lines []string
+	var failures []error
+	// Stop at the server key callback, before attempting authentication.
+	for _, group := range [][]string{{ssh.KeyAlgoED25519}, {ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384, ssh.KeyAlgoECDSA521}, {ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSA}} {
+		conn, err := net.DialTimeout("tcp", address, 5*time.Second)
+		if err != nil {
+			failures = append(failures, err)
+			break
+		}
+		_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+		var key ssh.PublicKey
+		cfg := ssh.ClientConfig{HostKeyAlgorithms: group, HostKeyCallback: func(_ string, _ net.Addr, k ssh.PublicKey) error { key = k; return errors.New("host key collected") }}
+		_, _, _, err = ssh.NewClientConn(conn, address, &cfg)
+		_ = conn.Close()
+		if key != nil {
+			lines = append(lines, hostPortToken(host, port)+" "+strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key))))
+		} else {
+			failures = append(failures, err)
+		}
+	}
+	if len(lines) == 0 {
+		return nil, fmt.Errorf("scan ssh host key: %w", errors.Join(failures...))
+	}
+	return lines, nil
 }
 
 // parseHostKeyScanOutput extracts host key lines from ssh-keyscan stdout only, keeping

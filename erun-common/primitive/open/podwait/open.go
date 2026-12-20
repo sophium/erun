@@ -4,6 +4,8 @@ import (
 	"io"
 	"os"
 
+	"github.com/sophium/erun/erun-common/primitive/deploy/observe"
+
 	configpkg "github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/config/execmode"
 	"github.com/sophium/erun/erun-common/base/config/runtimetarget"
@@ -15,7 +17,7 @@ import (
 func WaitForShellDeployment(req configpkg.ShellLaunchParams) error {
 	if execmode.CurrentExecutionMode(kube.KubectlDeploymentWaitExecutionOperation) == execmode.ExecutionModeLibrary {
 		if err := kube.LibraryWaitForDeploymentAvailable(req.KubernetesContext, req.Namespace, runtimetarget.RuntimeReleaseName(req.Tenant), runtimewait.DefaultShellLaunchWaitTimeout); err != nil {
-			return EnrichShellDeploymentError(req, err, opentarget.RunOpenKubectl)
+			return EnrichShellDeploymentError(req, err, ReadDiagnostics)
 		}
 		return nil
 	}
@@ -23,4 +25,18 @@ func WaitForShellDeployment(req configpkg.ShellLaunchParams) error {
 		return EnrichShellDeploymentError(req, err, opentarget.RunOpenKubectl)
 	}
 	return nil
+}
+
+func ReadDiagnostics(args []string, stdout, stderr io.Writer) error {
+	data, msg, err := observe.RunObserveKubectl(args)
+	if err != nil {
+		if stderr != nil {
+			_, _ = io.WriteString(stderr, msg)
+		}
+		return err
+	}
+	if stdout != nil {
+		_, err = stdout.Write(data)
+	}
+	return err
 }

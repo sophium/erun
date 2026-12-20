@@ -127,7 +127,7 @@ func DeleteKubernetesNamespace(contextName, namespace string) error {
 		if apierrors.IsNotFound(getErr) {
 			return nil
 		}
-		if getErr != nil {
+		if getErr != nil && ctx.Err() == nil {
 			return fmt.Errorf("failed waiting for kubernetes namespace %q in context %q: %w", namespace, contextName, getErr)
 		}
 		select {

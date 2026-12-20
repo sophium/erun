@@ -3,6 +3,8 @@ package execmode
 import (
 	"strings"
 
+	"github.com/sophium/erun/erun-common/base/core"
+
 	configpkg "github.com/sophium/erun/erun-common/base/config"
 )
 
@@ -56,6 +58,10 @@ func hasLibraryImplementation(operation string) bool {
 // CurrentExecutionMode resolves operation's mode from the root config. Known
 // operations default to library even when the config cannot be read.
 func CurrentExecutionMode(operation string) string {
+	tool, _, _ := strings.Cut(operation, "-")
+	if hasLibraryImplementation(operation) && core.HasBinaryOverride(tool) {
+		return ExecutionModeSubprocess
+	}
 	config, _, err := configpkg.LoadERunConfig()
 	if err != nil {
 		if hasLibraryImplementation(operation) {

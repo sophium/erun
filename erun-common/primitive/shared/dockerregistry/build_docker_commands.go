@@ -1,6 +1,7 @@
 package dockerregistry
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -31,16 +32,11 @@ func DockerImageExists(tag string) (bool, error) {
 	if tag == "" {
 		return false, nil
 	}
-	cmd := core.Command("docker", "image", "inspect", tag)
-	err := cmd.Run()
-	if err == nil {
-		return true, nil
-	}
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) {
+	err := registrypkg.Docker(context.Background(), []string{"image", "inspect", tag}, nil, nil, nil)
+	if err != nil && strings.Contains(strings.ToLower(err.Error()), "no such") {
 		return false, nil
 	}
-	return false, err
+	return err == nil, err
 }
 
 func DockerManifestExists(tag string, insecure bool) (bool, error) {
@@ -49,16 +45,11 @@ func DockerManifestExists(tag string, insecure bool) (bool, error) {
 		return false, nil
 	}
 	args := append(dockerspec.DockerManifestArgs("inspect", insecure), tag)
-	cmd := core.Command("docker", args...)
-	err := cmd.Run()
-	if err == nil {
-		return true, nil
-	}
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) {
+	err := registrypkg.Docker(context.Background(), args, nil, nil, nil)
+	if err != nil && (strings.Contains(err.Error(), "no such manifest") || strings.Contains(err.Error(), "manifest unknown")) {
 		return false, nil
 	}
-	return false, err
+	return err == nil, err
 }
 
 // DockerPushUnknownBlobRetries absorbs a concurrent publisher whose in-flight
@@ -104,16 +95,13 @@ func PushDockerImageWithRetries(tag string, verbosity int, stdout, stderr io.Wri
 
 func RunDockerPushOnce(tag string, verbosity int, stdout, stderr io.Writer) error {
 	args := dockerspec.DockerPushArgs(tag, verbosity)
-	pushCmd := core.Command("docker", args...)
 	capture := &core.CommandOutputCapture{}
-	pushCmd.Stdout = core.TeeWriter(stdout, &capture.Stdout)
-	pushCmd.Stderr = core.TeeWriter(stderr, &capture.Stderr)
-	err := pushCmd.Run()
+	err := registrypkg.Docker(context.Background(), args, nil, core.TeeWriter(stdout, &capture.Stdout), core.TeeWriter(stderr, &capture.Stderr))
 	if err == nil {
 		return nil
 	}
 
-	message := capture.Combined()
+	message := capture.Combined() + " " + err.Error()
 	if IsDockerPushAuthorizationError(message) {
 		return model.DockerRegistryAuthError{
 			Tag:      tag,
@@ -162,11 +150,7 @@ func TryGHCRNamespaceLogin(tag string, stdout, stderr io.Writer) (bool, error) {
 		return false, nil
 	}
 
-	loginCmd := core.Command("docker", "login", "ghcr.io", "-u", namespace, "--password-stdin")
-	loginCmd.Stdin = strings.NewReader(token)
-	loginCmd.Stdout = stdout
-	loginCmd.Stderr = stderr
-	if err := loginCmd.Run(); err != nil {
+	if err := registrypkg.Docker(context.Background(), []string{"login", "ghcr.io", "-u", namespace, "--password-stdin"}, strings.NewReader(token), stdout, stderr); err != nil {
 		return false, err
 	}
 	return true, nil

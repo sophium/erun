@@ -3,6 +3,7 @@ package mtu
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -11,7 +12,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/sophium/erun/erun-common/base/core"
+	registrypkg "github.com/sophium/erun/erun-common/infra/registry"
 )
 
 // dockerBuildNetworkStallMarkers are transport failures only, never a server's answer: a
@@ -121,11 +122,8 @@ func dockerBridgeMTUMismatchWith(
 
 // dockerDefaultBridgeMTU is read from the daemon, not assumed to be 1500.
 func dockerDefaultBridgeMTU() (int, bool) {
-	cmd := core.Command("docker", "network", "inspect", "bridge", "--format", `{{index .Options "com.docker.network.driver.mtu"}}`)
 	out := new(bytes.Buffer)
-	cmd.Stdout = out
-	cmd.Stderr = new(bytes.Buffer)
-	if err := cmd.Run(); err != nil {
+	if err := registrypkg.Docker(context.Background(), []string{"network", "inspect", "bridge", "--format", "{{index .Options \"com.docker.network.driver.mtu\"}}"}, nil, out, nil); err != nil {
 		return 0, false
 	}
 	return parsePositiveMTU(strings.TrimSpace(out.String()))

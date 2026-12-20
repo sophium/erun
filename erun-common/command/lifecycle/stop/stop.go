@@ -211,6 +211,13 @@ func readAttachedAppSessions(ctx core.Context, target RuntimeScaleTarget) ([]rem
 		remotesession.RemoteAppSessionHeartbeatScript(target.Tenant, target.Environment))
 
 	ctx.TraceCommand("", "kubectl", args...)
+	if core.HasBinaryOverride("kubectl") {
+		raw, err := core.Command("kubectl", args...).Output()
+		if err != nil {
+			return nil, fmt.Errorf("%w: %s", err, core.StderrFromExitError(err))
+		}
+		return remotesession.ParseRemoteAppSessionHeartbeats(string(raw)), nil
+	}
 	stdout, stderr, err := kube.LibraryExecInDeployment(context.Background(), target.KubernetesContext, target.Namespace,
 		target.ReleaseName, "", []string{"/bin/sh", "-lc", remotesession.RemoteAppSessionHeartbeatScript(target.Tenant, target.Environment)})
 	if err != nil {
@@ -329,6 +336,16 @@ func ReadRuntimeRunStateContext(parent context.Context, ctx core.Context, target
 		"jsonpath={.spec.replicas}"+runtimeRunStateSeparator+"{.status.readyReplicas}")
 
 	ctx.TraceCommand("", "kubectl", args...)
+	if core.HasBinaryOverride("kubectl") {
+		raw, err := core.CommandContext(parent, "kubectl", args...).CombinedOutput()
+		if err != nil {
+			if kube.KubernetesResourceNotFound(string(raw)) {
+				return RuntimeRunState{}, nil
+			}
+			return RuntimeRunState{}, err
+		}
+		return parseRuntimeRunState(string(raw)), nil
+	}
 	present, desired, ready, err := kube.LibraryDeploymentScaleContext(parent, target.KubernetesContext, target.Namespace, target.ReleaseName)
 	if err != nil {
 		return RuntimeRunState{}, fmt.Errorf("failed to read deployment %q: %w", target.ReleaseName, err)

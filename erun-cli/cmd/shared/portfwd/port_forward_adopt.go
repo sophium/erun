@@ -2,9 +2,12 @@ package portfwd
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/shirou/gopsutil/v4/process"
 
 	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/model"
@@ -65,6 +68,13 @@ type kubectlPortForwardArgv struct {
 
 // parseKubectlPortForwardArgv accepts any binary whose basename starts with "kubectl", so versioned launchers adopt.
 func parseKubectlPortForwardArgv(argv []string) (kubectlPortForwardArgv, bool) {
+	if len(argv) > 1 && argv[1] == ForwardHelper {
+		exe, err := os.Executable()
+		if err != nil || filepath.Clean(argv[0]) != filepath.Clean(exe) {
+			return kubectlPortForwardArgv{}, false
+		}
+		argv = append([]string{"kubectl"}, argv[2:]...)
+	}
 	if len(argv) == 0 || !strings.HasPrefix(filepath.Base(argv[0]), "kubectl") {
 		return kubectlPortForwardArgv{}, false
 	}
@@ -208,25 +218,13 @@ func PreviewSweepDeadPortForwardsMatching(ctx core.Context, kind string, expecte
 }
 
 // FindLocalPortHolder identifies the process holding an already-held port. false means
-// undetermined (no lsof/ps, or Windows), not free. The OS comes from DetectHost, not build
-// tags, so ERUN_HOST_OS_OVERRIDE can exercise the unix path anywhere.
+// undetermined, which does not establish that the port is free.
 func FindLocalPortHolder(port int) (int, []string, bool) {
-	if port <= 0 || core.DetectHost().OS == model.HostOSWindows {
+	if port <= 0 || port > 65535 || core.DetectHost().OS == model.HostOSWindows {
 		return 0, nil, false
 	}
-	out, err := core.Command("lsof", "-nP", "-iTCP:"+strconv.Itoa(port), "-sTCP:LISTEN", "-t").Output()
-	if err != nil {
-		return 0, nil, false
-	}
-	pidStr := strings.TrimSpace(string(out))
-	if pidStr == "" {
-		return 0, nil, false
-	}
-	if newline := strings.IndexAny(pidStr, "\n\r"); newline > 0 {
-		pidStr = pidStr[:newline]
-	}
-	pid, err := strconv.Atoi(strings.TrimSpace(pidStr))
-	if err != nil || pid <= 0 {
+	pid := core.LocalTCPListenerPID(port)
+	if pid <= 0 {
 		return 0, nil, false
 	}
 	argv, ok := readProcessArgv(pid)
@@ -240,14 +238,7 @@ func readProcessArgv(pid int) ([]string, bool) {
 	if pid <= 0 {
 		return nil, false
 	}
-	out, err := core.Command("ps", "-ww", "-o", "command=", "-p", strconv.Itoa(pid)).Output()
-	if err != nil {
-		return nil, false
-	}
-	command := strings.TrimSpace(string(out))
-	if command == "" {
-		return nil, false
-	}
-	// kubectl port-forward args never contain spaces, so a whitespace split is safe.
-	return strings.Fields(command), true
+	p := process.Process{Pid: int32(pid)}
+	args, err := p.CmdlineSlice()
+	return args, err == nil && len(args) > 0
 }

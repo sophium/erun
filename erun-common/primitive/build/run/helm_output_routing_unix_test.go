@@ -19,6 +19,7 @@ func TestHelmProgressStaysOffStdout(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(binDir, "helm"), []byte(script), 0o755); err != nil {
 		t.Fatalf("write fake helm: %v", err)
 	}
+	t.Setenv("ERUN_HELM_BIN", filepath.Join(binDir, "helm"))
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	for name, run := range map[string]func(core.Context, helm.CommandSpec) error{

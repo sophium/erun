@@ -184,6 +184,9 @@ func gitFetchOrigin(ctx core.Context, dir string) {
 
 func gitMergeBase(ctx core.Context, dir, a, b string) (string, bool) {
 	ctx.TraceCommand("", "git", "-C", dir, "merge-base", a, b)
+	if base, ok := gitx.LocalMergeBase(dir, a, b); ok {
+		return base, true
+	}
 	output, err := core.Command("git", "-C", dir, "merge-base", a, b).Output()
 	if err != nil {
 		return "", false

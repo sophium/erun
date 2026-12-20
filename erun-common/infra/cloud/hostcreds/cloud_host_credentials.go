@@ -123,10 +123,10 @@ func hostAWSCredentialsWriteArgs(req config.ShellLaunchParams, script string) []
 }
 
 func writeHostAWSCredentials(req config.ShellLaunchParams, script, payload string) error {
-	var output bytes.Buffer
+	var output, stderr bytes.Buffer
 	if err := kube.LibraryExecInDeploymentStreams(context.Background(), req.KubernetesContext, req.Namespace,
-		runtimetarget.RuntimeReleaseName(req.Tenant), "", []string{"/bin/sh", "-lc", script}, strings.NewReader(payload), &output, &output, false); err != nil {
-		if message := strings.TrimSpace(output.String()); message != "" {
+		runtimetarget.RuntimeReleaseName(req.Tenant), "", []string{"/bin/sh", "-lc", script}, strings.NewReader(payload), &output, &stderr, false); err != nil {
+		if message := strings.TrimSpace(stderr.String()); message != "" {
 			return fmt.Errorf("write host credentials into %s: %w: %s", runtimetarget.RuntimeReleaseName(req.Tenant), err, message)
 		}
 		return fmt.Errorf("write host credentials into %s: %w", runtimetarget.RuntimeReleaseName(req.Tenant), err)

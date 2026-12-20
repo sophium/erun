@@ -17,8 +17,10 @@ import (
 	"sync"
 	"time"
 
+	registrypkg "github.com/sophium/erun/erun-common/infra/registry"
+
 	"github.com/sophium/erun/erun-common/base/config"
-	"github.com/sophium/erun/erun-common/base/core"
+
 	"github.com/sophium/erun/erun-common/base/model"
 	fingerprintpkg "github.com/sophium/erun/erun-common/primitive/build/fingerprint"
 )
@@ -79,14 +81,15 @@ var dockerDaemonPlatformPattern = regexp.MustCompile(`^linux/[a-z0-9_]+$`)
 func ReadDockerDaemonPlatform() (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), linuxPackageDaemonPlatformTimeout)
 	defer cancel()
-	out, err := core.CommandContext(ctx, "docker", "version", "--format", "{{.Server.Os}}/{{.Server.Arch}}").Output()
+	var out strings.Builder
+	err := registrypkg.Docker(ctx, []string{"version", "--format", "{{.Server.Os}}/{{.Server.Arch}}"}, nil, &out, nil)
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return "", fmt.Errorf("docker version: %w", ctxErr)
 	}
 	if err != nil {
 		return "", fmt.Errorf("docker version: %w", err)
 	}
-	platform := strings.TrimSpace(string(out))
+	platform := strings.TrimSpace(out.String())
 	if !dockerDaemonPlatformPattern.MatchString(platform) {
 		return "", fmt.Errorf("docker version reported %q, not a linux platform", platform)
 	}

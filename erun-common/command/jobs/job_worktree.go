@@ -178,6 +178,9 @@ func checkpointAgentJobWorktree(ctx core.Context, dir, branch string, outcome en
 
 func gitIsInsideWorkTree(ctx core.Context, dir string) bool {
 	ctx.TraceCommand("", "git", "-C", dir, "rev-parse", "--is-inside-work-tree")
+	if _, ok := gitx.LocalGitDir(dir); ok {
+		return true
+	}
 	output, err := core.Command("git", "-C", dir, "rev-parse", "--is-inside-work-tree").Output()
 	return err == nil && strings.TrimSpace(string(output)) == "true"
 }
@@ -185,6 +188,9 @@ func gitIsInsideWorkTree(ctx core.Context, dir string) bool {
 // gitResolveGitDir follows a linked worktree's .git pointer file.
 func gitResolveGitDir(ctx core.Context, dir string) (string, error) {
 	ctx.TraceCommand("", "git", "-C", dir, "rev-parse", "--git-dir")
+	if path, ok := gitx.LocalGitDir(dir); ok {
+		return path, nil
+	}
 	output, err := core.Command("git", "-C", dir, "rev-parse", "--git-dir").Output()
 	if err != nil {
 		return "", err

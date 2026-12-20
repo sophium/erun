@@ -43,11 +43,7 @@ func finishRemoteInitSkills(ctx core.Context, homeDir string) error {
 			if err := os.MkdirAll(dst, 0o755); err != nil {
 				return err
 			}
-			capture := ctx.ToolCapture()
-			cmd := core.Command("cp", "-R", srcContents, dst+string(os.PathSeparator))
-			cmd.Stdout = capture.Stdout()
-			cmd.Stderr = capture.Stderr()
-			if err := capture.Apply(cmd.Run()); err != nil {
+			if err := os.CopyFS(dst, os.DirFS(src)); err != nil {
 				return err
 			}
 		}
@@ -71,11 +67,7 @@ func finishRemoteInitSSHKey(ctx core.Context, path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	capture := ctx.ToolCapture()
-	cmd := core.Command("ssh-keygen", "-t", "ed25519", "-N", "", "-f", path)
-	cmd.Stdout = capture.Stdout()
-	cmd.Stderr = capture.Stderr()
-	if err := capture.Apply(cmd.Run()); err != nil {
+	if err := remoteinit.GenerateSSHKey(path, false); err != nil {
 		return err
 	}
 	return ensureRemoteInitSSHKeyPermissions(path)
@@ -90,11 +82,7 @@ func finishRemoteInitCodeCommitSSHKey(ctx core.Context, path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	capture := ctx.ToolCapture()
-	cmd := core.Command("ssh-keygen", "-t", "rsa", "-b", "4096", "-N", "", "-f", path)
-	cmd.Stdout = capture.Stdout()
-	cmd.Stderr = capture.Stderr()
-	if err := capture.Apply(cmd.Run()); err != nil {
+	if err := remoteinit.GenerateSSHKey(path, true); err != nil {
 		return err
 	}
 	return ensureRemoteInitSSHKeyPermissions(path)

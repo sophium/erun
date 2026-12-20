@@ -1,9 +1,12 @@
 package fingerprint
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
+
+	registrypkg "github.com/sophium/erun/erun-common/infra/registry"
 
 	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/core"
@@ -93,8 +96,7 @@ func pullAndTagConfiguredFingerprint(ctx core.Context, sourceTag, fpTag, platfor
 	}
 	ctx.TraceCommand("", "docker", "pull", "--platform", platform, sourceTag)
 	if !ctx.DryRun {
-		cmd := core.Command("docker", "pull", "--platform", platform, sourceTag)
-		if err := cmd.Run(); err != nil {
+		if err := registrypkg.Docker(context.Background(), []string{"pull", "--platform", platform, sourceTag}, nil, nil, nil); err != nil {
 			return err
 		}
 	}

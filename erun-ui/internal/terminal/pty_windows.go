@@ -7,7 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
+
 	"sync"
 	"syscall"
 
@@ -124,12 +124,10 @@ func (s *windowsTerminalSession) Close() error {
 	if s == nil {
 		return nil
 	}
-	// Kill the whole tree so the kubectl exec child does not orphan. Probe liveness
+	// Kill the whole tree so a terminal child does not orphan. Probe liveness
 	// before closing the handle Alive reads.
 	killErr := killProcessTree(s.pid, func() error {
-		killCmd := exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(s.pid))
-		core.HideConsoleWindow(killCmd)
-		return killCmd.Run()
+		return core.TerminateWindowsTree(s.pid, s.handle)
 	}, s.Alive)
 	if s.handle != 0 {
 		_ = syscall.CloseHandle(s.handle)

@@ -15,6 +15,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	"github.com/sophium/erun/erun-common/base/core"
@@ -50,9 +52,6 @@ func startRuntimeEnvironmentMonitor(ctx core.Context, boot runtimeBoot, supervis
 	}
 	monitorLog := filepath.Join(dir, "idle-monitor.log")
 	cloud := boot.flag("ERUN_CLOUD_ENVIRONMENT")
-	if cloud {
-		ctx.TraceCommand("", "aws", "--cli-connect-timeout", "5", "--cli-read-timeout", "20", "ec2", "stop-instances", "--region", boot.get("ERUN_CLOUD_REGION"), "--instance-ids", boot.get("ERUN_CLOUD_INSTANCE_ID"))
-	}
 	supervisor.goLoop(func() bool {
 		_ = supervisor.run(boot.erunCommand("activity", "sample", "--tenant", boot.tenant(), "--environment", boot.environment()))
 		if !supervisor.sleep(runtimeMonitorInterval) {
@@ -61,7 +60,7 @@ func startRuntimeEnvironmentMonitor(ctx core.Context, boot runtimeBoot, supervis
 		if !cloud {
 			return true
 		}
-		return !runtimeIdleStopTick(boot, supervisor, monitorLog, stopLog)
+		return !runtimeIdleStopTick(ctx, boot, supervisor, monitorLog, stopLog)
 	})
 	return nil
 }
@@ -71,7 +70,7 @@ func (b runtimeBoot) erunCommand(args ...string) *exec.Cmd {
 }
 
 // runtimeIdleStopTick reports whether the host was stopped, which ends the monitor.
-func runtimeIdleStopTick(boot runtimeBoot, supervisor *runtimeSupervisor, monitorLog, stopLog string) bool {
+func runtimeIdleStopTick(ctx core.Context, boot runtimeBoot, supervisor *runtimeSupervisor, monitorLog, stopLog string) bool {
 	var check bytes.Buffer
 	cmd := boot.erunCommand("activity", "stop-ready", "--json", "--tenant", boot.tenant(), "--environment", boot.environment())
 	cmd.Stdout = &check
@@ -91,6 +90,7 @@ func runtimeIdleStopTick(boot runtimeBoot, supervisor *runtimeSupervisor, monito
 	defer func() { _ = log.Close() }()
 	// Stop the host before quitting clients: a refused stop then destroys no client state,
 	// and the next tick retries.
+	ctx.TraceCommand("", "aws", "ec2", "stop-instances", "--region", boot.get("ERUN_CLOUD_REGION"), "--instance-ids", boot.get("ERUN_CLOUD_INSTANCE_ID"))
 	if err := stopRuntimeCloudHost(boot, log); err != nil {
 		_, _ = fmt.Fprintln(log, err)
 		return false
@@ -129,16 +129,18 @@ func stopRuntimeCloudHost(boot runtimeBoot, log io.Writer) error {
 	if region == "" || instanceID == "" {
 		return errors.New("cloud host region or instance id is not available; cannot stop cloud host")
 	}
-	config, err := awsconfig.LoadDefaultConfig(context.Background(), awsconfig.WithRegion(region))
+	call, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	config, err := awsconfig.LoadDefaultConfig(call, awsconfig.WithRegion(region), awsconfig.WithRetryMaxAttempts(5), awsconfig.WithRetryMode(aws.RetryModeStandard))
 	if err != nil {
 		return fmt.Errorf("load AWS credentials for host stop: %w", err)
 	}
 	client := ec2.NewFromConfig(config)
-	_, err = client.StopInstances(context.Background(), &ec2.StopInstancesInput{InstanceIds: []string{instanceID}})
+	_, err = client.StopInstances(call, &ec2.StopInstancesInput{InstanceIds: []string{instanceID}})
 	if err != nil {
 		return fmt.Errorf("stop cloud host %s: %w", instanceID, err)
 	}
-	_, _ = fmt.Fprintf(log, "stopped cloud host %s in %s through the EC2 API\n", instanceID, region)
+	_, _ = fmt.Fprintf(log, "requested stop for cloud host %s in %s through the EC2 API\n", instanceID, region)
 	return nil
 }
 

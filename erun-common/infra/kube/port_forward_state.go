@@ -174,24 +174,8 @@ func removePortForwardRecordAt(ctx core.Context, kind, statePath string) error {
 // portForwardLogHeldByProcess is a test seam so tests need not depend on lsof.
 var portForwardLogHeldByProcess = logHeldByLiveProcess
 
-// logHeldByLiveProcess reports false when it cannot ask (no lsof, Windows, probe failure).
 func logHeldByLiveProcess(logPath string) bool {
-	if core.DetectHost().OS == model.HostOSWindows {
-		return false
-	}
-	for _, path := range []string{logPath, logPath + ".1"} {
-		out, err := core.Command("lsof", "-nP", "--", path).Output()
-		if err != nil {
-			continue
-		}
-		// A non-zero lsof exit means no holder; skip the header line.
-		for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-			if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "COMMAND") {
-				return true
-			}
-		}
-	}
-	return false
+	return core.FileHeldByProcess(logPath) || core.FileHeldByProcess(logPath+".1")
 }
 
 // readPortForwardStateFile bypasses LoadPortForwardState's configured-environment filter, since

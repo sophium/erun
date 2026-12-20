@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/sophium/erun/erun-common/base/core"
+
 	"github.com/sophium/erun/erun-common/infra/kube"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -14,11 +16,25 @@ import (
 // RunObserveKubectl keeps the trace-facing argv contract while executing supported get
 // operations through client-go. It returns kubectl-shaped JSON/name output to callers.
 func RunObserveKubectl(args []string) (stdout []byte, stderr string, err error) {
+	if core.HasBinaryOverride("kubectl") {
+		out, e := core.Command("kubectl", args...).Output()
+		return out, core.StderrFromExitError(e), e
+	}
 	contextName, namespace, resource, name, selector, output := parseObserveGetArgs(args)
 	if resource == "" {
 		return nil, "unsupported kubectl operation", fmt.Errorf("observe supports kubectl get only")
 	}
 	gvr, resourceName := observeResource(resource)
+	if resourceName == "" {
+		return nil, "unsupported resource", fmt.Errorf("unsupported Kubernetes resource %q", resource)
+	}
+	if namespace == "" {
+		var e error
+		namespace, e = kube.KubernetesContextNamespace(contextName)
+		if e != nil {
+			return nil, e.Error(), e
+		}
+	}
 	client, err := kube.DynamicClientForContext(contextName)
 	if err != nil {
 		return nil, err.Error(), err
@@ -41,6 +57,31 @@ func RunObserveKubectl(args []string) (stdout []byte, stderr string, err error) 
 		}
 		encoded, marshalErr := json.Marshal(object)
 		return encoded, "", marshalErr
+	}
+	if output == "wide" && gvr.Resource == "pods" {
+		c, e := kube.KubernetesClientsetForContext(contextName)
+		if e != nil {
+			return nil, e.Error(), e
+		}
+		var table metav1.Table
+		raw, e := c.CoreV1().RESTClient().Get().Namespace(namespace).Resource("pods").Param("labelSelector", selector).SetHeader("Accept", "application/json;as=Table;v=v1;g=meta.k8s.io").DoRaw(context.Background())
+		if e == nil {
+			e = json.Unmarshal(raw, &table)
+		}
+		if e != nil {
+			return nil, e.Error(), e
+		}
+		var b strings.Builder
+		for _, col := range table.ColumnDefinitions {
+			fmt.Fprintf(&b, "%s\t", strings.ToUpper(col.Name))
+		}
+		for _, row := range table.Rows {
+			b.WriteByte('\n')
+			for _, cell := range row.Cells {
+				fmt.Fprintf(&b, "%v\t", cell)
+			}
+		}
+		return []byte(b.String()), "", nil
 	}
 	list, err := resourceClient.List(context.Background(), metav1.ListOptions{LabelSelector: selector})
 	if err != nil {
@@ -119,7 +160,9 @@ func observeResource(input string) (schema.GroupVersionResource, string) {
 	name := strings.ToLower(strings.TrimSpace(input))
 	base := strings.Split(name, ".")[0]
 	mapping := map[string]schema.GroupVersionResource{
-		"pod": {Version: "v1", Resource: "pods"}, "pods": {Version: "v1", Resource: "pods"},
+		"deployment": {Group: "apps", Version: "v1", Resource: "deployments"},
+		"events":     {Version: "v1", Resource: "events"},
+		"pod":        {Version: "v1", Resource: "pods"}, "pods": {Version: "v1", Resource: "pods"},
 		"service": {Version: "v1", Resource: "services"}, "services": {Version: "v1", Resource: "services"},
 		"secret": {Version: "v1", Resource: "secrets"}, "secrets": {Version: "v1", Resource: "secrets"},
 		"resourcequota": {Version: "v1", Resource: "resourcequotas"}, "resourcequotas": {Version: "v1", Resource: "resourcequotas"},

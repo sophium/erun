@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/sophium/erun/erun-common/base/core"
+
 	configpkg "github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/config/runtimetarget"
 	"github.com/sophium/erun/erun-common/infra/kube"
@@ -106,7 +108,16 @@ func CheckRuntimeDeployed(ctx context.Context, kubeContext, tenant, environment 
 		args = append([]string{"--context", strings.TrimSpace(kubeContext)}, args...)
 	}
 	commandtrace.Command("kubectl", args...)
-	output, err := kube.LibraryListPodsJSON(ctx, kubeContext, namespace, "")
+	var output []byte
+	var err error
+	if core.HasBinaryOverride("kubectl") {
+		output, err = core.CommandContext(ctx, "kubectl", args...).CombinedOutput()
+		if err != nil {
+			err = fmt.Errorf("%w: %s", err, output)
+		}
+	} else {
+		output, err = kube.LibraryListPodsJSON(ctx, kubeContext, namespace, "")
+	}
 	if err != nil {
 		if kube.KubernetesResourceNotFound(err.Error()) {
 			return false, nil

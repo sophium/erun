@@ -148,3 +148,8 @@ func isRawCommandSensitiveName(value string) bool {
 	}
 	return false
 }
+
+// HasBinaryOverride reports a deliberate operator selection of a specific executable.
+func HasBinaryOverride(name string) bool {
+	return strings.TrimSpace(os.Getenv("ERUN_"+strings.ToUpper(strings.ReplaceAll(name, "-", "_"))+"_BIN")) != ""
+}

@@ -7,6 +7,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sophium/erun/erun-common/base/config/runtimetarget"
+	"github.com/sophium/erun/erun-ui/internal/commandtrace"
+
 	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-ui/internal/uimodel"
 )
@@ -97,6 +100,12 @@ func (s *Service) readGatewayRoutingDrift(tenant string, env config.EnvConfig, c
 	parent := s.d.Context()
 	ctx, cancel := context.WithTimeout(parent, gatewayRoutingReadTimeout)
 	defer cancel()
+	args := []string{}
+	if env.KubernetesContext != "" {
+		args = append(args, "--context", env.KubernetesContext)
+	}
+	args = append(args, "-n", runtimetarget.KubernetesNamespaceName(tenant, env.Name), "get", "deployment", runtimetarget.RuntimeReleaseName(tenant), "--ignore-not-found", "-o", "json")
+	commandtrace.Command("kubectl", args...)
 	routing, found, err := s.d.ReadGatewayRouting(ctx, env, tenant, catalog)
 	if err != nil || !found || !routing.Drifted() {
 		return GatewayRouting{}

@@ -107,7 +107,7 @@ func GuardMCPAuthDowngrade(ctx core.Context, target model.DeployTarget, deployIn
 	if deployInput.ReleaseName != runtimetarget.RuntimeReleaseName(deployInput.Tenant) {
 		return nil
 	}
-	live, known := readLiveMCPAuth(deployInput)
+	live, known := readLiveMCPAuth(ctx, deployInput)
 	if !known {
 		return nil
 	}
@@ -158,6 +158,7 @@ func readLiveMCPAuthPublicKey(ctx core.Context, deployInput helmdeploy.HelmDeplo
 	}
 	jsonPath := "jsonpath={.data." + strings.ReplaceAll(mcpauth.DesktopMCPPublicKeyFile, ".", `\.`) + "}"
 	args = append(args, "-n", namespace, "get", "secret", secret, "-o", jsonPath)
+	ctx.TraceCommand("", "kubectl", args...)
 	clientset, err := kube.KubernetesClientsetForContext(deployInput.KubernetesContext)
 	if err != nil {
 		ctx.Trace("deploy: mcp auth: secret " + secret + " could not be read")
@@ -209,7 +210,7 @@ type liveMCPAuth struct {
 
 // readLiveMCPAuth returns known=false when the release cannot be read, and the
 // caller then imposes no constraint.
-func readLiveMCPAuth(deployInput helmdeploy.HelmDeploySpec) (liveMCPAuth, bool) {
+func readLiveMCPAuth(ctx core.Context, deployInput helmdeploy.HelmDeploySpec) (liveMCPAuth, bool) {
 	if override, ok := os.LookupEnv(mcpAuthLiveProbeOverrideEnv); ok {
 		return parseLiveMCPAuthOverride(override)
 	}
@@ -222,7 +223,8 @@ func readLiveMCPAuth(deployInput helmdeploy.HelmDeploySpec) (liveMCPAuth, bool) 
 	if kubernetesContext := strings.TrimSpace(deployInput.KubernetesContext); kubernetesContext != "" {
 		args = append(args, "--kube-context", kubernetesContext)
 	}
-	output, err := core.Command("helm", args...).Output()
+	ctx.TraceCommand("", "helm", args...)
+	output, err := kube.ReadHelm(context.Background(), args)
 	if err != nil {
 		return liveMCPAuth{}, false
 	}

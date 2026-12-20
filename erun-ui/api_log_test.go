@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -70,6 +71,11 @@ func TestLoadAPILogPrefersKubernetesLogs(t *testing.T) {
 		return "api log from pod\n", 0
 	})+string(os.PathListSeparator)+os.Getenv("PATH"))
 
+	stub, lookupErr := exec.LookPath("kubectl")
+	if lookupErr != nil {
+		t.Fatal(lookupErr)
+	}
+	t.Setenv("ERUN_KUBECTL_BIN", stub)
 	log, err := loadAPILog(context.Background(), tenantsvc.DashboardInput{
 		Tenant:            "frs",
 		Environment:       "prod",

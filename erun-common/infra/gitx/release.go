@@ -12,6 +12,14 @@ import (
 
 func GitCurrentBranch(ctx core.Context, projectRoot string) (string, error) {
 	ctx.TraceCommand("", "git", "-C", projectRoot, "rev-parse", "--abbrev-ref", "HEAD")
+	if repo, ok := LocalRepository(projectRoot); ok {
+		if head, err := repo.Head(); err == nil {
+			if head.Name().IsBranch() {
+				return head.Name().Short(), nil
+			}
+			return "HEAD", nil
+		}
+	}
 	output, err := core.Command("git", "-C", projectRoot, "rev-parse", "--abbrev-ref", "HEAD").Output()
 	if err != nil {
 		if stderr := core.StderrFromExitError(err); stderr != "" {

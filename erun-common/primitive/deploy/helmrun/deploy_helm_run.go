@@ -12,6 +12,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sophium/erun/erun-common/infra/kube"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/wait"
+
 	"github.com/sophium/erun/erun-common/base/config/runtimetarget"
 	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/seam/helmdeploy"
@@ -269,7 +274,7 @@ func recreateDeploymentAndRetry(ctx core.Context, deployInput helmdeploy.HelmDep
 	ctx.Trace("deploy: Deployment " + deployment + " selector is immutable and changed; deleting it (PVCs preserved) and retrying the upgrade")
 	command := deleteDeploymentCommand(deployment, deployInput.Namespace, deployInput.KubernetesContext)
 	ctx.TraceCommand(command.Dir, command.Name, command.Args...)
-	if err := runDeleteDeploymentCommand(command, ctx.Verbosity, ctx.Stdout, ctx.Stderr); err != nil {
+	if err := deleteDeployment(deployInput.KubernetesContext, deployInput.Namespace, deployment); err != nil {
 		return fmt.Errorf("recreate deployment %s: %w", deployment, err)
 	}
 	spinner := core.StartSpinner(ctx.Stderr, "redeploying "+deployInput.ReleaseName)
@@ -287,26 +292,38 @@ func deleteDeploymentCommand(deployment, namespace, kubernetesContext string) he
 	return helm.CommandSpec{Name: "kubectl", Args: args}
 }
 
-func runDeleteDeploymentCommand(command helm.CommandSpec, verbosity int, stdout, stderr io.Writer) error {
-	cmd := core.Command(command.Name, command.Args...)
-	cmd.Dir = command.Dir
-	capture := new(bytes.Buffer)
-	if verbosity >= core.VerbosityDebug {
-		cmd.Stdout = core.TeeWriter(stdout, capture)
-		cmd.Stderr = core.TeeWriter(stderr, capture)
-	} else {
-		cmd.Stdout = capture
-		cmd.Stderr = capture
-	}
-	if err := cmd.Run(); err != nil {
-		if verbosity < core.VerbosityDebug {
-			if output := strings.TrimSpace(capture.String()); output != "" {
-				return fmt.Errorf("%w\n%s", err, output)
-			}
-		}
+func deleteDeployment(contextName, namespace, name string) error {
+	c, err := kube.KubernetesClientsetForContext(contextName)
+	if err != nil {
 		return err
 	}
-	return nil
+	client := c.AppsV1().Deployments(namespace)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	obj, err := client.Get(ctx, name, metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	err = client.Delete(ctx, name, metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &obj.UID}})
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return wait.PollUntilContextCancel(ctx, time.Second, true, func(ctx context.Context) (bool, error) {
+		live, e := client.Get(ctx, name, metav1.GetOptions{})
+		if apierrors.IsNotFound(e) {
+			return true, nil
+		}
+		if e != nil {
+			return false, e
+		}
+		return live.UID != obj.UID, nil
+	})
 }
 
 var immutableSelectorDeploymentPattern = regexp.MustCompile(`(?i)Deployment\.apps "([^"]+)" is invalid`)

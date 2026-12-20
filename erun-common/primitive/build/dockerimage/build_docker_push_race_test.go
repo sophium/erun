@@ -42,6 +42,7 @@ func newCountingFakeDockerOnPath(t *testing.T, pushFailureMessage string, failur
 	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 		t.Fatalf("write fake docker: %v", err)
 	}
+	t.Setenv("ERUN_DOCKER_BIN", filepath.Join(binDir, "docker"))
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return attemptedPath
 }

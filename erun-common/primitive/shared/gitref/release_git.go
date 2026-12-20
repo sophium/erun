@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/sophium/erun/erun-common/infra/gitx"
+
 	"github.com/sophium/erun/erun-common/base/core"
 )
 
@@ -46,6 +48,9 @@ func GitRemoteTagExists(ctx core.Context, projectRoot, remote, tag string) (bool
 
 func GitResolvedRef(ctx core.Context, projectRoot, ref string) (string, bool, error) {
 	ctx.TraceCommand("", "git", "-C", projectRoot, "rev-parse", ref)
+	if value, found, ok := gitx.LocalRevision(projectRoot, ref); ok {
+		return value, found, nil
+	}
 	output, err := core.Command("git", "-C", projectRoot, "rev-parse", ref).CombinedOutput()
 	if err == nil {
 		return strings.TrimSpace(string(output)), true, nil

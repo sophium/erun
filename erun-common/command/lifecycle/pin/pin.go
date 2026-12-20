@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/sophium/erun/erun-common/infra/helm"
+
 	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/config/runtimetarget"
 	"github.com/sophium/erun/erun-common/base/core"
@@ -386,12 +388,7 @@ func RunHelmDependencyUpdate(ctx core.Context, chartDir string) error {
 	if ctx.DryRun {
 		return nil
 	}
-	cmd := core.Command("helm", "dependency", "update")
-	cmd.Dir = chartDir
-	if output, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("helm dependency update in %s: %w: %s", chartDir, err, strings.TrimSpace(string(output)))
-	}
-	return nil
+	return helm.RunHelmCommand(ctx, helm.CommandSpec{Name: "helm", Args: []string{"dependency", "update", chartDir}})
 }
 
 // PinnedChartDirs lists each chart directory a plan rewrote, once.

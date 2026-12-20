@@ -4,11 +4,11 @@ package portfwd
 
 import (
 	"os/exec"
-	"strconv"
+
 	"strings"
 	"syscall"
 
-	"github.com/sophium/erun/erun-common/base/core"
+	"github.com/shirou/gopsutil/v4/process"
 )
 
 // detachBackgroundProcess starts a port-forward in its own session so it survives
@@ -18,45 +18,29 @@ func detachBackgroundProcess(cmd *exec.Cmd) {
 }
 
 func isPortForwardProcess(pid int) bool {
-	output, err := core.Command("ps", "-p", strconv.Itoa(pid), "-o", "command=").Output()
-	if err != nil {
+	args, ok := readProcessArgv(pid)
+	if !ok {
 		return false
 	}
-	command := string(output)
-	return strings.Contains(command, "kubectl") && strings.Contains(command, "port-forward")
+	_, ok = parseKubectlPortForwardArgv(args)
+	return ok
 }
 
 func IsSSHDActivityProxyProcess(pid int) bool {
-	output, err := core.Command("ps", "-p", strconv.Itoa(pid), "-o", "command=").Output()
-	if err != nil {
-		return false
-	}
-	command := string(output)
-	return strings.Contains(command, "activity") && strings.Contains(command, "ssh-proxy")
+	args, ok := readProcessArgv(pid)
+	return ok && strings.Contains(strings.Join(args, " "), "activity ssh-proxy")
 }
 
-// kubectlPortForwardProcessIDs lists live kubectl port-forward PIDs from one ps call,
-// so only exact PIDs ever reach kill.
 func kubectlPortForwardProcessIDs() []int {
-	output, err := core.Command("ps", "-e", "-ww", "-o", "pid=", "-o", "command=").Output()
+	ids, err := process.Pids()
 	if err != nil {
 		return nil
 	}
 	var pids []int
-	for _, line := range strings.Split(string(output), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || !strings.Contains(line, "kubectl") || !strings.Contains(line, "port-forward") {
-			continue
+	for _, pid := range ids {
+		if isPortForwardProcess(int(pid)) {
+			pids = append(pids, int(pid))
 		}
-		fields := strings.Fields(line)
-		if len(fields) == 0 {
-			continue
-		}
-		pid, err := strconv.Atoi(fields[0])
-		if err != nil || pid <= 0 {
-			continue
-		}
-		pids = append(pids, pid)
 	}
 	return pids
 }

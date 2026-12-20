@@ -2,9 +2,13 @@ package runtimewait
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"io"
 	"strings"
+	"time"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/config/execmode"
@@ -78,6 +82,24 @@ func doctorNamespaceLookupFailed(req config.ShellLaunchParams, stderr string) bo
 }
 
 func doctorNamespaceIsListed(req config.ShellLaunchParams) bool {
+	if execmode.CurrentExecutionMode(kube.KubectlDeploymentWaitExecutionOperation) == execmode.ExecutionModeLibrary {
+		c, err := kube.KubernetesClientsetForContext(req.KubernetesContext)
+		if err != nil {
+			return false
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		ns, err := c.CoreV1().Namespaces().List(ctx, metav1.ListOptions{})
+		if err != nil {
+			return false
+		}
+		for _, item := range ns.Items {
+			if item.Name == strings.TrimSpace(req.Namespace) {
+				return true
+			}
+		}
+		return false
+	}
 	args := make([]string, 0, 6)
 	if strings.TrimSpace(req.KubernetesContext) != "" {
 		args = append(args, "--context", strings.TrimSpace(req.KubernetesContext))

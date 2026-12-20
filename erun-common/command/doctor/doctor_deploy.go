@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/sophium/erun/erun-common/infra/helm"
+
 	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/config/runtimetarget"
 	"github.com/sophium/erun/erun-common/base/core"
@@ -89,11 +91,8 @@ func RunDeployRecovery(ctx core.Context, req config.ShellLaunchParams, action mo
 		if ctx.DryRun {
 			return "", nil
 		}
-		cmd := core.Command("helm", args...)
 		var out bytes.Buffer
-		cmd.Stdout = &out
-		cmd.Stderr = &out
-		err := cmd.Run()
+		err := helm.Rollback(req.KubernetesContext, req.Namespace, runtimetarget.RuntimeReleaseName(req.Tenant), runtimewait.DefaultShellLaunchWaitTimeout, &out)
 		return strings.TrimSpace(out.String()), err
 	default:
 		return "", fmt.Errorf("unsupported deploy recovery action %q", action)

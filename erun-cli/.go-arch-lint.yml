@@ -17,6 +17,10 @@ vendors:
     in: ["github.com/spf13/pflag", "github.com/spf13/pflag/**"]
   golang-org-x-term:
     in: ["golang.org/x/term", "golang.org/x/term/**"]
+  github-com-shirou-gopsutil-v4:
+    in: ["github.com/shirou/gopsutil/v4", "github.com/shirou/gopsutil/v4/**"]
+  golang-org-x-crypto-ssh:
+    in: ["golang.org/x/crypto/ssh", "golang.org/x/crypto/ssh/**"]
 
 excludeFiles:
   - "^.*/node_modules/.*$"
@@ -295,6 +299,8 @@ deps:
     anyProjectDeps: true
   cmd-shared-portfwd:
     anyProjectDeps: true
+    canUse:
+      - github-com-shirou-gopsutil-v4
   cmd-shared-prompt:
     canUse:
       - github-com-manifoldco-promptui
@@ -331,5 +337,7 @@ deps:
       - github-com-spf13-cobra
   internal-sshknownhosts:
     anyProjectDeps: true
+    canUse:
+      - golang-org-x-crypto-ssh
   root:
     anyProjectDeps: true

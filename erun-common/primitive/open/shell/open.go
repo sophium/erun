@@ -19,7 +19,7 @@ import (
 	"github.com/sophium/erun/erun-common/primitive/open/appsession"
 	"github.com/sophium/erun/erun-common/primitive/open/podwait"
 	"github.com/sophium/erun/erun-common/primitive/open/runtimeref"
-	"github.com/sophium/erun/erun-common/primitive/shared/opentarget"
+
 	"gopkg.in/yaml.v3"
 )
 
@@ -98,10 +98,10 @@ func ExecShell(req configpkg.ShellLaunchParams) error {
 		if isShellTakenOverExit(err) {
 			return ErrShellSessionTakenOver
 		}
-		if isShellReplacementExit(err) && podwait.ShellReplacementPodReady(req, opentarget.RunOpenKubectl) {
+		if isShellReplacementExit(err) && podwait.ShellReplacementPodReady(req, podwait.ReadDiagnostics) {
 			return ErrShellPodReplaced
 		}
-		return podwait.EnrichShellDeploymentError(req, err, opentarget.RunOpenKubectl)
+		return podwait.EnrichShellDeploymentError(req, err, podwait.ReadDiagnostics)
 	}
 	return nil
 }
@@ -271,25 +271,25 @@ func RemoteSessionLauncherBody(req configpkg.ShellLaunchParams, bashrcPath strin
 }
 
 func isShellReattachDeployExit(err error) bool {
-	var exitErr *exec.ExitError
-	if !errors.As(err, &exitErr) {
-		return false
-	}
-	return exitErr.ExitCode() == appsession.RemoteShellReattachDeployExitCode
+	return remoteExitCode(err) == appsession.RemoteShellReattachDeployExitCode
 }
 
 func isShellTakenOverExit(err error) bool {
-	var exitErr *exec.ExitError
-	if !errors.As(err, &exitErr) {
-		return false
-	}
-	return exitErr.ExitCode() == appsession.RemoteShellTakenOverExitCode
+	return remoteExitCode(err) == appsession.RemoteShellTakenOverExitCode
 }
 
 func isShellReplacementExit(err error) bool {
-	var exitErr *exec.ExitError
-	if !errors.As(err, &exitErr) {
-		return false
+	return remoteExitCode(err) == 137
+}
+
+func remoteExitCode(err error) int {
+	var remote interface{ ExitStatus() int }
+	if errors.As(err, &remote) {
+		return remote.ExitStatus()
 	}
-	return exitErr.ExitCode() == 137
+	var local *exec.ExitError
+	if errors.As(err, &local) {
+		return local.ExitCode()
+	}
+	return -1
 }
