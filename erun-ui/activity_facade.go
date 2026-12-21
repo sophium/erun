@@ -4,7 +4,11 @@ import (
 	"context"
 	"time"
 
+	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/model"
+	"github.com/sophium/erun/erun-common/command/lifecycle/pin"
+	"github.com/sophium/erun/erun-common/infra/registry"
+	"github.com/sophium/erun/erun-common/primitive/open/resolve"
 	activitysvc "github.com/sophium/erun/erun-ui/internal/activity"
 	"github.com/sophium/erun/erun-ui/internal/terminal"
 	"github.com/sophium/erun/erun-ui/internal/uimodel"
@@ -87,7 +91,18 @@ func (a *App) newActivityService() *activitysvc.Service {
 		Emit:            a.emit,
 		Sessions:        activitySessions{a: a},
 		AppSessionEnv:   appSessionEnvVar + "=1",
-		ResolveCLIPath:  func() string { return a.deps.resolveCLIPath() },
+		RunPin: func(ctx context.Context, selection uimodel.Selection, target string, preview, revert bool) (model.PinPlan, error) {
+			result, err := resolve.ResolveOpen(a.deps.store, model.OpenParams{Tenant: selection.Tenant, Environment: selection.Environment})
+			if err != nil {
+				return model.PinPlan{}, err
+			}
+			cmd := core.StderrOnlyContext()
+			cmd.DryRun = preview
+			cmd.Command = "erun pin"
+			return pin.Run(ctx, cmd, result, pin.Request{Version: target, Revert: revert}, a.deps.store.SaveEnvConfig, a.deps.store.ListEnvConfigs, a.deps.findProjectRoot)
+		},
+		ResolvePinVersions: registry.ResolveDefaultRuntimeRegistryVersions,
+		ResolveCLIPath:     func() string { return a.deps.resolveCLIPath() },
 		ResolveImageRegistry: func(ctx context.Context, namespace, repository string) (model.RuntimeRegistryVersions, error) {
 			return a.deps.resolveImageRegistry(ctx, namespace, repository)
 		},

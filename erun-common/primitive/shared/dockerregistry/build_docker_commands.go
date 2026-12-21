@@ -141,11 +141,7 @@ func TryGHCRNamespaceLogin(tag string, stdout, stderr io.Writer) (bool, error) {
 	if namespace == "" {
 		return false, nil
 	}
-	if !GHCLIAvailable() {
-		return false, nil
-	}
-
-	token, ok := CaptureGHValue("auth", "token", "-u", namespace, "-h", "github.com")
+	token, ok := registrypkg.ResolveGHCRTokenViaGH(namespace)
 	if !ok {
 		return false, nil
 	}

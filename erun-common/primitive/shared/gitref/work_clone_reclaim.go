@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/sophium/erun/erun-common/base/core"
+	"github.com/sophium/erun/erun-common/infra/gitx"
 )
 
 // Agent work clones are reclaimed only from finishEnvironmentJob, once the job's process has
@@ -60,6 +61,9 @@ func gitUpstreamRef(ctx core.Context, dir, branch string) (string, bool) {
 func GitCommitsAhead(ctx core.Context, dir, base, tip string) (int, error) {
 	rangeSpec := base + ".." + tip
 	ctx.TraceCommand("", "git", "-C", dir, "rev-list", "--count", rangeSpec)
+	if count, ok := gitx.LocalAhead(dir, base, tip); ok {
+		return count, nil
+	}
 	output, err := core.Command("git", "-C", dir, "rev-list", "--count", rangeSpec).Output()
 	if err != nil {
 		if stderr := core.StderrFromExitError(err); stderr != "" {

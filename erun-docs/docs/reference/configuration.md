@@ -592,6 +592,23 @@ Most of what still shells out simply has not been promoted yet. These five are d
 
 ---
 
+### Desktop and background processes
+
+A command in a trace describes the operation. For example, the desktop reads the installed CLI's Go build information for `erun version --no-registry`. Seeing this line during refresh does not establish that a process started. Shell programs, password arguments and tokens are masked in desktop command previews.
+
+On macOS, the desktop inherits the launching process's environment and appends existing Homebrew and MacPorts binary directories to PATH. It no longer sources shell startup files by default. If a profile sets custom Kubernetes, Docker or AWS variables, pass those variables to the application or set `ERUN_IMPORT_LOGIN_SHELL=1` in its launch environment to import the allowlisted values via a login shell. Headless launches always retain the caller's environment.
+
+| Process family | When it can still run |
+| --- | --- |
+| Selected tools | A configured subprocess mode, tool-specific `ERUN_*_BIN` override or `ERUN_APP_CLI` selects an external implementation on paths supporting that override. |
+| Shell, agent, editor, browser and terminal | Opening a session, restoring an enabled orchestrator, discovering provider-specific models or agents, opening files and executing user commands can start the requested program. PTY interaction and provider-specific output belong to that program. |
+| ERun services | Reconnect and activation can invoke `erun open` for the CLI's lifecycle and ownership checks. Shared forwards, API, MCP, sshd, job supervisors and dtach sessions have independent lifetimes. They require separate verification from an empty desktop profile. |
+| Authentication | A kubeconfig exec provider, AWS credential process, Docker credential store, Git credential helper or SSH proxy command can start its configured program indirectly. GitHub keyring-backed accounts, unsupported hosts and ambiguous repository selection can use `gh`. Explicit login, refresh and account switching use the provider's flow. |
+| Git | Fetch, push, clone and checkout depend on transport credentials, hooks and worktree configuration. Index and ignore rules, abbreviated object IDs, release claims, history formatting, unsupported revisions and incomplete repositories still have Git paths. Some local queries remain under review. |
+| Workspace sync | OpenSSH interprets host aliases, agents and jump hosts. The target runs its own Git, shell and archive commands. Local archive extraction uses Go unless explicitly overridden. |
+| Build, release and deployment | Project scripts, builds, tests, Docker BuildKit, Terraform, Atlas, code signing, Git squash merges and interruptible Helm upgrades depend on their tools' execution, state, signing or cancellation semantics. |
+| Platform integration | macOS restart handoff can use launchctl. Process and file-holder probes can fall back to ps or lsof on unsupported platforms or where the native probe cannot run. |
+
 ## How to inspect your effective config
 
 | What you want | Where to find it |

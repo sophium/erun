@@ -6,6 +6,7 @@ import (
 	"time"
 
 	git "github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
 )
 
@@ -29,6 +30,18 @@ func TestLocalRevisionWithoutGitBinary(t *testing.T) {
 	second, err := w.Commit("second", opts)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if err := r.Storer.SetReference(plumbing.NewHashReference("refs/remotes/origin/main", first)); err != nil {
+		t.Fatal(err)
+	}
+	if count, ok := LocalAhead(dir, "origin/main", "HEAD"); !ok || count != 1 {
+		t.Fatal(count, ok)
+	}
+	if count, ok := LocalAhead(dir, "HEAD", "origin/main"); !ok || count != 0 {
+		t.Fatal(count, ok)
+	}
+	if _, ok := LocalAhead(dir, "missing", "HEAD"); ok {
+		t.Fatal("missing reference accepted")
 	}
 	wantPath, err := filepath.EvalSymlinks(filepath.Join(dir, ".git"))
 	if err != nil {

@@ -8,13 +8,15 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/sophium/erun/erun-ui/internal/commandtrace"
+
 	"github.com/sophium/erun/erun-common/base/config/repopath"
 	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/model"
 	"github.com/sophium/erun/erun-ui/internal/uimodel"
 )
 
-// The desktop shells `erun pin` so CLI, MCP and UI share one re-pin engine.
+// The desktop and CLI share the pin engine unless an external CLI is selected.
 
 // PinPlan is a resolved pin plan, with per-site current and target versions.
 type PinPlan struct {
@@ -72,7 +74,16 @@ func (s *Service) runPinCommand(selection uimodel.Selection, target string, prev
 		args = append(args, "--version", strings.TrimSpace(target))
 	}
 
-	plan, err := runPinCLI(ctx, s.d.ResolveCLIPath(), args)
+	commandtrace.Command("erun", args...)
+	var plan PinPlan
+	var err error
+	if os.Getenv("ERUN_APP_CLI") == "" && s.d.RunPin != nil {
+		var resolved model.PinPlan
+		resolved, err = s.d.RunPin(ctx, selection, strings.TrimSpace(target), preview, revert)
+		plan = toUIPinPlan(resolved)
+	} else {
+		plan, err = runPinCLI(ctx, s.d.ResolveCLIPath(), args)
+	}
 	if err != nil {
 		return PinPlan{}, err
 	}
@@ -162,7 +173,13 @@ func (s *Service) ListPinnableVersions(selection uimodel.Selection) ([]string, e
 		return nil, err
 	}
 	ctx := s.d.Context()
-	cmd := exec.CommandContext(ctx, s.d.ResolveCLIPath(), "pin", selection.Tenant, selection.Environment, "--list", "--output", "json")
+	args := []string{"pin", selection.Tenant, selection.Environment, "--list", "--output", "json"}
+	commandtrace.Command("erun", args...)
+	if os.Getenv("ERUN_APP_CLI") == "" && s.d.ResolvePinVersions != nil {
+		versions, err := s.d.ResolvePinVersions(ctx)
+		return versions.Tags, err
+	}
+	cmd := exec.CommandContext(ctx, s.d.ResolveCLIPath(), args...)
 	core.HideConsoleWindow(cmd)
 	core.BoundCommandWait(cmd)
 	var stderr strings.Builder

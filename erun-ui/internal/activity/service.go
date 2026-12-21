@@ -79,6 +79,8 @@ type Deps struct {
 	// AppSessionEnv marks every process the desktop launches as its own ("NAME=1").
 	AppSessionEnv string
 
+	RunPin                   func(context.Context, uimodel.Selection, string, bool, bool) (model.PinPlan, error)
+	ResolvePinVersions       func(context.Context) (model.RuntimeRegistryVersions, error)
 	ResolveCLIPath           func() string
 	ResolveImageRegistry     func(ctx context.Context, namespace, repository string) (model.RuntimeRegistryVersions, error)
 	RuntimeRegistryNamespace func(tenant, environment string) string

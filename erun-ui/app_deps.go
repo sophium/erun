@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"os"
-	"os/exec"
 	"strings"
 
 	"github.com/sophium/erun/erun-common/base/config"
@@ -22,6 +21,7 @@ import (
 	"github.com/sophium/erun/erun-common/infra/registry"
 	"github.com/sophium/erun/erun-common/primitive/deploy/gateway"
 	activitysvc "github.com/sophium/erun/erun-ui/internal/activity"
+	"github.com/sophium/erun/erun-ui/internal/commandtrace"
 	"github.com/sophium/erun/erun-ui/internal/contribute"
 	"github.com/sophium/erun/erun-ui/internal/envops"
 	"github.com/sophium/erun/erun-ui/internal/investigate"
@@ -369,7 +369,14 @@ func withDefaultWindowAndContributeDeps(deps erunUIDeps) erunUIDeps {
 }
 
 func execWorkingIssueCommand(ctx context.Context, dir, name string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, name, args...)
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	commandtrace.InDirectory(dir, name, args...)
+	if output, handled, err := desktopRepositoryQuery(ctx, dir, name, args); handled {
+		return strings.TrimSpace(output), err
+	}
+	cmd := core.CommandContext(ctx, name, args...)
 	core.HideConsoleWindow(cmd)
 	cmd.Dir = dir
 	out, err := cmd.Output()

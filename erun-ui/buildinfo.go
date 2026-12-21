@@ -1,11 +1,14 @@
 package main
 
 import (
+	"debug/buildinfo"
+	"os"
 	"os/exec"
 	"strings"
 
 	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/model"
+	"github.com/sophium/erun/erun-ui/internal/commandtrace"
 )
 
 var (
@@ -41,6 +44,24 @@ func resolveCurrentBuildInfo(resolveCLIPath func() string) model.BuildInfo {
 		return fallback
 	}
 
+	commandtrace.Command(cliPath, "version", "--no-registry")
+	if strings.TrimSpace(os.Getenv("ERUN_APP_CLI")) == "" {
+		path, err := exec.LookPath(cliPath)
+		if err != nil {
+			return fallback
+		}
+		info, err := buildinfo.ReadFile(path)
+		if err != nil || info.Path != "github.com/sophium/erun" {
+			return fallback
+		}
+		for _, setting := range info.Settings {
+			if setting.Key == "-ldflags" {
+				return stampedCLIInfo(setting.Value)
+			}
+		}
+		return core.NormalizeBuildInfo(model.BuildInfo{})
+	}
+	// An explicitly configured CLI may be a wrapper with its own version.
 	versionCmd := exec.Command(cliPath, "version", "--no-registry")
 	core.HideConsoleWindow(versionCmd)
 	output, err := versionCmd.Output()
@@ -88,4 +109,23 @@ func parseVersionLine(line string) (model.BuildInfo, bool) {
 		}
 	}
 	return info, info.Version != ""
+}
+
+// stampedCLIInfo reads the three -X assignments emitted by the CLI build.
+func stampedCLIInfo(flags string) model.BuildInfo {
+	var info model.BuildInfo
+	const prefix = "github.com/sophium/erun/cmd/shared."
+	for _, field := range strings.Fields(flags) {
+		field = strings.Trim(strings.TrimPrefix(field, "-X="), "'\"")
+		key, value, _ := strings.Cut(field, "=")
+		switch key {
+		case prefix + "buildVersion":
+			info.Version = value
+		case prefix + "buildCommit":
+			info.Commit = value
+		case prefix + "buildDate":
+			info.Date = value
+		}
+	}
+	return core.NormalizeBuildInfo(info)
 }

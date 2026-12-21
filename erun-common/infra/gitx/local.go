@@ -7,6 +7,7 @@ import (
 
 	git "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/go-git/go-git/v5/storage/filesystem"
 	"github.com/sophium/erun/erun-common/base/core"
 )
@@ -106,4 +107,63 @@ func LocalMergeBase(dir, a, b string) (string, bool) {
 		return "", false
 	}
 	return bases[0].Hash.String(), true
+}
+
+// LocalAhead counts commits reachable from tip but not base. Never treat a
+// failed or incomplete traversal as evidence that a clone is safe to remove.
+func LocalAhead(dir, base, tip string) (int, bool) {
+	repo, ok := LocalRepository(dir)
+	if !ok {
+		return 0, false
+	}
+	if shallow, err := repo.Storer.Shallow(); err != nil || len(shallow) > 0 {
+		return 0, false
+	}
+	resolve := func(name string) *object.Commit {
+		if name == "HEAD" {
+			head, err := repo.Head()
+			if err != nil {
+				return nil
+			}
+			commit, _ := repo.CommitObject(head.Hash())
+			return commit
+		}
+		var found *object.Commit
+		for _, prefix := range []string{"refs/heads/", "refs/remotes/", "refs/tags/", "refs/"} {
+			refName := plumbing.ReferenceName(prefix + name)
+			if refName.Validate() != nil {
+				continue
+			}
+			ref, err := repo.Reference(refName, true)
+			if errors.Is(err, plumbing.ErrReferenceNotFound) {
+				continue
+			}
+			if err != nil || found != nil || ref.Name().IsTag() {
+				return nil
+			}
+			found, err = repo.CommitObject(ref.Hash())
+			if err != nil {
+				return nil
+			}
+		}
+		return found
+	}
+	left, right := resolve(base), resolve(tip)
+	if left == nil || right == nil {
+		return 0, false
+	}
+	if left.Hash == right.Hash {
+		return 0, true
+	}
+	excluded := map[plumbing.Hash]bool{}
+	err := object.NewCommitPreorderIter(left, nil, nil).ForEach(func(c *object.Commit) error { excluded[c.Hash] = true; return nil })
+	if err != nil {
+		return 0, false
+	}
+	if excluded[right.Hash] {
+		return 0, true
+	}
+	count := 0
+	err = object.NewCommitPreorderIter(right, excluded, nil).ForEach(func(*object.Commit) error { count++; return nil })
+	return count, err == nil
 }

@@ -19,7 +19,10 @@ func IsGHCRRegistry(registry string) bool {
 }
 
 func CaptureGHCommand(args ...string) (string, error) {
-	if token, ok := GhcrTokenFromEnv(); ok && !core.HasBinaryOverride("gh") && (os.Getenv("GH_HOST") == "" || os.Getenv("GH_HOST") == "github.com") {
+	if token, handled := GitHubToken(""); handled && (os.Getenv("GH_HOST") == "" || os.Getenv("GH_HOST") == "github.com") {
+		if token == "" {
+			return "", fmt.Errorf("no github.com account configured")
+		}
 		if slices.Equal(args, []string{"auth", "token"}) || slices.Equal(args, []string{"auth", "token", "-h", "github.com"}) {
 			return token, nil
 		}

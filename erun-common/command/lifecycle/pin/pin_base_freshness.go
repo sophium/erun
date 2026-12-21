@@ -64,12 +64,11 @@ func pinBaseTrackingRef(ctx core.Context, projectRoot, branch string) (ref, remo
 }
 
 func pinBaseRemoteHeadBranch(ctx core.Context, projectRoot string) string {
-	ctx.TraceCommand("", "git", "-C", projectRoot, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
-	output, err := core.Command("git", "-C", projectRoot, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").Output()
-	if err != nil {
+	branch, ok := gitx.GitRemoteDefaultBranch(ctx, projectRoot, "origin")
+	if !ok {
 		return ""
 	}
-	return strings.TrimSpace(string(output))
+	return "origin/" + branch
 }
 
 // Fetch first so the count reflects the remote, not the last fetch. Best-effort: returns

@@ -1,10 +1,10 @@
 package terminal
 
 import (
+	"context"
 	"encoding/base64"
 	"fmt"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"strings"
@@ -14,6 +14,8 @@ import (
 	"github.com/sophium/erun/erun-common/base/config/runtimetarget"
 	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/infra/cloud/shelllaunch"
+	"github.com/sophium/erun/erun-common/infra/kube"
+	"github.com/sophium/erun/erun-ui/internal/commandtrace"
 )
 
 const pastedFileDir = "/home/erun/.codex/attachments"
@@ -66,14 +68,27 @@ func SavePastedFileToRuntime(params PasteParams) (string, error) {
 
 	remoteDir := pastedFileRemoteDir()
 	remotePath := path.Join(remoteDir, pastedFileFilename(time.Now().UTC(), params.MIMEType, params.Name))
-	name, args, _ := buildPastedFileCopyCommand(params.Result, remoteDir, remotePath)
-
-	cmd := exec.Command(name, args...)
-	core.HideConsoleWindow(cmd)
-	cmd.Stdin = strings.NewReader(base64.StdEncoding.EncodeToString(params.Data))
-	output, err := cmd.CombinedOutput()
+	name, args, script := buildPastedFileCopyCommand(params.Result, remoteDir, remotePath)
+	commandtrace.Command(name, args...)
+	input := strings.NewReader(base64.StdEncoding.EncodeToString(params.Data))
+	var output string
+	var err error
+	if core.HasBinaryOverride(name) {
+		cmd := core.Command(name, args...)
+		cmd.Stdin = input
+		var raw []byte
+		raw, err = cmd.CombinedOutput()
+		output = string(raw)
+	} else {
+		req := shelllaunch.ShellLaunchParamsFromResult(params.Result)
+		var stdout, stderr strings.Builder
+		err = kube.LibraryExecInDeploymentStreams(context.Background(), req.KubernetesContext, req.Namespace,
+			runtimetarget.RuntimeReleaseName(params.Result.Tenant), runtimetarget.DevopsComponentName,
+			[]string{"/bin/sh", "-lc", script}, input, &stdout, &stderr, false)
+		output = stdout.String() + stderr.String()
+	}
 	if err != nil {
-		detail := strings.TrimSpace(string(output))
+		detail := strings.TrimSpace(output)
 		if detail == "" {
 			return "", fmt.Errorf("copy pasted file into runtime: %w", err)
 		}

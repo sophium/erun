@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 
@@ -17,40 +16,17 @@ import (
 	"github.com/sophium/erun/erun-common/infra/registry"
 )
 
-var releaseRepoName = regexp.MustCompile("^([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)$")
-
 // Leave host aliases, account selection and ambiguous remotes to gh.
 func releaseClient(dir string) (*github.Client, string, string, bool) {
-	token, ok := registry.GhcrTokenFromEnv()
-	if !ok || core.HasBinaryOverride("gh") || os.Getenv("GH_HOST") != "" && os.Getenv("GH_HOST") != "github.com" {
+	token, ok := registry.GitHubToken("")
+	if !ok || token == "" || os.Getenv("GH_HOST") != "" && os.Getenv("GH_HOST") != "github.com" {
 		return nil, "", "", false
 	}
-	name := strings.TrimPrefix(os.Getenv("GH_REPO"), "github.com/")
-	if name == "" {
-		local, ok := gitx.LocalRepository(dir)
-		if !ok {
-			return nil, "", "", false
-		}
-		cfg, err := local.Config()
-		if err != nil || len(cfg.Remotes) != 1 {
-			return nil, "", "", false
-		}
-		origin := cfg.Remotes["origin"]
-		if origin == nil || len(origin.URLs) != 1 {
-			return nil, "", "", false
-		}
-		for _, prefix := range []string{"https://github.com/", "git@github.com:", "ssh://git@github.com/"} {
-			if path, ok := strings.CutPrefix(origin.URLs[0], prefix); ok {
-				name = strings.TrimSuffix(path, ".git")
-				break
-			}
-		}
-	}
-	m := releaseRepoName.FindStringSubmatch(name)
-	if len(m) != 3 || m[1] == "." || m[1] == ".." || m[2] == "." || m[2] == ".." {
+	owner, repo, ok := gitx.GitHubRepository(dir)
+	if !ok {
 		return nil, "", "", false
 	}
-	return github.NewClient(nil).WithAuthToken(token), m[1], m[2], true
+	return github.NewClient(nil).WithAuthToken(token), owner, repo, true
 }
 
 func uploadReleaseAssets(trace core.Context, client *github.Client, owner, repo string, spec model.ReleaseSpec, files []string) error {

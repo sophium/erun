@@ -6,6 +6,9 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -22,10 +25,11 @@ func TestQuitDrainsReconnectTreeAndDeploymentRead(t *testing.T) {
 	script := filepath.Join(dir, "probe")
 	if err := os.WriteFile(script, []byte(`#!/bin/sh
 if [ "$1" = open ]; then
+ echo "$$" > "$PROBE_DIR/parent"
  "$0" nested &
  wait
 else
- touch "$PROBE_DIR/$1"
+ echo "$$" > "$PROBE_DIR/$1"
  exec /bin/sleep 12
 fi
 `), 0o700); err != nil {
@@ -46,6 +50,23 @@ fi
 			}
 		case <-time.After(time.Second):
 			t.Fatal("probe or child survived shutdown")
+		}
+	}
+	for _, name := range []string{"parent", "nested", "get"} {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+		if err != nil || pid <= 0 {
+			t.Fatalf("invalid %s PID", name)
+		}
+		deadline := time.Now().Add(2 * time.Second)
+		for syscall.Kill(pid, 0) != syscall.ESRCH {
+			if time.Now().After(deadline) {
+				t.Fatalf("%s PID %d survived shutdown", name, pid)
+			}
+			time.Sleep(10 * time.Millisecond)
 		}
 	}
 	if err := app.deps.ensureMCP(context.Background(), config.OpenResult{}); err == nil {
