@@ -72,7 +72,7 @@ func hostedRegistryDockerLogin(store config.CloudReadStore, deps cloud.CloudDepe
 }
 
 func tryGHCRLoginViaGH(registry string, stdout, stderr io.Writer) (bool, error) {
-	if !dockerregistry.GHCLIAvailable() {
+	if _, hasToken := registrypkg.GhcrTokenFromEnv(); !hasToken && !dockerregistry.GHCLIAvailable() {
 		return false, nil
 	}
 

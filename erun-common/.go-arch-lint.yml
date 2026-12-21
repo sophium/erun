@@ -51,6 +51,8 @@ vendors:
     in: ["github.com/spf13/pflag", "github.com/spf13/pflag/**"]
   golang-org-x-crypto-ssh:
     in: ["golang.org/x/crypto/ssh", "golang.org/x/crypto/ssh/**"]
+  github-com-google-go-github-v74-github:
+    in: ["github.com/google/go-github/v74/github", "github.com/google/go-github/v74/github/**"]
 
 excludeFiles:
   - "^.*/node_modules/.*$"
@@ -1200,6 +1202,7 @@ deps:
       - base-model
       - infra-kube
     canUse:
+      - github-com-google-go-github-v74-github
       - github-com-spf13-pflag
       - github-com-spf13-cobra
       - github-com-docker-cli
@@ -1858,11 +1861,15 @@ deps:
       - primitive-shared-dockerspec
   primitive-shared-dockerspec:
     mayDependOn:
+      - infra-registry
+      - infra-gitx
       - base-config
       - base-core
       - base-model
       - base-seam-imagebuild
       - infra-helm
+    canUse:
+      - github-com-google-go-github-v74-github
   primitive-shared-gitref:
     mayDependOn:
       - infra-gitx

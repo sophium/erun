@@ -98,6 +98,12 @@ func UploadReleaseLinuxPackages(ctx core.Context, spec model.ReleaseSpec) error 
 	if err != nil {
 		return newLinuxPackageUploadError(spec, err)
 	}
+	if client, owner, repo, ok := releaseClient(spec.ProjectRoot); ok {
+		if err := uploadReleaseAssets(ctx, client, owner, repo, spec, files); err != nil {
+			return newLinuxPackageUploadError(spec, err)
+		}
+		return nil
+	}
 	args := githubReleaseCreateArgs(tag, spec.Version, files)
 	if runGitHubCLI(spec.ProjectRoot, viewArgs, io.Discard, io.Discard) == nil {
 		args = githubReleaseUploadArgs(tag, files)

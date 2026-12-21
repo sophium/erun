@@ -245,6 +245,11 @@ func dockerToolDirs() []string {
 }
 
 func ghAuthToken(owner string) (string, bool) {
+	if strings.TrimSpace(owner) == "" && !core.HasBinaryOverride("gh") {
+		if token, ok := GhcrTokenFromEnv(); ok {
+			return token, true
+		}
+	}
 	if _, err := exec.LookPath("gh"); err != nil {
 		return "", false
 	}

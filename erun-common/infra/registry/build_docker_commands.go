@@ -1,7 +1,14 @@
 package registry
 
 import (
+	"context"
+	"fmt"
+	"os"
+	"slices"
 	"strings"
+	"time"
+
+	"github.com/google/go-github/v74/github"
 
 	"github.com/sophium/erun/erun-common/base/core"
 )
@@ -12,6 +19,24 @@ func IsGHCRRegistry(registry string) bool {
 }
 
 func CaptureGHCommand(args ...string) (string, error) {
+	if token, ok := GhcrTokenFromEnv(); ok && !core.HasBinaryOverride("gh") && (os.Getenv("GH_HOST") == "" || os.Getenv("GH_HOST") == "github.com") {
+		if slices.Equal(args, []string{"auth", "token"}) || slices.Equal(args, []string{"auth", "token", "-h", "github.com"}) {
+			return token, nil
+		}
+		if slices.Equal(args, []string{"api", "user", "--jq", ".login"}) {
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			client := github.NewClient(nil).WithAuthToken(token)
+			user, _, err := client.Users.Get(ctx, "")
+			if err != nil {
+				return "", err
+			}
+			if user.GetLogin() == "" {
+				return "", fmt.Errorf("GitHub did not return a user login")
+			}
+			return user.GetLogin(), nil
+		}
+	}
 	cmd := core.Command("gh", args...)
 	output, err := cmd.Output()
 	if err != nil {
