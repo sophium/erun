@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -21,6 +22,7 @@ func TestDoctorHostDaemonToleratesAReadItCannotMake(t *testing.T) {
 	binDir := t.TempDir()
 	writeDockerStub(t, binDir, localDockerStubScript("Images  21  0  11.32GB  11.32GB (100%)"))
 	t.Setenv("PATH", binDir)
+	t.Setenv("ERUN_DOCKER_BIN", filepath.Join(binDir, "docker"))
 
 	req := config.ShellLaunchParams{Tenant: "team", Environment: "local", Type: config.EnvironmentTypeHost}
 	daemon := ResolveDoctorDockerDaemon(req)
@@ -49,7 +51,7 @@ func localDockerStubScript(formatLines ...string) string {
 }
 
 func TestDoctorHostDaemonReadFailureIsReportedNotInvented(t *testing.T) {
-	t.Setenv("PATH", t.TempDir())
+	t.Setenv("ERUN_DOCKER_BIN", filepath.Join(t.TempDir(), "missing"))
 	req := config.ShellLaunchParams{Tenant: "team", Environment: "local", Type: config.EnvironmentTypeHost}
 	daemon := ResolveDoctorDockerDaemon(req)
 	if _, err := runDoctorDockerSteps(doctorTestContext(), nil, req, daemon, "doctor-inspect", doctorInspectionSteps()); err == nil {
@@ -76,6 +78,21 @@ func TestDoctorPruneSummaryTellsAPruneThatFreedNothingFromOneThatReclaimed(t *te
 	for _, want := range []string{"the erun-dind sidecar", "nothing was reclaimable before the prune", "elsewhere"} {
 		if !strings.Contains(summary, want) {
 			t.Fatalf("summary %q does not contain %q", summary, want)
+		}
+	}
+}
+
+func TestDoctorFilesystemReadsWithoutDF(t *testing.T) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		t.Skip("native statfs")
+	}
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	t.Setenv("ERUN_DF_BIN", "")
+	for _, flag := range []string{"-i", "-h"} {
+		out, _, err := runLocalDockerStep(doctorTestContext(), doctorDockerStep{name: "df", args: []string{flag, dir}})
+		if err != nil || !strings.Contains(string(out), dir) || !strings.Contains(string(out), "Available") {
+			t.Fatal(string(out), err)
 		}
 	}
 }

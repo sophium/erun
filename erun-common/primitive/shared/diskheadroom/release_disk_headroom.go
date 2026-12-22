@@ -1,9 +1,12 @@
 package diskheadroom
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +16,7 @@ import (
 	"time"
 
 	"github.com/sophium/erun/erun-common/base/core"
+	"github.com/sophium/erun/erun-common/infra/registry"
 	"github.com/sophium/erun/erun-common/primitive/shared/gitref"
 )
 
@@ -301,6 +305,12 @@ func RunDiskHeadroomPrune(floor uint64, limit time.Duration) error {
 func diskHeadroomOutput(limit time.Duration, name string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
+	log.Printf("trace: %s", core.CommandPreview("", name, args))
+	if name == "docker" && len(args) > 0 && args[0] != "buildx" {
+		var out bytes.Buffer
+		err := registry.Docker(ctx, args, nil, &out, io.Discard)
+		return out.Bytes(), diskHeadroomDeadlineErr(ctx, err)
+	}
 	out, err := core.CommandContext(ctx, name, args...).Output()
 	return out, diskHeadroomDeadlineErr(ctx, err)
 }
@@ -371,6 +381,15 @@ func DockerRootDiskBytes(limits DiskHeadroomTimeouts) (DiskHeadroomMeasurement, 
 		return DiskHeadroomMeasurement{}, errors.New("docker reported no root directory")
 	}
 	if _, statErr := os.Stat(root); statErr == nil {
+		if nativeDiskAvailable() {
+			log.Printf("trace: %s", core.CommandPreview("", "df", []string{"-Pk", root}))
+			measured, err := nativeDiskMeasurement(root, limits.Read)
+			if err != nil {
+				return DiskHeadroomMeasurement{}, diskHeadroomReadFailure(limits.Read, "df", err)
+			}
+			measured.SharedPaths = environmentPathsSharingFilesystem(limits, root)
+			return measured, nil
+		}
 		dfOut, err := diskHeadroomOutput(limits.Read, "df", "-Pk", root)
 		if err != nil {
 			return DiskHeadroomMeasurement{}, diskHeadroomReadFailure(limits.Read, "df", err)
@@ -434,6 +453,10 @@ func environmentPathsSharingFilesystem(limits DiskHeadroomTimeouts, measured str
 
 // dfMountPoint compares mount points (df's last column), which survive a wrapped row.
 func dfMountPoint(limit time.Duration, path string) (string, bool) {
+	if nativeDiskAvailable() {
+		log.Printf("trace: %s", core.CommandPreview("", "df", []string{"-Pk", path}))
+		return nativeDevice(path)
+	}
 	out, err := diskHeadroomOutput(limit, "df", "-Pk", path)
 	if err != nil {
 		return "", false

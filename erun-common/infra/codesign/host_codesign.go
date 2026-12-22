@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -89,7 +90,10 @@ func signWhileWritable(path string) (string, string, error) {
 	}
 	if keychain := localCodesignKeychain(); keychain != "" {
 		// The keychain relocks across reboots.
-		_, _ = core.Command("security", "unlock-keychain", "-p", LocalCodesignKeychainPassword, keychain).CombinedOutput()
+		log.Printf("trace: %s", core.CommandPreview("", "security", []string{"unlock-keychain", "-p", "<redacted>", keychain}))
+		if core.HasBinaryOverride("security") || !nativeUnlock(keychain) {
+			_, _ = core.Command("security", "unlock-keychain", "-p", LocalCodesignKeychainPassword, keychain).CombinedOutput()
+		}
 		if output, err := runHostCodesign("-s", LocalCodesignIdentity, "--keychain", keychain, "-f", path); err == nil {
 			return LocalCodesignIdentity, output, nil
 		}
@@ -196,6 +200,12 @@ func makeHostArtifactExecutable(path string) error {
 
 // hostArtifactIsSigned treats codesign's non-zero exit as unsigned; other failures are reported.
 func hostArtifactIsSigned(path string) (bool, string, error) {
+	if !core.HasBinaryOverride("codesign") {
+		if signed, handled := nativeSignature(path); handled {
+			log.Printf("trace: %s", core.CommandPreview("", "codesign", []string{"-d", path}))
+			return signed, "", nil
+		}
+	}
 	output, err := runHostCodesign("-d", path)
 	if err == nil {
 		return true, output, nil
@@ -208,6 +218,7 @@ func hostArtifactIsSigned(path string) (bool, string, error) {
 }
 
 func runHostCodesign(args ...string) (string, error) {
+	log.Printf("trace: %s", core.CommandPreview("", "codesign", args))
 	output, err := core.Command("codesign", args...).CombinedOutput()
 	return strings.TrimSpace(string(output)), err
 }

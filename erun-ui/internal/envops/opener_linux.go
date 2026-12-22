@@ -1,0 +1,65 @@
+package envops
+
+import (
+	"context"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/godbus/dbus/v5"
+)
+
+// Connect only to an existing local bus. SessionBus may run dbus-launch
+// during discovery, which would add a helper to the desktop process tree.
+func nativeHostOpen(executable string, args []string) (bool, error) {
+	if executable != "xdg-open" || len(args) != 1 {
+		return false, nil
+	}
+	address := os.Getenv("DBUS_SESSION_BUS_ADDRESS")
+	if !strings.HasPrefix(address, "unix:") || strings.Contains(address, ";") {
+		return false, nil
+	}
+	path, err := filepath.Abs(args[0])
+	if err != nil {
+		return true, err
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return true, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	bus, err := dbus.Connect(address, dbus.WithContext(ctx))
+	if err != nil {
+		return false, nil
+	}
+	defer bus.Close()
+	var call *dbus.Call
+	if info.IsDir() {
+		uri := (&url.URL{Scheme: "file", Path: path}).String()
+		manager := bus.Object("org.freedesktop.FileManager1", "/org/freedesktop/FileManager1")
+		call = manager.CallWithContext(ctx, "org.freedesktop.FileManager1.ShowFolders", 0, []string{uri}, "")
+	} else {
+		if !info.Mode().IsRegular() || !bus.SupportsUnixFDs() {
+			return false, nil
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			return true, err
+		}
+		defer f.Close()
+		portal := bus.Object("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop")
+		call = portal.CallWithContext(ctx, "org.freedesktop.portal.OpenURI.OpenFile", 0, "", dbus.UnixFD(f.Fd()), map[string]dbus.Variant{})
+	}
+	// Retry only when no handler received the request. A timeout or denial
+	// must not open another window or bypass desktop authorization.
+	if e, ok := call.Err.(dbus.Error); ok {
+		switch e.Name {
+		case "org.freedesktop.DBus.Error.ServiceUnknown", "org.freedesktop.DBus.Error.UnknownMethod", "org.freedesktop.DBus.Error.UnknownInterface", "org.freedesktop.DBus.Error.NameHasNoOwner":
+			return false, nil
+		}
+	}
+	return true, call.Err
+}

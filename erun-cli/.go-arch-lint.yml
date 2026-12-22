@@ -283,6 +283,8 @@ deps:
     anyProjectDeps: true
   cmd-shared-envcall:
     anyProjectDeps: true
+    canUse:
+      - github-com-adrg-xdg
   cmd-shared-envscope:
     anyProjectDeps: true
   cmd-shared-helmrecovery:

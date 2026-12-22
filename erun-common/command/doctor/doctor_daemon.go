@@ -11,6 +11,7 @@ import (
 	"github.com/sophium/erun/erun-common/base/model"
 	"github.com/sophium/erun/erun-common/base/seam/runtimepod"
 	"github.com/sophium/erun/erun-common/infra/cloud/runtimewait"
+	"github.com/sophium/erun/erun-common/infra/registry"
 	"github.com/sophium/erun/erun-common/orchestration/diagnosis"
 	"github.com/sophium/erun/erun-common/primitive/shared/diskheadroom"
 )
@@ -275,7 +276,7 @@ func runDoctorDockerStepsLocally(ctx core.Context, daemon model.DoctorDockerDaem
 			stdout.WriteString(step.header + "\n")
 		}
 		first = false
-		out, errOut, err := runLocalDockerStep(step)
+		out, errOut, err := runLocalDockerStep(ctx, step)
 		stderr.Write(errOut)
 		if step.readKey == "" {
 			stdout.Write(out)
@@ -308,9 +309,21 @@ func (f *doctorStepFailure) record(step doctorDockerStep, err error) {
 	f.err = err
 }
 
-func runLocalDockerStep(step doctorDockerStep) ([]byte, []byte, error) {
-	cmd := core.Command(step.executable(), step.args...)
+func runLocalDockerStep(ctx core.Context, step doctorDockerStep) ([]byte, []byte, error) {
 	var out, errOut bytes.Buffer
+	if step.executable() == "docker" {
+		err := registry.Docker(ctx.OperationContext(), step.args, nil, &out, &errOut)
+		if err != nil && errOut.Len() == 0 {
+			fmt.Fprintln(&errOut, err)
+		}
+		return out.Bytes(), errOut.Bytes(), err
+	}
+	if step.executable() == "df" && !core.HasBinaryOverride("df") && len(step.args) == 2 {
+		if data, handled, err := doctorFilesystemUsage(step.args[0], step.args[1]); handled {
+			return data, nil, err
+		}
+	}
+	cmd := core.CommandContext(ctx.OperationContext(), step.executable(), step.args...)
 	cmd.Stdout = &out
 	cmd.Stderr = &errOut
 	err := cmd.Run()

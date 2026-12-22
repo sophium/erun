@@ -11,6 +11,7 @@ import (
 	"github.com/sophium/erun/erun-common/base/core"
 
 	"github.com/docker/cli/cli/command"
+	"github.com/docker/cli/cli/command/builder"
 	"github.com/docker/cli/cli/command/container"
 	"github.com/docker/cli/cli/command/image"
 	"github.com/docker/cli/cli/command/manifest"
@@ -87,7 +88,22 @@ func Docker(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	var cmd *cobra.Command
 	rest := args[1:]
 	switch args[0] {
+	case "container", "builder":
+		if len(rest) < 1 || rest[0] != "prune" {
+			return fmt.Errorf("unsupported Docker operation")
+		}
+		if args[0] == "container" {
+			cmd = container.NewPruneCommand(cli)
+		} else {
+			cmd = builder.NewPruneCommand(cli)
+		}
+		rest = rest[1:]
 	case "image", "network":
+		if args[0] == "image" && len(rest) > 0 && rest[0] == "prune" {
+			cmd = image.NewPruneCommand(cli)
+			rest = rest[1:]
+			break
+		}
 		if args[0] == "image" && len(rest) > 1 && rest[0] == "rm" {
 			cmd = image.NewRemoveCommand(cli)
 			rest = rest[1:]
@@ -98,6 +114,23 @@ func Docker(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		}
 		cmd = system.NewInspectCommand(cli)
 		rest = append([]string{"--type", args[0]}, rest[1:]...)
+	case "info":
+		// The CLI info command enumerates plugin executables even for this
+		// single server field. Query the engine directly instead.
+		if len(rest) != 2 || rest[0] != "-f" || rest[1] != "{{.DockerRootDir}}" {
+			return fmt.Errorf("unsupported Docker info format")
+		}
+		info, err := api.Info(ctx)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(stdout, info.DockerRootDir)
+		return err
+	case "system":
+		if len(rest) == 0 || rest[0] != "df" {
+			return fmt.Errorf("unsupported Docker system operation")
+		}
+		cmd = system.NewSystemCommand(cli)
 	case "inspect":
 		cmd = system.NewInspectCommand(cli)
 	case "tag":

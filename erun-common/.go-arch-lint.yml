@@ -160,6 +160,8 @@ components:
     in: "command/lifecycle/pin"
   command-lifecycle-resize:
     in: "command/lifecycle/resize"
+  command-lifecycle-reconnect:
+    in: "command/lifecycle/reconnect"
   command-lifecycle-stop:
     in: "command/lifecycle/stop"
   command-lifecycle-upgrade:
@@ -560,6 +562,7 @@ deps:
       - primitive-open-ailaunch
   command-doctor:
     mayDependOn:
+      - infra-registry
       - infra-helm
       - base-config
       - base-config-runtimeresources
@@ -744,6 +747,18 @@ deps:
       - primitive-deploy-runtimeversion
       - primitive-deploy-spec
       - primitive-open-resolve
+  command-lifecycle-reconnect:
+    mayDependOn:
+      - base-config
+      - base-core
+      - base-model
+      - command-lifecycle-stop
+      - infra-cloud
+      - infra-cloud-hostcreds
+      - infra-kube
+      - primitive-deploy-kubecheck
+      - primitive-open-portfwd
+      - primitive-open-sshdlink
   command-lifecycle-stop:
     mayDependOn:
       - base-config
@@ -1145,6 +1160,8 @@ deps:
       - base-config
       - base-config-runtimetarget
   infra-codesign:
+    canUse:
+      - cgo
     mayDependOn:
       - base-core
       - base-model
@@ -1872,6 +1889,7 @@ deps:
       - infra-cloud-providerconfig
   primitive-shared-diskheadroom:
     mayDependOn:
+      - infra-registry
       - base-core
       - primitive-shared-gitref
   primitive-shared-dockerbuild:

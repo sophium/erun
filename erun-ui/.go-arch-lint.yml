@@ -5,6 +5,10 @@ allow:
   deepScan: false
 
 vendors:
+  github-com-godbus-dbus-v5:
+    in: ["github.com/godbus/dbus/v5"]
+  golang-org-x-sys-windows:
+    in: ["golang.org/x/sys/windows"]
   cgo:
     in: ["C"]
   github-com-ActiveState-termtest-conpty:
@@ -92,6 +96,8 @@ deps:
       - internal-uimodel
     canUse:
       - cgo
+      - github-com-godbus-dbus-v5
+      - golang-org-x-sys-windows
       - github-com-adrg-xdg
       - github-com-sophium-erun-erun-common
   internal-investigate:
