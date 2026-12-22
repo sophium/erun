@@ -1,4 +1,4 @@
-package envops
+package hostopen
 
 import (
 	"fmt"
@@ -10,7 +10,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func nativeHostOpen(executable string, args []string) (bool, error) {
+func File(executable string, args []string) (bool, error) {
 	if executable != "explorer" || !(len(args) == 1 || len(args) == 2 && args[0] == "/select,") {
 		return false, nil
 	}
@@ -51,4 +51,12 @@ func nativeHostOpen(executable string, args []string) (bool, error) {
 		return true, fmt.Errorf("select %q: HRESULT %#x", path, uint32(hr))
 	}
 	return true, nil
+}
+
+func browser(raw string) (bool, error) {
+	value, err := windows.UTF16PtrFromString(raw)
+	if err != nil {
+		return true, err
+	}
+	return true, windows.ShellExecute(0, nil, value, nil, nil, windows.SW_SHOWNORMAL)
 }

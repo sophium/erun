@@ -18,6 +18,7 @@ import (
 	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/model"
 	"github.com/sophium/erun/erun-common/infra/cloud"
+	"github.com/sophium/erun/erun-common/infra/hostopen"
 	"github.com/sophium/erun/erun-common/infra/platformclient"
 )
 
@@ -262,12 +263,15 @@ func awaitERunOIDCCallback(ctx core.Context, listener net.Listener, state string
 	server := &http.Server{Handler: erunCallbackHandler(state, resultCh)}
 	go func() { _ = server.Serve(listener) }()
 
+	if name, args, e := erunLoginBrowserCommand(core.DetectHost().OS, authURL); e == nil {
+		ctx.TraceCommand("", name, args...)
+	}
 	// A launch failure is non-fatal; the printed URL still works.
 	if err := openERunLoginBrowser(authURL); err != nil {
 		ctx.Trace("could not open a browser: " + err.Error())
 		WriteERunLoginPrompt(ctx, fmt.Sprintf("Could not open a browser automatically (%s). Open the following URL to sign in:\n\n  %s\n\n", err.Error(), authURL))
 	} else {
-		ctx.Trace("opened browser " + authURL)
+		ctx.Trace("opened browser for sign-in")
 		WriteERunLoginPrompt(ctx, fmt.Sprintf("Opened your browser to sign in. If it did not open, visit:\n\n  %s\n\n", authURL))
 	}
 
@@ -305,6 +309,9 @@ func erunLoginBrowserCommand(hostOS model.HostOS, url string) (string, []string,
 func openERunLoginBrowser(url string) error {
 	executable, args, err := erunLoginBrowserCommand(core.DetectHost().OS, url)
 	if err != nil {
+		return err
+	}
+	if handled, err := hostopen.Browser(executable, url); handled {
 		return err
 	}
 	cmd := core.Command(executable, args...)

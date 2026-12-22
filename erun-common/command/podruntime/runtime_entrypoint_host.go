@@ -10,6 +10,7 @@ import (
 	configpkg "github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/infra/cloud/providerconfig"
+	"github.com/sophium/erun/erun-common/infra/gitx"
 )
 
 func (b runtimeBoot) kubeconfigPath() string {
@@ -102,11 +103,15 @@ func describeRuntimeGitSafeDirectory(boot runtimeBoot) string {
 // On Windows local-agent environments the worktree surfaces as root:root, tripping git's
 // dubious-owner guard. Children run through the supervisor so the init does not reap
 // them before os/exec waits.
-func ensureRuntimeGitSafeDirectory(_ core.Context, boot runtimeBoot, supervisor *runtimeSupervisor) error {
+func ensureRuntimeGitSafeDirectory(ctx core.Context, boot runtimeBoot, supervisor *runtimeSupervisor) error {
 	if !onPath("git") {
 		return nil
 	}
 	repoDir := boot.repoDir()
+	ctx.TraceCommand("", "git", "config", "--global", "--get-all", "safe.directory")
+	if handled, err := gitx.EnsureSafeDirectory(ctx, repoDir); handled {
+		return err
+	}
 	var existing bytes.Buffer
 	read := core.Command("git", "config", "--global", "--get-all", "safe.directory")
 	read.Stdout = &existing
@@ -116,6 +121,7 @@ func ensureRuntimeGitSafeDirectory(_ core.Context, boot runtimeBoot, supervisor 
 			return nil
 		}
 	}
+	ctx.TraceCommand("", "git", "config", "--global", "--add", "safe.directory", repoDir)
 	return supervisor.run(core.Command("git", "config", "--global", "--add", "safe.directory", repoDir))
 }
 

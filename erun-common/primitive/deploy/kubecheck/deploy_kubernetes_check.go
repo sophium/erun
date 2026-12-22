@@ -14,6 +14,7 @@ import (
 	"github.com/sophium/erun/erun-common/base/model"
 	"github.com/sophium/erun/erun-common/base/seam/deploytarget"
 	"github.com/sophium/erun/erun-common/base/seam/projectroot"
+	"github.com/sophium/erun/erun-common/infra/gitx"
 	"github.com/sophium/erun/erun-common/infra/kube"
 	"github.com/sophium/erun/erun-common/primitive/deploy/chartfiles"
 	"github.com/sophium/erun/erun-common/primitive/deploy/helmargs"
@@ -92,7 +93,7 @@ func KubernetesDeployContextAtDir(dir string) model.KubernetesDeployContext {
 // TraceConfiguredDeployPaths also warns when the project config is gitignored,
 // which voids the override.
 func TraceConfiguredDeployPaths(ctx core.Context, repoPath string) {
-	projectpaths.WarnIfProjectConfigGitIgnored(ctx, repoPath)
+	gitx.WarnIfProjectConfigGitIgnored(ctx, repoPath)
 	paths, err := projectpaths.LoadProjectPaths(repoPath)
 	if err != nil {
 		return

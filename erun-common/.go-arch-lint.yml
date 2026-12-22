@@ -5,6 +5,10 @@ allow:
   deepScan: false
 
 vendors:
+  github-com-godbus-dbus-v5:
+    in: ["github.com/godbus/dbus/v5"]
+  golang-org-x-sys-windows:
+    in: ["golang.org/x/sys/windows"]
   github-com-shirou-gopsutil-v4:
     in: ["github.com/shirou/gopsutil/v4", "github.com/shirou/gopsutil/v4/**"]
   cgo:
@@ -244,6 +248,8 @@ components:
     in: "infra/cloud/shelllaunch"
   infra-codesign:
     in: "infra/codesign"
+  infra-hostopen:
+    in: "infra/hostopen"
   infra-gitx:
     in: "infra/gitx"
   infra-helm:
@@ -844,6 +850,7 @@ deps:
       - github-com-adrg-xdg
   command-podruntime:
     mayDependOn:
+      - infra-gitx
       - infra-remoteinit
       - base-config
       - base-config-runtimeresources
@@ -1031,6 +1038,7 @@ deps:
       - github-com-aws-aws-sdk-go-v2
   infra-cloud-clouddefaults:
     mayDependOn:
+      - infra-hostopen
       - base-config
       - base-config-execmode
       - base-core
@@ -1165,6 +1173,13 @@ deps:
     mayDependOn:
       - base-core
       - base-model
+  infra-hostopen:
+    mayDependOn:
+      - base-core
+    canUse:
+      - cgo
+      - golang-org-x-sys-windows
+      - github-com-godbus-dbus-v5
   infra-gitx:
     mayDependOn:
       - base-config
@@ -1471,6 +1486,7 @@ deps:
       - primitive-shared-dockerspec
   primitive-build-spec:
     mayDependOn:
+      - infra-gitx
       - base-config
       - base-config-projectpaths
       - base-config-runtimeresources
@@ -1576,6 +1592,7 @@ deps:
       - primitive-deploy-helmargs
   primitive-deploy-kubecheck:
     mayDependOn:
+      - infra-gitx
       - base-config-projectpaths
       - base-config-runtimeresources
       - base-core

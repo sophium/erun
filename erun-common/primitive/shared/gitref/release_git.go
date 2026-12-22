@@ -72,6 +72,9 @@ func GitResolvedRef(ctx core.Context, projectRoot, ref string) (string, bool, er
 func GitWorktreeClean(ctx core.Context, projectRoot string) (bool, error) {
 	// Only tracked changes gate the release, which publishes HEAD.
 	ctx.TraceCommand("", "git", "-C", projectRoot, "status", "--porcelain", "--untracked-files=no")
+	if clean, ok := gitx.LocalTrackedClean(projectRoot); ok {
+		return clean, nil
+	}
 	output, err := core.Command("git", "-C", projectRoot, "status", "--porcelain", "--untracked-files=no").CombinedOutput()
 	if err != nil {
 		if detail := strings.TrimSpace(string(output)); detail != "" {
