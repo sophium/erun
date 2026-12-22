@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -16,10 +15,14 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
-
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
+	"github.com/sophium/erun/erun-common/base/config"
+	"github.com/sophium/erun/erun-common/base/config/runtimeresources"
 	"github.com/sophium/erun/erun-common/base/core"
+	"github.com/sophium/erun/erun-common/base/model"
+	"github.com/sophium/erun/erun-common/infra/activity/idlestatus"
+	"github.com/sophium/erun/erun-common/infra/activity/idlestop"
 )
 
 const (
@@ -53,7 +56,13 @@ func startRuntimeEnvironmentMonitor(ctx core.Context, boot runtimeBoot, supervis
 	monitorLog := filepath.Join(dir, "idle-monitor.log")
 	cloud := boot.flag("ERUN_CLOUD_ENVIRONMENT")
 	supervisor.goLoop(func() bool {
-		_ = supervisor.run(boot.erunCommand("activity", "sample", "--tenant", boot.tenant(), "--environment", boot.environment()))
+		if supervisor.stopping() {
+			return false
+		}
+		ctx.TraceCommand("", boot.erunPath, "activity", "sample", "--tenant", boot.tenant(), "--environment", boot.environment())
+		if _, err := SampleActivity(boot.tenant(), boot.environment(), boot.procRoot, runtimeresources.DefaultCgroupRoot); err != nil {
+			ctx.Info(fmt.Sprintf("activity sample failed: %v", err))
+		}
 		if !supervisor.sleep(runtimeMonitorInterval) {
 			return false
 		}
@@ -65,22 +74,28 @@ func startRuntimeEnvironmentMonitor(ctx core.Context, boot runtimeBoot, supervis
 	return nil
 }
 
-func (b runtimeBoot) erunCommand(args ...string) *exec.Cmd {
-	return core.Command(b.erunPath, args...)
-}
-
 // runtimeIdleStopTick reports whether the host was stopped, which ends the monitor.
 func runtimeIdleStopTick(ctx core.Context, boot runtimeBoot, supervisor *runtimeSupervisor, monitorLog, stopLog string) bool {
 	var check bytes.Buffer
-	cmd := boot.erunCommand("activity", "stop-ready", "--json", "--tenant", boot.tenant(), "--environment", boot.environment())
-	cmd.Stdout = &check
-	exitCode := runtimeCommandExitCode(supervisor.run(cmd))
+	if supervisor.stopping() {
+		return false
+	}
+	ctx.TraceCommand("", boot.erunPath, "activity", "stop-ready", "--json", "--tenant", boot.tenant(), "--environment", boot.environment())
+	status, err := idlestatus.ResolveStoredEnvironmentIdleStatus(config.ConfigStore{}, boot.tenant(), boot.environment(), time.Now())
+	exitCode := 1
+	var pending model.EnvironmentStopPending
+	if err == nil {
+		pending, err = CheckActivityStop(status, boot.tenant(), boot.environment(), "", &check)
+		if err == nil {
+			exitCode = 0
+		}
+	}
 	checkJSON := strings.TrimSpace(check.String())
 	if !json.Valid([]byte(checkJSON)) {
 		checkJSON = "null"
 	}
 	appendRuntimeLog(monitorLog, fmt.Sprintf("{\"ts\":%q,\"exit\":%d,\"check\":%s}\n", time.Now().UTC().Format("2006-01-02T15:04:05Z"), exitCode, checkJSON))
-	if exitCode != 0 {
+	if exitCode != 0 || supervisor.stopping() {
 		return false
 	}
 	log, err := os.OpenFile(stopLog, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
@@ -95,24 +110,16 @@ func runtimeIdleStopTick(ctx core.Context, boot runtimeBoot, supervisor *runtime
 		_, _ = fmt.Fprintln(log, err)
 		return false
 	}
-	// stop-ready's Fire cleared stop-pending.json, so its printed JSON is the only record.
-	record := boot.erunCommand("activity", "record-stop", "--tenant", boot.tenant(), "--environment", boot.environment(), "--source", "pod-monitor", "--state-stdin")
-	record.Stdin = strings.NewReader(checkJSON + "\n")
-	record.Stdout, record.Stderr = log, log
-	_ = supervisor.run(record)
+	// Fire clears the pending file. Retain the exact decision across the stop.
+	ctx.TraceCommand("", boot.erunPath, "activity", "record-stop", "--tenant", boot.tenant(), "--environment", boot.environment(), "--source", "pod-monitor", "--state-stdin")
+	entry := BuildStopHistoryEntry(time.Now().UTC(), idlestop.StopHistorySourcePodMonitor, "", "", pending, true)
+	if err := idlestop.AppendStopHistoryEntry(boot.tenant(), boot.environment(), entry); err != nil {
+		_, _ = fmt.Fprintln(log, err)
+	} else if err := idlestop.ClearEnvironmentStopPending(boot.tenant(), boot.environment()); err != nil {
+		_, _ = fmt.Fprintln(log, err)
+	}
 	quitRuntimeAIClients(boot.procRoot, log)
 	return true
-}
-
-func runtimeCommandExitCode(err error) int {
-	if err == nil {
-		return 0
-	}
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) {
-		return exitErr.ExitCode()
-	}
-	return 1
 }
 
 func appendRuntimeLog(path, line string) {

@@ -852,6 +852,9 @@ deps:
       - github-com-adrg-xdg
   command-podruntime:
     mayDependOn:
+      - infra-activity-idlestatus
+      - infra-activity-idlestop
+      - infra-activity-records
       - infra-gitx
       - infra-remoteinit
       - base-config
