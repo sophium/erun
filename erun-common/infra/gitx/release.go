@@ -53,6 +53,9 @@ func GitCommandRunner(dir string, stdout, stderr io.Writer, args ...string) erro
 		_, err := io.WriteString(stdout, value)
 		return err
 	}
+	if err := missingReviewRef(dir, stderr, args); err != nil {
+		return err
+	}
 	cmd := core.Command("git", args...)
 	cmd.Dir = dir
 	cmd.Stdout = stdout

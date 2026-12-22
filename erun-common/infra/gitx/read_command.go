@@ -1,6 +1,10 @@
 package gitx
 
 import (
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
@@ -67,4 +71,63 @@ func localReadCommand(dir string, args []string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// Missing review candidates are routine in single-branch clones and new
+// repositories. Only report absence when all applicable ref lookups agree.
+func missingReviewRef(dir string, stderr io.Writer, args []string) error {
+	quietHead := slices.Equal(args, []string{"rev-parse", "--verify", "--quiet", "HEAD"})
+	symbolic := slices.Equal(args, []string{"symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"})
+	merge := len(args) == 3 && args[0] == "merge-base" && args[1] == "HEAD" &&
+		slices.Contains([]string{"origin/HEAD", "origin/main", "origin/develop", "main", "develop"}, args[2])
+	if !quietHead && !symbolic && !merge {
+		return nil
+	}
+	if dir == "" {
+		dir = "."
+	}
+	repo, ok := LocalRepository(dir)
+	if !ok {
+		return nil
+	}
+	if symbolic {
+		ref, err := repo.Reference(plumbing.ReferenceName(args[3]), false)
+		if err == plumbing.ErrReferenceNotFound || (err == nil && ref.Type() == plumbing.HashReference) {
+			return plumbing.ErrReferenceNotFound
+		}
+		return nil
+	}
+	_, err := repo.Head()
+	missing := "HEAD"
+	switch err {
+	case plumbing.ErrReferenceNotFound:
+		if quietHead {
+			return err
+		}
+	case nil:
+		if quietHead {
+			return nil
+		}
+		missing = args[2]
+		// go-git rejects lower-case pseudo-refs. Check the literal path
+		// separately for these fixed candidate names before expanding refs.
+		root, ok := LocalGitDir(dir)
+		if !ok {
+			return nil
+		}
+		if _, err := os.Stat(filepath.Join(root, missing)); !os.IsNotExist(err) {
+			return nil
+		}
+		for _, rule := range plumbing.RefRevParseRules[1:] {
+			if _, err := repo.Reference(plumbing.ReferenceName(fmt.Sprintf(rule, missing)), false); err != plumbing.ErrReferenceNotFound {
+				return nil
+			}
+		}
+	default:
+		return nil
+	}
+	if stderr != nil {
+		fmt.Fprintf(stderr, "fatal: Not a valid object name %s\n", missing)
+	}
+	return plumbing.ErrReferenceNotFound
 }

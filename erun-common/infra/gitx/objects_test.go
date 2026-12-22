@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	git "github.com/go-git/go-git/v5"
+	"github.com/go-git/go-git/v5/plumbing"
 )
 
 func TestReleaseObjectsMatchGit(t *testing.T) {
@@ -62,6 +63,17 @@ func TestReleaseObjectsMatchGit(t *testing.T) {
 		})
 	}
 	run("", "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
+	t.Run("absent review candidates", func(t *testing.T) {
+		t.Setenv("PATH", dir)
+		var stderr bytes.Buffer
+		if err := GitCommandRunner(dir, nil, &stderr, "merge-base", "HEAD", "origin/develop"); err != plumbing.ErrReferenceNotFound || stderr.String() != "fatal: Not a valid object name origin/develop\n" {
+			t.Fatalf("%v %q", err, stderr.String())
+		}
+		stderr.Reset()
+		if err := GitCommandRunner(dir, nil, &stderr, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"); err != plumbing.ErrReferenceNotFound || stderr.Len() != 0 {
+			t.Fatalf("%v %q", err, stderr.String())
+		}
+	})
 	for _, setting := range []string{"auto", "12", "no", "4"} {
 		if setting == "12" {
 			run("", "repack", "-adq")
@@ -185,6 +197,10 @@ func TestLinkedWorktreeConfigWithoutGit(t *testing.T) {
 	t.Setenv("PATH", dir)
 	if _, err := git.PlainInit(dir, false); err != nil {
 		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	if err := GitCommandRunner(dir, nil, &stderr, "rev-parse", "--verify", "--quiet", "HEAD"); err != plumbing.ErrReferenceNotFound || stderr.Len() != 0 {
+		t.Fatalf("%v %q", err, stderr.String())
 	}
 	meta := filepath.Join(dir, ".git", "worktrees", "other")
 	if err := os.MkdirAll(meta, 0700); err != nil {
