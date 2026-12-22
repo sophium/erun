@@ -40,6 +40,16 @@ static int erunLaunchBundle(const char *path, const char *json) {
     options:NSWorkspaceLaunchNewInstance configuration:config error:NULL] != nil;
  }
 }
+static int erunOpenEditor(const char *app, const char *path) {
+ @autoreleasepool {
+  NSWorkspace *workspace = [NSWorkspace sharedWorkspace];
+  NSString *name = [NSString stringWithUTF8String:app];
+  NSString *file = [NSString stringWithUTF8String:path];
+  if (!name || !file) return 0;
+  if (file.length == 0) return [workspace launchApplication:name];
+  return [workspace openFile:file withApplication:name];
+ }
+}
 #pragma clang diagnostic pop
 */
 import "C"
@@ -76,7 +86,7 @@ func browser(raw string) (bool, error) {
 	value := C.CString(raw)
 	defer C.free(unsafe.Pointer(value))
 	if C.erunOpenPath(value, 2) == 0 {
-		return true, fmt.Errorf("NSWorkspace could not open the sign-in page")
+		return true, fmt.Errorf("NSWorkspace could not open the requested URL")
 	}
 	return true, nil
 }
@@ -99,6 +109,19 @@ func launchBundle(path string, args []string) (bool, error) {
 	defer C.free(unsafe.Pointer(argv))
 	if C.erunLaunchBundle(target, argv) == 0 {
 		return true, fmt.Errorf("NSWorkspace could not launch %q", abs)
+	}
+	return true, nil
+}
+
+func openEditor(name, path string) (bool, error) {
+	if name == "" || strings.ContainsAny(name+path, "\x00") {
+		return true, fmt.Errorf("invalid editor name or path")
+	}
+	app, file := C.CString(name), C.CString(path)
+	defer C.free(unsafe.Pointer(app))
+	defer C.free(unsafe.Pointer(file))
+	if C.erunOpenEditor(app, file) == 0 {
+		return true, fmt.Errorf("NSWorkspace could not open %q", name)
 	}
 	return true, nil
 }

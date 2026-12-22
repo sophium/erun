@@ -28,3 +28,43 @@ func Bundle(path string, args []string) (bool, error) {
 	}
 	return launchBundle(path, args)
 }
+
+// IDELink handles only erun's generated editor links. Direct IDE binaries
+// and launchers that require their own flags remain explicit workloads.
+func IDELink(executable string, args []string) (bool, error) {
+	var raw string
+	switch {
+	case (executable == "open" || executable == "xdg-open") && len(args) == 1:
+		raw = args[0]
+	case executable == "cmd" && len(args) == 4 && args[0] == "/c" && args[1] == "start" && args[2] == "":
+		raw = args[3]
+	default:
+		return false, nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.User != nil || !(u.Scheme == "vscode" && u.Host == "vscode-remote" || u.Scheme == "jetbrains-gateway" && u.Host == "connect") {
+		return true, fmt.Errorf("invalid editor link")
+	}
+	if core.HasBinaryOverride(executable) {
+		return false, nil
+	}
+	return browser(raw)
+}
+
+// Editor is the native equivalent of open -a NAME [path] on macOS.
+func Editor(executable string, args []string) (bool, error) {
+	if runtime.GOOS != "darwin" || executable != "open" || core.HasBinaryOverride("open") || len(args) < 2 || len(args) > 3 || args[0] != "-a" {
+		return false, nil
+	}
+	if len(args) == 3 {
+		if args[2] == "" {
+			return true, fmt.Errorf("invalid editor path")
+		}
+		path, err := filepath.Abs(args[2])
+		if err != nil {
+			return true, err
+		}
+		return openEditor(args[1], path)
+	}
+	return openEditor(args[1], "")
+}

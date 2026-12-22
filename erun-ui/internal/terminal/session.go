@@ -15,6 +15,8 @@ import (
 	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/seam/projectroot"
+	"github.com/sophium/erun/erun-common/infra/hostopen"
+	"github.com/sophium/erun/erun-ui/internal/commandtrace"
 	"github.com/sophium/erun/erun-ui/internal/uimodel"
 )
 
@@ -144,6 +146,13 @@ func resolveCLIExecutableFromPath(goos, appExecutable, executableName string) st
 }
 
 func RunIDECommand(ctx context.Context, params StartParams) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	commandtrace.InDirectory(params.Dir, params.Executable, params.Args...)
+	if handled, err := hostopen.Editor(params.Executable, params.Args); handled {
+		return "", err
+	}
 	cmd := exec.CommandContext(ctx, params.Executable, params.Args...)
 	core.HideConsoleWindow(cmd)
 	cmd.Dir = ResolveStartDir(params.Dir)

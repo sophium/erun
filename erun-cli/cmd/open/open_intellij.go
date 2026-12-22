@@ -16,6 +16,7 @@ import (
 	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/model"
+	"github.com/sophium/erun/erun-common/infra/hostopen"
 	"github.com/sophium/erun/erun-common/primitive/open/sshconn"
 	jetbrainsconfig "github.com/sophium/erun/internal/jetbrainsconfig"
 )
@@ -50,6 +51,12 @@ func runJetBrainsBootstrapAttempt(ctx core.Context, attempt jetbrainsBootstrapAt
 	ctx.TraceCommand("", attempt.command, attempt.args...)
 	if ctx.DryRun {
 		return nil
+	}
+	if handled, err := hostopen.Editor(attempt.command, attempt.args); handled {
+		if err == nil {
+			ideSleep(2 * time.Second)
+		}
+		return err
 	}
 	cmd := ideExecCommand(attempt.command, attempt.args...)
 	core.HideConsoleWindow(cmd)
