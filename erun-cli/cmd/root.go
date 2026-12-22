@@ -41,9 +41,7 @@ import (
 	"github.com/sophium/erun/cmd/shared/cloudcli"
 	"github.com/sophium/erun/cmd/shared/helmrecovery"
 	"github.com/sophium/erun/cmd/shared/opentarget"
-	"github.com/sophium/erun/cmd/shared/portfwd"
 	promptpkg "github.com/sophium/erun/cmd/shared/prompt"
-	"github.com/sophium/erun/cmd/shared/sshdlink"
 	"github.com/sophium/erun/cmd/sshd"
 	"github.com/sophium/erun/cmd/stop"
 	"github.com/sophium/erun/cmd/terraform"
@@ -70,8 +68,10 @@ import (
 	"github.com/sophium/erun/erun-common/primitive/deploy/run"
 	"github.com/sophium/erun/erun-common/primitive/deploy/spec"
 	"github.com/sophium/erun/erun-common/primitive/open/podwait"
+	"github.com/sophium/erun/erun-common/primitive/open/portfwd"
 	"github.com/sophium/erun/erun-common/primitive/open/resolve"
 	"github.com/sophium/erun/erun-common/primitive/open/shell"
+	"github.com/sophium/erun/erun-common/primitive/open/sshdlink"
 	"github.com/sophium/erun/erun-common/primitive/shared/dockerspec"
 	"github.com/spf13/cobra"
 )
@@ -124,8 +124,8 @@ func newRootDependencies() rootDependencies {
 		runInitForOpen:            newRunInitForOpen(store, runInit),
 		dockerRegistryLogin:       dockerRegistryLogin,
 		push:                      newPushOperation(nil, dockerRegistryLogin, runSelect),
-		activateMCP:               mcp.NewMCPForwarder(),
-		activateAPI:               apiserver.NewAPIForwarder(),
+		activateMCP:               portfwd.NewMCPForwarder(),
+		activateAPI:               portfwd.NewAPIForwarder(),
 		activateSSHD:              sshd.NewSSHDActivator(kube.RunRemoteCommand),
 	}
 	deps.resolveOpen = deps.resolveOpenResult

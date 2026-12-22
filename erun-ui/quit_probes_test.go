@@ -36,6 +36,7 @@ fi
 		t.Fatal(err)
 	}
 	t.Setenv("ERUN_KUBECTL_BIN", script)
+	t.Setenv("ERUN_APP_CLI", script)
 	app := NewApp(erunUIDeps{store: newOrchestratorStubStore(t.TempDir()), resolveCLIPath: func() string { return script }})
 	done := make(chan error, 2)
 	go func() { done <- app.deps.reconnectMCP(context.Background(), config.OpenResult{}, nil) }()

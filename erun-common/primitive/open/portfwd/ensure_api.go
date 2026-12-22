@@ -1,13 +1,13 @@
-package apiserver
+package portfwd
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"os"
 	"strings"
 	"time"
 
-	"github.com/sophium/erun/cmd/shared/portfwd"
 	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/config/localports"
 	"github.com/sophium/erun/erun-common/base/config/runtimetarget"
@@ -16,7 +16,7 @@ import (
 	"github.com/sophium/erun/erun-common/primitive/open/runtimeref"
 )
 
-func NewAPIForwarder() portfwd.APIForwarder {
+func NewAPIForwarder() APIForwarder {
 	return func(ctx core.Context, result config.OpenResult) error {
 		_, err := ensureAPIPortForward(ctx, result)
 		return err
@@ -29,8 +29,8 @@ func ensureAPIPortForward(ctx core.Context, result config.OpenResult) (int, erro
 	if err != nil {
 		return 0, err
 	}
-	state, _ := portfwd.LoadMCPPortForwardState(statePath)
-	expectedState := portfwd.McpPortForwardState{
+	state, _ := LoadMCPPortForwardState(statePath)
+	expectedState := McpPortForwardState{
 		Tenant:            result.Tenant,
 		Environment:       result.Environment,
 		KubernetesContext: strings.TrimSpace(result.EnvConfig.KubernetesContext),
@@ -45,22 +45,22 @@ func ensureAPIPortForward(ctx core.Context, result config.OpenResult) (int, erro
 		return ensureAPIPortForwardDryRun(ctx, result, state, expectedState, localPort)
 	}
 
-	exists, err := kube.DeploymentPresent(expectedState.KubernetesContext, expectedState.Namespace, apiDeployment)
+	exists, err := kube.DeploymentPresentContext(ctx.OperationContext(), expectedState.KubernetesContext, expectedState.Namespace, apiDeployment)
 	if err != nil {
 		return 0, err
 	}
 	if !exists {
 		ctx.Trace(fmt.Sprintf("open: %s deployment not present in %s; skipping API port-forward", apiDeployment, expectedState.Namespace))
-		portfwd.ReapRecordedPortForwardProcess(portfwd.StateMatchesMCPTarget(state, expectedState), state.ProcessID, localPort)
+		ReapRecordedPortForwardProcess(StateMatchesMCPTarget(state, expectedState), state.ProcessID, localPort)
 		return 0, nil
 	}
 
-	if portfwd.ReusableRecordedPortForward(ctx, "api", portfwd.McpPortForwardLogPath(statePath), state, expectedState, localPort, canReachLocalAPIEndpoint) {
+	if ReusableRecordedPortForward(ctx, "api", McpPortForwardLogPath(statePath), state, expectedState, localPort, canReachLocalAPIEndpoint) {
 		return localPort, nil
 	}
 	args := kubectlAPIPortForwardArgs(result, localPort)
-	portfwd.SweepDeadPortForwardsMatching(ctx, "api", args, localPort)
-	if portfwd.CanConnectLocalPort(localPort) {
+	SweepDeadPortForwardsMatching(ctx, "api", args, localPort)
+	if CanConnectLocalPort(localPort) {
 		adopted, err := adoptForeignAPIPortForward(ctx, statePath, expectedState, args, localPort)
 		if err != nil {
 			return 0, err
@@ -77,82 +77,92 @@ func ensureAPIPortForward(ctx core.Context, result config.OpenResult) (int, erro
 
 // ensureAPIPortForwardDryRun previews the forward without reading the cluster;
 // it is conditional on the deployment presence check the caller traces.
-func ensureAPIPortForwardDryRun(ctx core.Context, result config.OpenResult, state, expectedState portfwd.McpPortForwardState, localPort int) (int, error) {
+func ensureAPIPortForwardDryRun(ctx core.Context, result config.OpenResult, state, expectedState McpPortForwardState, localPort int) (int, error) {
 	args := kubectlAPIPortForwardArgs(result, localPort)
-	if previewed, port := portfwd.PreviewAdoptOrConflict(ctx, "api", localPort, args, canReachLocalAPIEndpoint); previewed {
+	if previewed, port := PreviewAdoptOrConflict(ctx, "api", localPort, args, canReachLocalAPIEndpoint); previewed {
 		return port, nil
 	}
-	portfwd.PreviewClearRecordedPortForward(ctx, "api", portfwd.StateMatchesMCPTarget(state, expectedState), state.ProcessID, localPort)
-	portfwd.PreviewSweepDeadPortForwardsMatching(ctx, "api", args, localPort)
+	PreviewClearRecordedPortForward(ctx, "api", StateMatchesMCPTarget(state, expectedState), state.ProcessID, localPort)
+	PreviewSweepDeadPortForwardsMatching(ctx, "api", args, localPort)
 	apiDeployment := runtimeref.APIDeploymentName(result.Tenant)
 	ctx.Trace(fmt.Sprintf("open: port-forwarding service/%s if the check above finds the deployment present", apiDeployment))
 	return localPort, nil
 }
 
-func adoptForeignAPIPortForward(ctx core.Context, statePath string, expected portfwd.McpPortForwardState, expectedArgs []string, localPort int) (bool, error) {
-	pid, argv, ok := portfwd.FindLocalPortHolder(localPort)
+func adoptForeignAPIPortForward(ctx core.Context, statePath string, expected McpPortForwardState, expectedArgs []string, localPort int) (bool, error) {
+	pid, argv, ok := FindLocalPortHolder(localPort)
 	if !ok {
 		return false, fmt.Errorf("local API port %d is already in use", localPort)
 	}
-	if !portfwd.ArgvMatchesExpectedKubectlPortForward(argv, expectedArgs) {
-		return false, fmt.Errorf("local API port %d is already in use by %s", localPort, portfwd.FormatHolderForError(pid, argv))
+	if !ArgvMatchesExpectedKubectlPortForward(argv, expectedArgs) {
+		return false, fmt.Errorf("local API port %d is already in use by %s", localPort, FormatHolderForError(pid, argv))
 	}
 	if !canReachLocalAPIEndpoint(localPort) {
-		if portfwd.ReplaceStalePortForwardHolder(ctx, "api", pid, localPort) {
+		if ReplaceStalePortForwardHolder(ctx, "api", pid, localPort) {
 			return false, nil
 		}
-		return false, fmt.Errorf("local API port %d is held by a stale kubectl port-forward that could not be stopped: %s", localPort, portfwd.FormatHolderForError(pid, argv))
+		return false, fmt.Errorf("local API port %d is held by a stale kubectl port-forward that could not be stopped: %s", localPort, FormatHolderForError(pid, argv))
 	}
 	adopted := expected
 	adopted.ProcessID = pid
-	adopted.LogPath = portfwd.McpPortForwardLogPath(statePath)
-	portfwd.RotatePortForwardLogIfOversized(ctx, "api", adopted.LogPath)
-	if err := portfwd.SaveMCPPortForwardState(statePath, adopted); err != nil {
+	adopted.LogPath = McpPortForwardLogPath(statePath)
+	RotatePortForwardLogIfOversized(ctx, "api", adopted.LogPath)
+	if err := SaveMCPPortForwardState(statePath, adopted); err != nil {
 		return false, fmt.Errorf("adopt API port-forward (PID %d): %w", pid, err)
 	}
 	ctx.Trace(fmt.Sprintf("api: adopted existing kubectl port-forward on 127.0.0.1:%d (PID %d)", localPort, pid))
 	return true, nil
 }
 
-func startAPIPortForward(ctx core.Context, statePath string, expectedState portfwd.McpPortForwardState, args []string, localPort int) (int, error) {
-	logPath := portfwd.McpPortForwardLogPath(statePath)
+func startAPIPortForward(ctx core.Context, statePath string, expectedState McpPortForwardState, args []string, localPort int) (int, error) {
+	logPath := McpPortForwardLogPath(statePath)
 	expectedState.LogPath = logPath
-	process, err := portfwd.StartPortForwardWithBindRetry(ctx, "api", localPort, func() (*os.Process, error) {
-		logStart := portfwd.PortForwardLogSize(logPath)
-		p, err := portfwd.LaunchPortForwardProcessRetrying(func() (*os.Process, error) {
-			return portfwd.LaunchKubectl(logPath, args)
+	process, err := StartPortForwardWithBindRetry(ctx, "api", localPort, func() (*os.Process, error) {
+		logStart := PortForwardLogSize(logPath)
+		p, err := LaunchPortForwardProcessRetrying(func() (*os.Process, error) {
+			if err := ctx.OperationContext().Err(); err != nil {
+				return nil, err
+			}
+			return LaunchKubectl(logPath, args)
 		})
 		if err != nil {
 			return nil, err
 		}
 		expectedState.ProcessID = p.Pid
-		if err := portfwd.SaveMCPPortForwardState(statePath, expectedState); err != nil {
+		if err := SaveMCPPortForwardState(statePath, expectedState); err != nil {
 			return p, err
 		}
-		if err := waitForAPIPortForward(localPort, logPath, logStart); err != nil {
+		if err := waitForAPIPortForward(ctx.OperationContext(), localPort, logPath, logStart); err != nil {
 			return p, err
 		}
 		return p, nil
 	})
 	if err != nil {
-		portfwd.ReleaseUnreachablePortForward(ctx, "api", process, localPort, err)
+		ReleaseUnreachablePortForward(ctx, "api", process, localPort, err)
 		return 0, err
 	}
 	return localPort, nil
 }
 
 // logStart is where this attempt's output begins in logPath; the caller takes it before launching.
-func waitForAPIPortForward(localPort int, logPath string, logStart int64) error {
-	deadline := time.Now().Add(portfwd.McpPortForwardStartupTimeout)
+func waitForAPIPortForward(parent context.Context, localPort int, logPath string, logStart int64) error {
+	deadline := time.Now().Add(McpPortForwardStartupTimeout)
 	for time.Now().Before(deadline) {
+		if err := parent.Err(); err != nil {
+			return err
+		}
 		if canReachLocalAPIEndpoint(localPort) {
 			return nil
 		}
 		// kubectl exits on a failed listen, so report the conflict promptly for the bind retry.
-		if portfwd.PortForwardLogReportsListenConflict(logPath, logStart) {
-			return portfwd.ListenConflictError(localPort, logPath)
+		if PortForwardLogReportsListenConflict(logPath, logStart) {
+			return ListenConflictError(localPort, logPath)
 		}
-		time.Sleep(100 * time.Millisecond)
+		select {
+		case <-parent.Done():
+			return parent.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
 	}
 	if detail := apiPortForwardTimeoutDetail(logPath); detail != "" {
 		return fmt.Errorf("timed out waiting for API port-forward on 127.0.0.1:%d: %s; see %s", localPort, detail, logPath)
@@ -182,7 +192,7 @@ func kubectlAPIPortForwardArgs(result config.OpenResult, localPort int) []string
 }
 
 func apiPortForwardStatePath(tenant, environment string, dryRun bool) (string, error) {
-	return portfwd.PortForwardStatePath("api", tenant, environment, dryRun)
+	return PortForwardStatePath("api", tenant, environment, dryRun)
 }
 
 func canReachLocalAPIEndpoint(port int) bool {
@@ -199,7 +209,7 @@ func canReachLocalAPIEndpoint(port int) bool {
 }
 
 func apiPortForwardTimeoutDetail(logPath string) string {
-	detail := portfwd.McpPortForwardTimeoutDetail(logPath)
+	detail := McpPortForwardTimeoutDetail(logPath)
 	if detail == "" {
 		return ""
 	}

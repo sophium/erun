@@ -2,6 +2,7 @@ package core
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -19,6 +20,9 @@ type RegistryForwarder interface {
 }
 
 type Context struct {
+	// Parent cancels in-flight operations during desktop shutdown. CLI callers
+	// without a request lifetime use the background context.
+	Parent    context.Context
 	Logger    Logger
 	Verbosity int
 	DryRun    bool
@@ -49,6 +53,13 @@ type Context struct {
 	// MCPTool names the initiating MCP tool so platform calls are audited as MCP.
 	// Empty means not an MCP call.
 	MCPTool string
+}
+
+func (c Context) OperationContext() context.Context {
+	if c.Parent != nil {
+		return c.Parent
+	}
+	return context.Background()
 }
 
 // WriteResult emits v as the command's structured result.

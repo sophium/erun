@@ -184,6 +184,9 @@ func withDefaultRuntimeSessionDeps(deps erunUIDeps) erunUIDeps {
 		deps.ensureMCP = func(ctx context.Context, result config.OpenResult) error {
 			ctx, finish := deps.probes.begin(ctx)
 			defer finish()
+			if strings.TrimSpace(os.Getenv("ERUN_APP_CLI")) == "" {
+				return reconnectDesktop(ctx, result, nil)
+			}
 			return terminal.EnsureMCPViaOpenCommand(ctx, deps.resolveCLIPath(), result)
 		}
 	}
@@ -191,6 +194,9 @@ func withDefaultRuntimeSessionDeps(deps erunUIDeps) erunUIDeps {
 		deps.reconnectMCP = func(ctx context.Context, result config.OpenResult, onLine func(string)) error {
 			ctx, finish := deps.probes.begin(ctx)
 			defer finish()
+			if strings.TrimSpace(os.Getenv("ERUN_APP_CLI")) == "" {
+				return reconnectDesktop(ctx, result, onLine)
+			}
 			return terminal.RunOpenForReconnect(ctx, deps.resolveCLIPath(), result, onLine)
 		}
 	}
@@ -198,6 +204,9 @@ func withDefaultRuntimeSessionDeps(deps erunUIDeps) erunUIDeps {
 		deps.ensureSSHD = func(ctx context.Context, result config.OpenResult) error {
 			ctx, finish := deps.probes.begin(ctx)
 			defer finish()
+			if strings.TrimSpace(os.Getenv("ERUN_APP_CLI")) == "" {
+				return reconnectDesktop(ctx, result, nil)
+			}
 			return terminal.EnsureSSHDViaOpenCommand(ctx, deps.resolveCLIPath(), result)
 		}
 	}

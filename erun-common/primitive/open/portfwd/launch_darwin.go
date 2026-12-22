@@ -69,7 +69,7 @@ func startForward(cmd *exec.Cmd, logPath string) (*os.Process, error) {
 // Only the private socket path is passed to the executable. Kube credentials
 // and the calling shell's environment never enter a plist or process listing.
 func bootstrapForward(dir, socket, logPath string) error {
-	exe, err := os.Executable()
+	exe, err := helperExecutable()
 	if err != nil {
 		return err
 	}

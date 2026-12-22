@@ -142,14 +142,18 @@ func KubectlGetDeploymentArgs(contextName, namespace, name string) []string {
 
 // DeploymentPresent distinguishes "not there" from "unknown" so an unreadable cluster is never "absent".
 func DeploymentPresent(contextName, namespace, name string) (bool, error) {
-	if execmode.CurrentExecutionMode(kubectlDeploymentGetExecutionOperation) == execmode.ExecutionModeLibrary {
-		return libraryDeploymentPresent(contextName, namespace, name)
-	}
-	return defaultDeploymentPresent(contextName, namespace, name)
+	return DeploymentPresentContext(context.Background(), contextName, namespace, name)
 }
 
-func defaultDeploymentPresent(contextName, namespace, name string) (bool, error) {
-	output, err := core.Command("kubectl", KubectlGetDeploymentArgs(contextName, namespace, name)...).CombinedOutput()
+func DeploymentPresentContext(parent context.Context, contextName, namespace, name string) (bool, error) {
+	if execmode.CurrentExecutionMode(kubectlDeploymentGetExecutionOperation) == execmode.ExecutionModeLibrary {
+		return libraryDeploymentPresentContext(parent, contextName, namespace, name)
+	}
+	return defaultDeploymentPresent(parent, contextName, namespace, name)
+}
+
+func defaultDeploymentPresent(parent context.Context, contextName, namespace, name string) (bool, error) {
+	output, err := core.CommandContext(parent, "kubectl", KubectlGetDeploymentArgs(contextName, namespace, name)...).CombinedOutput()
 	if err == nil {
 		return true, nil
 	}
@@ -161,6 +165,9 @@ func defaultDeploymentPresent(contextName, namespace, name string) (bool, error)
 }
 
 func libraryDeploymentPresent(contextName, namespace, name string) (bool, error) {
+	return libraryDeploymentPresentContext(context.Background(), contextName, namespace, name)
+}
+func libraryDeploymentPresentContext(parent context.Context, contextName, namespace, name string) (bool, error) {
 	contextName = strings.TrimSpace(contextName)
 	namespace = strings.TrimSpace(namespace)
 	name = strings.TrimSpace(name)
@@ -168,7 +175,7 @@ func libraryDeploymentPresent(contextName, namespace, name string) (bool, error)
 	if err != nil {
 		return false, fmt.Errorf("failed to check deployment %q in namespace %q context %q: %w", name, namespace, contextName, err)
 	}
-	_, err = clientset.AppsV1().Deployments(namespace).Get(context.Background(), name, metav1.GetOptions{})
+	_, err = clientset.AppsV1().Deployments(namespace).Get(parent, name, metav1.GetOptions{})
 	if err == nil {
 		return true, nil
 	}
@@ -223,6 +230,9 @@ func resolveDeploymentWaitPollInterval() time.Duration {
 
 // LibraryWaitForDeploymentAvailable takes timeout in kubectl's --timeout duration format.
 func LibraryWaitForDeploymentAvailable(contextName, namespace, name, timeout string) error {
+	return LibraryWaitForDeploymentAvailableContext(context.Background(), contextName, namespace, name, timeout)
+}
+func LibraryWaitForDeploymentAvailableContext(parent context.Context, contextName, namespace, name, timeout string) error {
 	contextName = strings.TrimSpace(contextName)
 	namespace = strings.TrimSpace(namespace)
 	name = strings.TrimSpace(name)
@@ -239,7 +249,7 @@ func LibraryWaitForDeploymentAvailable(contextName, namespace, name, timeout str
 	interval := resolveDeploymentWaitPollInterval()
 	deadline := time.Now().Add(duration)
 	for {
-		deployment, err := deployments.Get(context.Background(), name, metav1.GetOptions{})
+		deployment, err := deployments.Get(parent, name, metav1.GetOptions{})
 		switch {
 		case err == nil && deploymentConditionAvailable(deployment):
 			return nil
@@ -249,7 +259,11 @@ func LibraryWaitForDeploymentAvailable(contextName, namespace, name, timeout str
 		if time.Now().After(deadline) {
 			return fmt.Errorf("timed out waiting for deployment %q in namespace %q context %q to report condition Available after %s", name, namespace, contextName, duration)
 		}
-		time.Sleep(interval)
+		select {
+		case <-parent.Done():
+			return parent.Err()
+		case <-time.After(interval):
+		}
 	}
 }
 

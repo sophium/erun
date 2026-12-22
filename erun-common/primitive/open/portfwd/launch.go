@@ -5,12 +5,28 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/sophium/erun/erun-common/infra/kube"
 
 	"github.com/sophium/erun/erun-common/base/core"
 )
+
+// The desktop selects the companion CLI before starting the application.
+// Never use the GUI bundle itself as a long-lived listener or launchd job.
+var helperExecutable = os.Executable
+
+// ConfigureDesktopHelper must be called once before any forward is read or started.
+func ConfigureDesktopHelper(resolve func() string) {
+	helperExecutable = func() (string, error) {
+		path, err := exec.LookPath(resolve())
+		if err != nil {
+			return "", err
+		}
+		return filepath.EvalSymlinks(path)
+	}
+}
 
 // LaunchKubectl starts a shared listener and returns the PID used by the forward record.
 func LaunchKubectl(logPath string, args []string) (*os.Process, error) {
@@ -22,7 +38,7 @@ func LaunchKubectl(logPath string, args []string) (*os.Process, error) {
 		_ = logFile.Close()
 	}()
 
-	exe, err := os.Executable()
+	exe, err := helperExecutable()
 	if err != nil {
 		return nil, err
 	}
@@ -40,6 +56,9 @@ func startDetached(cmd *exec.Cmd) (*os.Process, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
+	// The desktop can outlive a detached listener. Reap direct children when
+	// they end. A launchd-owned process never passes through startDetached.
+	go func() { _ = cmd.Wait() }()
 	return cmd.Process, nil
 }
 

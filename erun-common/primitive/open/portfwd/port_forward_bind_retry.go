@@ -26,6 +26,9 @@ var errPortForwardListenConflict = errors.New("the local port could not be bound
 // safe to repeat; the last started process is returned so the caller can release it.
 func StartPortForwardWithBindRetry(ctx core.Context, kind string, localPort int, attempt func() (*os.Process, error)) (*os.Process, error) {
 	for try := 1; ; try++ {
+		if err := ctx.OperationContext().Err(); err != nil {
+			return nil, err
+		}
 		process, err := attempt()
 		if err == nil {
 			return process, nil

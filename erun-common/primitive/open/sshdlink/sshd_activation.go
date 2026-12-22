@@ -9,7 +9,9 @@ import (
 
 	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/core"
+	"github.com/sophium/erun/erun-common/base/model"
 	"github.com/sophium/erun/erun-common/base/seam/runtimepod"
+	"github.com/sophium/erun/erun-common/infra/cloud/runtimewait"
 	"github.com/sophium/erun/erun-common/infra/cloud/shelllaunch"
 	"github.com/sophium/erun/erun-common/infra/kube"
 	"github.com/sophium/erun/erun-common/primitive/open/podwait"
@@ -49,6 +51,17 @@ func SyncRemoteSSHDKey(ctx core.Context, result config.OpenResult, runRemoteComm
 			return "", fmt.Errorf("sync remote authorized_keys from %s: %w%s", publicKeyPath, err, formatRemoteCommandStderr(output.Stderr))
 		}
 		ctx.Trace("runtime pod/container was not ready while syncing SSH authorized_keys; waiting for deployment and retrying")
+		if ctx.Parent != nil {
+			if err := runtimewait.TraceAndWaitForRuntime(ctx, req); err != nil {
+				return "", err
+			}
+			select {
+			case <-ctx.Parent.Done():
+				return "", ctx.Parent.Err()
+			case <-time.After(sshdRemoteExecRetryDelay):
+			}
+			continue
+		}
 		if waitErr := waitForSSHDRemoteDeployment(req); waitErr != nil {
 			return "", fmt.Errorf("wait for runtime deployment after SSH authorized_keys sync failed: %w", waitErr)
 		}
@@ -115,4 +128,15 @@ func formatRemoteCommandStderr(stderr string) string {
 		return ""
 	}
 	return ": " + stderr
+}
+
+// Activate validates and provisions an enabled SSH target before binding it.
+func Activate(ctx core.Context, result config.OpenResult, runRemoteCommand runtimepod.RemoteCommandRunnerFunc) (model.SSHConnectionInfo, error) {
+	if err := sshdsetup.ValidateSSHDTarget(result); err != nil {
+		return model.SSHConnectionInfo{}, err
+	}
+	if _, err := SyncRemoteSSHDKey(ctx, result, runRemoteCommand); err != nil {
+		return model.SSHConnectionInfo{}, err
+	}
+	return EnsureSSHDPortForward(ctx, result)
 }

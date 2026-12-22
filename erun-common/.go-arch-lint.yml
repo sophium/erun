@@ -5,6 +5,8 @@ allow:
   deepScan: false
 
 vendors:
+  github-com-shirou-gopsutil-v4:
+    in: ["github.com/shirou/gopsutil/v4", "github.com/shirou/gopsutil/v4/**"]
   cgo:
     in: ["C"]
   github-com-adrg-xdg:
@@ -360,6 +362,10 @@ components:
     in: "primitive/open/appsession"
   primitive-open-inittarget:
     in: "primitive/open/inittarget"
+  primitive-open-portfwd:
+    in: "primitive/open/portfwd"
+  primitive-open-sshdlink:
+    in: "primitive/open/sshdlink"
   primitive-open-podwait:
     in: "primitive/open/podwait"
   primitive-open-resolve:
@@ -1754,6 +1760,34 @@ deps:
       - base-seam-bootstrap
       - primitive-open-resolve
       - primitive-shared-opentarget
+  primitive-open-portfwd:
+    mayDependOn:
+      - infra-mcp
+      - base-model
+      - base-config-localports
+      - base-config-runtimetarget
+      - infra-kube
+      - primitive-open-runtimeref
+      - base-config
+      - base-core
+    canUse:
+      - github-com-shirou-gopsutil-v4
+  primitive-open-sshdlink:
+    mayDependOn:
+      - infra-cloud-runtimewait
+      - primitive-open-portfwd
+      - base-config-runtimetarget
+      - base-config-localports
+      - base-config-sshconfig
+      - primitive-open-sshconn
+      - base-config
+      - base-seam-runtimepod
+      - infra-cloud-shelllaunch
+      - infra-kube
+      - primitive-open-podwait
+      - primitive-open-sshdsetup
+      - base-model
+      - base-core
   primitive-open-podwait:
     mayDependOn:
       - primitive-deploy-observe

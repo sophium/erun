@@ -71,7 +71,7 @@ func RefreshHostAWSCredentials(ctx core.Context, store config.CloudReadStore, re
 		return model.HostCredentialsRefresh{}, fmt.Errorf("export host credentials for %s: %w (run `erun cloud login --alias %s` if the SSO session lapsed)", provider.Alias, err, provider.Alias)
 	}
 	refresh.Expiration = credentials.Expiration
-	if err := writeHostAWSCredentials(req, script, renderHostAWSCredentialsProfile(credentials, region)); err != nil {
+	if err := writeHostAWSCredentials(ctx.OperationContext(), req, script, renderHostAWSCredentialsProfile(credentials, region)); err != nil {
 		return model.HostCredentialsRefresh{}, err
 	}
 	return refresh, nil
@@ -122,9 +122,9 @@ func hostAWSCredentialsWriteArgs(req config.ShellLaunchParams, script string) []
 	return append(args, "deployment/"+runtimetarget.RuntimeReleaseName(req.Tenant), "--", "/bin/sh", "-lc", script)
 }
 
-func writeHostAWSCredentials(req config.ShellLaunchParams, script, payload string) error {
+func writeHostAWSCredentials(parent context.Context, req config.ShellLaunchParams, script, payload string) error {
 	var output, stderr bytes.Buffer
-	if err := kube.LibraryExecInDeploymentStreams(context.Background(), req.KubernetesContext, req.Namespace,
+	if err := kube.LibraryExecInDeploymentStreams(parent, req.KubernetesContext, req.Namespace,
 		runtimetarget.RuntimeReleaseName(req.Tenant), "", []string{"/bin/sh", "-lc", script}, strings.NewReader(payload), &output, &stderr, false); err != nil {
 		if message := strings.TrimSpace(stderr.String()); message != "" {
 			return fmt.Errorf("write host credentials into %s: %w: %s", runtimetarget.RuntimeReleaseName(req.Tenant), err, message)

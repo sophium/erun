@@ -9,7 +9,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/sophium/erun/cmd/shared/portfwd"
+	"github.com/sophium/erun/erun-common/primitive/open/portfwd"
 
 	"github.com/sophium/erun/cmd"
 	"github.com/sophium/erun/erun-common/base/core"

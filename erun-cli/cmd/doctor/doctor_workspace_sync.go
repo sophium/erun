@@ -5,12 +5,12 @@ import (
 	"strings"
 
 	"github.com/sophium/erun/cmd/shared/prompt"
-	"github.com/sophium/erun/cmd/shared/sshdlink"
 	"github.com/sophium/erun/cmd/shared/textfmt"
 	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/infra/kube"
 	"github.com/sophium/erun/erun-common/primitive/open/sshconn"
+	"github.com/sophium/erun/erun-common/primitive/open/sshdlink"
 )
 
 // runWorkspaceSyncDoctor diagnoses and optionally repairs a remote-agent env's host-side

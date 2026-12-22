@@ -1,10 +1,10 @@
 package deploynotice
 
 import (
-	"github.com/sophium/erun/cmd/shared/portfwd"
 	"github.com/sophium/erun/erun-common/base/config/runtimetarget"
 	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/seam/helmdeploy"
+	"github.com/sophium/erun/erun-common/primitive/open/portfwd"
 )
 
 // NoticeStaleRuntimePortForwards warns when a rollout left local port-forwards bound to the

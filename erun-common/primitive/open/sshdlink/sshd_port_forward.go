@@ -1,6 +1,7 @@
 package sshdlink
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -9,12 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sophium/erun/cmd/shared/portfwd"
 	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/config/localports"
 	"github.com/sophium/erun/erun-common/base/config/runtimetarget"
 	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/model"
+	"github.com/sophium/erun/erun-common/primitive/open/portfwd"
 	"github.com/sophium/erun/erun-common/primitive/open/sshconn"
 )
 
@@ -134,6 +135,9 @@ func startSSHDPortForward(ctx core.Context, statePath string, expectedState sshd
 	process, err := portfwd.StartPortForwardWithBindRetry(ctx, "sshd", info.Port, func() (*os.Process, error) {
 		logStart := portfwd.PortForwardLogSize(logPath)
 		p, err := portfwd.LaunchPortForwardProcessRetrying(func() (*os.Process, error) {
+			if err := ctx.OperationContext().Err(); err != nil {
+				return nil, err
+			}
 			return portfwd.LaunchKubectl(logPath, args)
 		})
 		if err != nil {
@@ -143,7 +147,7 @@ func startSSHDPortForward(ctx core.Context, statePath string, expectedState sshd
 		if err := saveSSHDPortForwardState(statePath, expectedState); err != nil {
 			return p, err
 		}
-		if err := waitForSSHDPortForward(info.Port, logPath, logStart); err != nil {
+		if err := waitForSSHDPortForward(ctx.OperationContext(), info.Port, logPath, logStart); err != nil {
 			return p, err
 		}
 		return p, nil
@@ -156,9 +160,12 @@ func startSSHDPortForward(ctx core.Context, statePath string, expectedState sshd
 }
 
 // logStart must be taken by the caller before launching kubectl.
-func waitForSSHDPortForward(port int, logPath string, logStart int64) error {
+func waitForSSHDPortForward(parent context.Context, port int, logPath string, logStart int64) error {
 	deadline := time.Now().Add(sshdPortForwardStartupTimeout)
 	for time.Now().Before(deadline) {
+		if err := parent.Err(); err != nil {
+			return err
+		}
 		if canReachLocalSSHEndpoint(port) {
 			return nil
 		}
@@ -166,7 +173,11 @@ func waitForSSHDPortForward(port int, logPath string, logStart int64) error {
 		if portfwd.PortForwardLogReportsListenConflict(logPath, logStart) {
 			return portfwd.ListenConflictError(port, logPath)
 		}
-		time.Sleep(100 * time.Millisecond)
+		select {
+		case <-parent.Done():
+			return parent.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
 	}
 
 	return fmt.Errorf("timed out waiting for SSH port-forward on 127.0.0.1:%d; see %s", port, logPath)

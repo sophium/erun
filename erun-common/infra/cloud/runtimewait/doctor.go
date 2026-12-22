@@ -24,7 +24,7 @@ func TraceAndWaitForRuntime(ctx core.Context, req config.ShellLaunchParams) erro
 		return nil
 	}
 	if execmode.CurrentExecutionMode(kube.KubectlDeploymentWaitExecutionOperation) == execmode.ExecutionModeLibrary {
-		if err := kube.LibraryWaitForDeploymentAvailable(req.KubernetesContext, req.Namespace, runtimetarget.RuntimeReleaseName(req.Tenant), DefaultShellLaunchWaitTimeout); err != nil {
+		if err := kube.LibraryWaitForDeploymentAvailableContext(ctx.OperationContext(), req.KubernetesContext, req.Namespace, runtimetarget.RuntimeReleaseName(req.Tenant), DefaultShellLaunchWaitTimeout); err != nil {
 			// The diagnostics match kubectl stderr text, which client-go errors never produce.
 			return err
 		}

@@ -2,7 +2,6 @@ package portfwd
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -69,7 +68,7 @@ type kubectlPortForwardArgv struct {
 // parseKubectlPortForwardArgv accepts any binary whose basename starts with "kubectl", so versioned launchers adopt.
 func parseKubectlPortForwardArgv(argv []string) (kubectlPortForwardArgv, bool) {
 	if len(argv) > 1 && argv[1] == ForwardHelper {
-		exe, err := os.Executable()
+		exe, err := helperExecutable()
 		if err != nil || filepath.Clean(argv[0]) != filepath.Clean(exe) {
 			return kubectlPortForwardArgv{}, false
 		}
