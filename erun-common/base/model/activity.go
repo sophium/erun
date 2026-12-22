@@ -78,3 +78,23 @@ type EnvironmentIdleStatus struct {
 	SecondsUntilForcedStop int64  `json:"secondsUntilForcedStop,omitempty"`
 	GracePeriodSeconds     int64  `json:"gracePeriodSeconds,omitempty"`
 }
+
+type SSHProxyParams struct {
+	Tenant           string
+	Environment      string
+	ListenAddress    string
+	TargetAddress    string
+	IdleTrafficBytes int64
+}
+
+// StopReadyJSON preserves the record-stop --state-stdin wire format.
+type StopReadyJSON struct {
+	StopEligible     bool                    `json:"stopEligible"`
+	BlockedReason    string                  `json:"blockedReason,omitempty"`
+	Action           string                  `json:"action"`
+	PendingSince     string                  `json:"pendingSince,omitempty"`
+	SecondsRemaining int64                   `json:"secondsRemaining"`
+	GraceSeconds     int64                   `json:"graceSeconds"`
+	ReasonSummary    string                  `json:"reasonSummary,omitempty"`
+	PendingState     *EnvironmentStopPending `json:"pendingState,omitempty"`
+}

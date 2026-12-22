@@ -210,7 +210,7 @@ func loadPendingForRecord(stdin io.Reader, stateStdin bool, tenant, environment 
 		if len(strings.TrimSpace(string(body))) == 0 {
 			return model.EnvironmentStopPending{}, false, nil
 		}
-		var payload podruntime.StopReadyJSON
+		var payload model.StopReadyJSON
 		if err := json.Unmarshal(body, &payload); err != nil {
 			return model.EnvironmentStopPending{}, false, fmt.Errorf("parse --state-stdin: %w", err)
 		}

@@ -35,7 +35,7 @@ func CheckActivityStop(status model.EnvironmentIdleStatus, tenant, environment, 
 
 // On Fire the pending file is already cleared, so this payload is how record-stop recovers it.
 func emitStopReadyJSON(stdout io.Writer, status model.EnvironmentIdleStatus, result model.MaybeArmOrFireIdleStopResult) error {
-	payload := StopReadyJSON{
+	payload := model.StopReadyJSON{
 		StopEligible:     status.StopEligible,
 		BlockedReason:    strings.TrimSpace(status.StopBlockedReason),
 		Action:           result.Action,
@@ -68,18 +68,6 @@ func stopReadyExitForAction(status model.EnvironmentIdleStatus, result model.May
 		}
 		return fmt.Errorf("environment is not idle")
 	}
-}
-
-// StopReadyJSON preserves the record-stop --state-stdin wire format.
-type StopReadyJSON struct {
-	StopEligible     bool                          `json:"stopEligible"`
-	BlockedReason    string                        `json:"blockedReason,omitempty"`
-	Action           string                        `json:"action"`
-	PendingSince     string                        `json:"pendingSince,omitempty"`
-	SecondsRemaining int64                         `json:"secondsRemaining"`
-	GraceSeconds     int64                         `json:"graceSeconds"`
-	ReasonSummary    string                        `json:"reasonSummary,omitempty"`
-	PendingState     *model.EnvironmentStopPending `json:"pendingState,omitempty"`
 }
 
 // BuildStopHistoryEntry preserves the policy and markers from the armed state.

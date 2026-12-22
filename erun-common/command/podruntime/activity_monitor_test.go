@@ -79,7 +79,7 @@ func TestMonitorFireRetainsArmedState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var decision StopReadyJSON
+	var decision model.StopReadyJSON
 	if err := json.Unmarshal(buf.Bytes(), &decision); err != nil {
 		t.Fatal(err)
 	}
