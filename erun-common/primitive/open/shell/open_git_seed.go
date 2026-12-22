@@ -16,6 +16,7 @@ import (
 	configpkg "github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/config/runtimetarget"
 	"github.com/sophium/erun/erun-common/base/core"
+	"github.com/sophium/erun/erun-common/infra/gitx"
 	"github.com/sophium/erun/erun-common/infra/kube"
 )
 
@@ -69,12 +70,14 @@ func RemoteShellGitSeedScriptLines(workdir, gitHost, gitUser, gitRepo, knownHost
 }
 
 func resolveGitRemote(repoPath string) (string, string, string, error) {
-	output, err := core.Command("git", "-C", repoPath, "remote", "get-url", "origin").Output()
-	if err != nil {
-		return "", "", "", err
+	remote, handled := gitx.LocalOrigin(repoPath)
+	if !handled {
+		output, err := core.Command("git", "-C", repoPath, "remote", "get-url", "origin").Output()
+		if err != nil {
+			return "", "", "", err
+		}
+		remote = strings.TrimSpace(string(output))
 	}
-
-	remote := strings.TrimSpace(string(output))
 	switch {
 	case strings.HasPrefix(remote, "git@"):
 		hostRepo := strings.TrimPrefix(remote, "git@")

@@ -47,6 +47,9 @@ func ResolveBranchUpstreamCandidate(ctx core.Context, dir, branch string) (strin
 func gitUpstreamRef(ctx core.Context, dir, branch string) (string, bool) {
 	ref := branch + "@{u}"
 	ctx.TraceCommand("", "git", "-C", dir, "rev-parse", "--abbrev-ref", ref)
+	if upstream, ok := gitx.LocalTrackingBranch(dir, branch); ok {
+		return upstream, true
+	}
 	output, err := core.Command("git", "-C", dir, "rev-parse", "--abbrev-ref", ref).Output()
 	if err != nil {
 		return "", false

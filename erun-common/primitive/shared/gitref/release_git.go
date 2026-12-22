@@ -13,6 +13,9 @@ import (
 
 func GitShortCommitOf(ctx core.Context, projectRoot, commit string) (string, error) {
 	ctx.TraceCommand("", "git", "-C", projectRoot, "rev-parse", "--short", commit)
+	if short, ok := gitx.LocalShortCommit(projectRoot, commit); ok {
+		return short, nil
+	}
 	output, err := core.Command("git", "-C", projectRoot, "rev-parse", "--short", commit).Output()
 	if err != nil {
 		if stderr := core.StderrFromExitError(err); stderr != "" {

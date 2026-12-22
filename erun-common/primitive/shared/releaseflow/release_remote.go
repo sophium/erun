@@ -60,6 +60,9 @@ func releaseBaseBranchAhead(projectRoot, branch string, runGit gitcmd.GitCommand
 	if err := runGit(projectRoot, io.Discard, io.Discard, "fetch", "origin", branch); err != nil {
 		return 0, false
 	}
+	if n, ok := gitx.LocalAhead(projectRoot, "HEAD", "FETCH_HEAD"); ok {
+		return n, true
+	}
 	output, err := core.Command("git", "-C", projectRoot, "rev-list", "--count", "HEAD..FETCH_HEAD").Output()
 	if err != nil {
 		return 0, false
@@ -293,6 +296,9 @@ func moveReleaseTagOnto(ctx core.Context, projectRoot string, runGit gitcmd.GitC
 
 // gitIsAncestorOfHead is false once a rebase replayed the commit under a new sha.
 func gitIsAncestorOfHead(projectRoot, commit string) (bool, error) {
+	if yes, ok := gitx.LocalAncestor(projectRoot, commit, "HEAD"); ok {
+		return yes, nil
+	}
 	err := core.Command("git", "-C", projectRoot, "merge-base", "--is-ancestor", commit, "HEAD").Run()
 	if err == nil {
 		return true, nil
@@ -305,6 +311,9 @@ func gitIsAncestorOfHead(projectRoot, commit string) (bool, error) {
 }
 
 func GitCommitSubject(projectRoot, commit string) (string, error) {
+	if subject, ok := gitx.LocalSubject(projectRoot, commit, false); ok {
+		return subject, nil
+	}
 	output, err := core.Command("git", "-C", projectRoot, "show", "-s", "--format=%s", commit).Output()
 	if err != nil {
 		if stderr := core.StderrFromExitError(err); stderr != "" {
@@ -318,6 +327,15 @@ func GitCommitSubject(projectRoot, commit string) (string, error) {
 // FindCommitsBySubjectInRange returns exact subject matches in revRange, newest first;
 // the caller handles more than one.
 func FindCommitsBySubjectInRange(projectRoot, revRange, subject string) ([]string, error) {
+	if entries, ok := gitx.LocalRange(projectRoot, revRange); ok {
+		var matches []string
+		for _, entry := range entries {
+			if entry.Subject == subject {
+				matches = append(matches, entry.Hash)
+			}
+		}
+		return matches, nil
+	}
 	output, err := core.Command("git", "-C", projectRoot, "log", "--format=%H%x01%s", revRange).Output()
 	if err != nil {
 		if stderr := core.StderrFromExitError(err); stderr != "" {
@@ -336,6 +354,9 @@ func FindCommitsBySubjectInRange(projectRoot, revRange, subject string) ([]strin
 }
 
 func GitTagAnnotationSubject(projectRoot, tag string) (string, error) {
+	if subject, ok := gitx.LocalSubject(projectRoot, tag, true); ok {
+		return subject, nil
+	}
 	output, err := core.Command("git", "-C", projectRoot, "for-each-ref", "--format=%(contents:subject)", "refs/tags/"+tag).Output()
 	if err != nil {
 		if stderr := core.StderrFromExitError(err); stderr != "" {

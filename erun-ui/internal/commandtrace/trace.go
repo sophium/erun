@@ -2,7 +2,6 @@ package commandtrace
 
 import (
 	"log"
-	"path/filepath"
 	"sync"
 
 	"github.com/sophium/erun/erun-common/base/core"
@@ -24,25 +23,4 @@ func InDirectory(dir, name string, args ...string) {
 	log.Printf("trace: %s", line)
 }
 
-// Shell programs can contain literal credentials even when no flag names
-// identify them. Keep the executable and flags, never the script or its data.
-func preview(dir, name string, args []string) string {
-	redacted := core.RedactRawCommandArgs(args)
-	for i, arg := range args {
-		if arg != "-c" && arg != "-lc" && arg != "-ilc" {
-			continue
-		}
-		shell := name
-		if i > 0 {
-			shell = args[i-1]
-		}
-		switch filepath.Base(shell) {
-		case "sh", "bash", "zsh", "fish", "dash", "ksh":
-			if i+1 < len(args) {
-				redacted = append(redacted[:i+1], "<redacted>")
-			}
-			return core.FormatShellCommand(dir, name, redacted...)
-		}
-	}
-	return core.FormatShellCommand(dir, name, redacted...)
-}
+func preview(dir, name string, args []string) string { return core.CommandPreview(dir, name, args) }

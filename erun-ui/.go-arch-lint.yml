@@ -88,8 +88,10 @@ deps:
       - github-com-sophium-erun-erun-common
   internal-envops:
     mayDependOn:
+      - internal-commandtrace
       - internal-uimodel
     canUse:
+      - cgo
       - github-com-adrg-xdg
       - github-com-sophium-erun-erun-common
   internal-investigate:

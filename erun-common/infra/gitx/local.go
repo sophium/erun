@@ -2,6 +2,7 @@ package gitx
 
 import (
 	"errors"
+	"io"
 	"os"
 	"strings"
 
@@ -65,6 +66,9 @@ func LocalRevision(dir, ref string) (value string, found, handled bool) {
 	}
 	plain := strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(ref, "^{tree}"), "^{commit}"), "^{}")
 	if plain != "HEAD" && plain == ref && !strings.ContainsAny(ref, "~^") && !plumbing.IsHash(ref) {
+		if commit := localCommit(repo, ref); commit != nil {
+			return commit.Hash.String(), true, true
+		}
 		return "", false, false
 	}
 	hash, err := repo.ResolveRevision(plumbing.Revision(plain))
@@ -112,43 +116,11 @@ func LocalMergeBase(dir, a, b string) (string, bool) {
 // LocalAhead counts commits reachable from tip but not base. Never treat a
 // failed or incomplete traversal as evidence that a clone is safe to remove.
 func LocalAhead(dir, base, tip string) (int, bool) {
-	repo, ok := LocalRepository(dir)
+	repo, ok := historyRepository(dir)
 	if !ok {
 		return 0, false
 	}
-	if shallow, err := repo.Storer.Shallow(); err != nil || len(shallow) > 0 {
-		return 0, false
-	}
-	resolve := func(name string) *object.Commit {
-		if name == "HEAD" {
-			head, err := repo.Head()
-			if err != nil {
-				return nil
-			}
-			commit, _ := repo.CommitObject(head.Hash())
-			return commit
-		}
-		var found *object.Commit
-		for _, prefix := range []string{"refs/heads/", "refs/remotes/", "refs/tags/", "refs/"} {
-			refName := plumbing.ReferenceName(prefix + name)
-			if refName.Validate() != nil {
-				continue
-			}
-			ref, err := repo.Reference(refName, true)
-			if errors.Is(err, plumbing.ErrReferenceNotFound) {
-				continue
-			}
-			if err != nil || found != nil || ref.Name().IsTag() {
-				return nil
-			}
-			found, err = repo.CommitObject(ref.Hash())
-			if err != nil {
-				return nil
-			}
-		}
-		return found
-	}
-	left, right := resolve(base), resolve(tip)
+	left, right := localCommit(repo, base), localCommit(repo, tip)
 	if left == nil || right == nil {
 		return 0, false
 	}
@@ -166,4 +138,72 @@ func LocalAhead(dir, base, tip string) (int, bool) {
 	count := 0
 	err = object.NewCommitPreorderIter(right, excluded, nil).ForEach(func(*object.Commit) error { count++; return nil })
 	return count, err == nil
+}
+func localCommit(repo *git.Repository, name string) *object.Commit {
+	if name == "FETCH_HEAD" {
+		return fetchedCommit(repo)
+	}
+	if plumbing.IsHash(name) {
+		c, _ := repo.CommitObject(plumbing.NewHash(name))
+		return c
+	}
+	if name == "HEAD" {
+		head, err := repo.Head()
+		if err != nil {
+			return nil
+		}
+		commit, _ := repo.CommitObject(head.Hash())
+		return commit
+	}
+	var found *object.Commit
+	for _, prefix := range []string{"refs/heads/", "refs/remotes/", "refs/tags/", "refs/"} {
+		refName := plumbing.ReferenceName(prefix + name)
+		if refName.Validate() != nil {
+			continue
+		}
+		ref, err := repo.Reference(refName, true)
+		if errors.Is(err, plumbing.ErrReferenceNotFound) {
+			continue
+		}
+		if err != nil || found != nil || ref.Name().IsTag() {
+			return nil
+		}
+		found, err = repo.CommitObject(ref.Hash())
+		if err != nil {
+			return nil
+		}
+	}
+	return found
+}
+
+func historyRepository(dir string) (*git.Repository, bool) {
+	repo, ok := LocalRepository(dir)
+	if !ok {
+		return nil, false
+	}
+	if shallow, err := repo.Storer.Shallow(); err != nil || len(shallow) > 0 {
+		return nil, false
+	}
+	storage, ok := repo.Storer.(*filesystem.Storage)
+	if !ok {
+		return nil, false
+	}
+	if _, err := storage.Filesystem().Stat("info/grafts"); !os.IsNotExist(err) {
+		return nil, false
+	}
+	refs, err := repo.References()
+	if err != nil {
+		return nil, false
+	}
+	defer refs.Close()
+	for {
+		ref, err := refs.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil || strings.HasPrefix(ref.Name().String(), "refs/replace/") {
+			return nil, false
+		}
+	}
+	return repo, true
 }

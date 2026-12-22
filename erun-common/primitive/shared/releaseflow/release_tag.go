@@ -10,6 +10,7 @@ import (
 	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/model"
 	"github.com/sophium/erun/erun-common/base/seam/gitcmd"
+	"github.com/sophium/erun/erun-common/infra/gitx"
 	"github.com/sophium/erun/erun-common/primitive/shared/gitref"
 )
 
@@ -85,6 +86,9 @@ func releaseBaseBranchIncorporates(projectRoot, branch, commit string, runGit gi
 	}
 	if err := runGit(projectRoot, io.Discard, io.Discard, "fetch", "origin", branch); err != nil {
 		return false, false
+	}
+	if yes, ok := gitx.LocalAncestor(projectRoot, commit, "FETCH_HEAD"); ok {
+		return yes, true
 	}
 	err := core.Command("git", "-C", projectRoot, "merge-base", "--is-ancestor", commit, "FETCH_HEAD").Run()
 	if err == nil {

@@ -7,6 +7,8 @@ import (
 
 func TestPreviewRedactsProgramsAndSecrets(t *testing.T) {
 	for _, args := range [][]string{
+		{"fetch", "https://user:private-data@example.org/project?key=private-data"},
+		{"-c", "http.extraHeader=Authorization: Bearer private-data"},
 		{"--token", "private-data", "get", "pods"},
 		{"--password=private-data"},
 		{"exec", "-c", "devops", "--", "/bin/sh", "-lc", "echo private-data", "private-data"},

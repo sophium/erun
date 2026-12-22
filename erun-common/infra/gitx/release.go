@@ -32,6 +32,9 @@ func GitCurrentBranch(ctx core.Context, projectRoot string) (string, error) {
 
 func GitShortCommit(ctx core.Context, projectRoot string) (string, error) {
 	ctx.TraceCommand("", "git", "-C", projectRoot, "rev-parse", "--short", "HEAD")
+	if short, ok := LocalShortCommit(projectRoot, "HEAD"); ok {
+		return short, nil
+	}
 	output, err := core.Command("git", "-C", projectRoot, "rev-parse", "--short", "HEAD").Output()
 	if err != nil {
 		if stderr := core.StderrFromExitError(err); stderr != "" {
@@ -96,6 +99,11 @@ func gitCommandEnv(dir string) []string {
 }
 
 func gitConfigValue(dir, key string) string {
+	if section, option, ok := strings.Cut(key, "."); ok {
+		if value, handled := localOption(dir, section, option); handled {
+			return value
+		}
+	}
 	cmd := core.Command("git", "config", "--get", key)
 	cmd.Dir = dir
 	output, err := cmd.Output()

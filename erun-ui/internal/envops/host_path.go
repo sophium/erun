@@ -15,6 +15,7 @@ import (
 	"github.com/sophium/erun/erun-common/command/workspace"
 	"github.com/sophium/erun/erun-common/infra/cloud/shelllaunch"
 	"github.com/sophium/erun/erun-common/primitive/open/runtimeref"
+	"github.com/sophium/erun/erun-ui/internal/commandtrace"
 	"github.com/sophium/erun/erun-ui/internal/uimodel"
 )
 
@@ -51,6 +52,10 @@ func hostRevealCommand(goos, target string) (string, []string, error) {
 // LaunchHostOpenerDetached is the production LaunchHostOpener seam. Release lets
 // the opener outlive this process.
 func LaunchHostOpenerDetached(executable string, args []string) error {
+	commandtrace.Command(executable, args...)
+	if handled, err := nativeHostOpen(executable, args); handled {
+		return err
+	}
 	cmd := exec.Command(executable, args...)
 	core.HideConsoleWindow(cmd)
 	if err := cmd.Start(); err != nil {
