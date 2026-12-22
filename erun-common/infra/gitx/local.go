@@ -25,6 +25,9 @@ func LocalRepository(dir string) (*git.Repository, bool) {
 		}
 	}
 	repo, err := git.PlainOpenWithOptions(dir, &git.PlainOpenOptions{DetectDotGit: true, EnableDotGitCommonDir: true})
+	if errors.Is(err, git.ErrUnsupportedExtensionRepositoryFormatVersion) || errors.Is(err, git.ErrUnknownExtension) {
+		repo, err = openWorktreeConfig(dir)
+	}
 	if err != nil {
 		return nil, false
 	}

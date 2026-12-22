@@ -87,7 +87,7 @@ func LocalTrackedClean(dir string) (clean, handled bool) {
 	}
 	defer root.Close()
 	checked := map[string]bool{}
-	lfRules := false
+	lfRules := map[string]bool{}
 	for _, entry := range idx.Entries {
 		if entry.Stage != 0 || entry.SkipWorktree || entry.IntentToAdd || entry.Mode != filemode.Regular && entry.Mode != filemode.Executable && entry.Mode != filemode.Symlink {
 			return false, false
@@ -111,7 +111,7 @@ func LocalTrackedClean(dir string) (clean, handled bool) {
 					if len(fields) != 3 || fields[1] != "text" || fields[2] != "eol=lf" {
 						return false, false
 					}
-					lfRules = true
+					lfRules[parent] = true
 				}
 			}
 			checked[parent] = true
@@ -170,7 +170,15 @@ func LocalTrackedClean(dir string) (clean, handled bool) {
 		}
 		if h.Sum() != entry.Hash {
 			// A different byte stream may normalize to the indexed LF text.
-			return false, !lfRules
+			for parent := filepath.Dir(name); ; parent = filepath.Dir(parent) {
+				if lfRules[parent] {
+					return false, false
+				}
+				if parent == filepath.Dir(parent) {
+					break
+				}
+			}
+			return false, true
 		}
 	}
 	return true, true

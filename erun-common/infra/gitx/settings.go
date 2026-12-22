@@ -22,7 +22,7 @@ func localSettings(dir string) ([]*format.Config, bool) {
 		return nil, false
 	}
 	local, err := repo.Config()
-	if err != nil || local.Raw.Section("extensions").HasOption("worktreeConfig") {
+	if err != nil {
 		return nil, false
 	}
 	var paths []string
@@ -50,7 +50,27 @@ func localSettings(dir string) ([]*format.Config, bool) {
 		paths = append(paths, filepath.Join(xdg, "git", "config"), filepath.Join(home, ".gitconfig"))
 	}
 	var sources []*format.Config
+	// An empty slot represents the already parsed repository config.
+	paths = append(paths, "")
+	ext := local.Raw.Section("extensions")
+	if ext.HasOption("worktreeConfig") {
+		switch strings.ToLower(ext.Option("worktreeConfig")) {
+		case "true", "1", "on", "yes":
+			gitDir, ok := LocalGitDir(dir)
+			if !ok {
+				return nil, false
+			}
+			paths = append(paths, filepath.Join(gitDir, "config.worktree"))
+		case "false", "0", "off", "no":
+		default:
+			return nil, false
+		}
+	}
 	for _, path := range paths {
+		if path == "" {
+			sources = append(sources, local.Raw)
+			continue
+		}
 		if !filepath.IsAbs(path) {
 			return nil, false
 		}
@@ -68,7 +88,6 @@ func localSettings(dir string) ([]*format.Config, bool) {
 		}
 		sources = append(sources, cfg.Raw)
 	}
-	sources = append(sources, local.Raw)
 	for _, src := range sources {
 		if src.HasSection("include") || src.HasSection("includeIf") {
 			return nil, false

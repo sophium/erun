@@ -135,6 +135,8 @@ func TestLocalSettingsWithoutTools(t *testing.T) {
 	}
 	if err := os.WriteFile(filepath.Join(dir, ".git", "config"), []byte(`[user]
  email = local@example.com
+[extensions]
+ worktreeConfig = true
 [remote "origin"]
  url = team:demo/project.git
 `), 0600); err != nil {
@@ -149,10 +151,55 @@ func TestLocalSettingsWithoutTools(t *testing.T) {
 	if got, ok := LocalOrigin(dir); !ok || got != "ssh://example.org/project.git" {
 		t.Fatal(got, ok)
 	}
+	if err := os.WriteFile(filepath.Join(dir, ".git", "config.worktree"), []byte("[user]\n email = tree@example.com\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := gitConfigValue(dir, "user.email"); got != "tree@example.com" {
+		t.Fatal(got)
+	}
 	if err := os.WriteFile(global, []byte("[includeIf \"gitdir:~/project/\"]\n path = other\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := LocalOrigin(dir); ok {
 		t.Fatal("ignored conditional include")
+	}
+}
+
+func TestLinkedWorktreeConfigWithoutGit(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("ERUN_GIT_BIN", "")
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("PATH", dir)
+	if _, err := git.PlainInit(dir, false); err != nil {
+		t.Fatal(err)
+	}
+	meta := filepath.Join(dir, ".git", "worktrees", "other")
+	if err := os.MkdirAll(meta, 0700); err != nil {
+		t.Fatal(err)
+	}
+	other := t.TempDir()
+	for path, body := range map[string]string{
+		filepath.Join(dir, ".git", "config"):          "[extensions]\n worktreeConfig = true\n",
+		filepath.Join(dir, ".git", "config.worktree"): "[user]\n name = first\n",
+		filepath.Join(other, ".git"):                  "gitdir: " + meta + "\n",
+		filepath.Join(meta, "HEAD"):                   "ref: refs/heads/other\n",
+		filepath.Join(meta, "commondir"):              "../..\n",
+		filepath.Join(meta, "config.worktree"):        "[user]\n name = second\n",
+	} {
+		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for path, want := range map[string]string{dir: "first", other: "second"} {
+		if got, ok := localOption(path, "user", "name"); !ok || got != want {
+			t.Fatalf("got %q handled %v want %q", got, ok, want)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".git", "config"), []byte("[extensions]\n worktreeConfig = true\n unknown = true\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := LocalRepository(other); ok {
+		t.Fatal("unrecognized extension accepted")
 	}
 }
