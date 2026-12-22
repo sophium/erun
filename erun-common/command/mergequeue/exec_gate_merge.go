@@ -27,7 +27,7 @@ type GateMergeWorkingTreeDependencies struct {
 	RunAtlasHash     AtlasMigrateHashRunnerFunc
 }
 
-func normalizeGateMergeWorkingTreeDependencies(deps GateMergeWorkingTreeDependencies) GateMergeWorkingTreeDependencies {
+func normalizeGateMergeWorkingTreeDependencies(ctx core.Context, deps GateMergeWorkingTreeDependencies) GateMergeWorkingTreeDependencies {
 	if deps.WorkingTreeClean == nil {
 		deps.WorkingTreeClean = gitref.GitWorktreeClean
 	}
@@ -44,7 +44,7 @@ func normalizeGateMergeWorkingTreeDependencies(deps GateMergeWorkingTreeDependen
 		deps.StagedPaths = gitx.GitStagedFiles
 	}
 	if deps.RunAtlasHash == nil {
-		deps.RunAtlasHash = runAtlasMigrateHash
+		deps.RunAtlasHash = func(root, dir string) error { return runAtlasMigrateHash(ctx, root, dir) }
 	}
 	return deps
 }
@@ -64,7 +64,7 @@ func GateMergeWorkingTree(ctx core.Context, root string, params model.GateMergeW
 	if remote == "" {
 		remote = "origin"
 	}
-	deps = normalizeGateMergeWorkingTreeDependencies(deps)
+	deps = normalizeGateMergeWorkingTreeDependencies(ctx, deps)
 
 	// Gate-merges rewrite the environment's one shared worktree, so concurrent runs land the
 	// wrong tree; refuse before fetching, in --dry-run too.

@@ -5,6 +5,8 @@ allow:
   deepScan: false
 
 vendors:
+  atlas-migrate:
+    in: ["ariga.io/atlas/sql/migrate"]
   github-com-godbus-dbus-v5:
     in: ["github.com/godbus/dbus/v5"]
   golang-org-x-sys-windows:
@@ -801,6 +803,8 @@ deps:
       - infra-registry
       - orchestration-clusterread
   command-mergequeue:
+    canUse:
+      - atlas-migrate
     mayDependOn:
       - base-core
       - base-model

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"ariga.io/atlas/sql/migrate"
 	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/seam/gitcmd"
 )
@@ -18,7 +19,20 @@ const atlasSumBasename = "atlas.sum"
 // AtlasMigrateHashRunnerFunc regenerates one migration directory's atlas.sum.
 type AtlasMigrateHashRunnerFunc func(root, migrationsDir string) error
 
-func runAtlasMigrateHash(root, migrationsDir string) error {
+func runAtlasMigrateHash(ctx core.Context, root, migrationsDir string) error {
+	ctx.TraceCommand(root, "atlas", "migrate", "hash", "--dir", "file://"+filepath.ToSlash(migrationsDir))
+	if !core.HasBinaryOverride("atlas") {
+		dir, err := migrate.NewLocalDir(filepath.Join(root, migrationsDir))
+		if err != nil {
+			return err
+		}
+		sum, err := dir.Checksum()
+		if err != nil {
+			return err
+		}
+		return migrate.WriteSumFile(dir, sum)
+	}
+
 	cmd := core.Command("atlas", "migrate", "hash", "--dir", "file://"+filepath.ToSlash(migrationsDir))
 	cmd.Dir = root
 	var stderr bytes.Buffer

@@ -34,7 +34,7 @@ type MergeWorkingTreeBranchDependencies struct {
 	RunAtlasHash    AtlasMigrateHashRunnerFunc
 }
 
-func normalizeMergeWorkingTreeBranchDependencies(deps MergeWorkingTreeBranchDependencies) MergeWorkingTreeBranchDependencies {
+func normalizeMergeWorkingTreeBranchDependencies(ctx core.Context, deps MergeWorkingTreeBranchDependencies) MergeWorkingTreeBranchDependencies {
 	if deps.CurrentBranch == nil {
 		deps.CurrentBranch = gitx.GitCurrentBranch
 	}
@@ -48,7 +48,7 @@ func normalizeMergeWorkingTreeBranchDependencies(deps MergeWorkingTreeBranchDepe
 		deps.ConflictedFiles = gitMergeConflictedFiles
 	}
 	if deps.RunAtlasHash == nil {
-		deps.RunAtlasHash = runAtlasMigrateHash
+		deps.RunAtlasHash = func(root, dir string) error { return runAtlasMigrateHash(ctx, root, dir) }
 	}
 	return deps
 }
@@ -64,7 +64,7 @@ func MergeWorkingTreeBranch(ctx core.Context, root string, params model.MergeWor
 	if remote == "" {
 		remote = "origin"
 	}
-	deps = normalizeMergeWorkingTreeBranchDependencies(deps)
+	deps = normalizeMergeWorkingTreeBranchDependencies(ctx, deps)
 
 	current, err := deps.CurrentBranch(ctx, root)
 	if err != nil {

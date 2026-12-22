@@ -467,7 +467,8 @@ func testExecGateMergeRealRunBatchLandsMigrationsWithConflictingAtlasSum(t *test
 
 	fixture.RunGit(t, setup.Cwd, "checkout", "-q", "main")
 
-	envVars := append(setup.Env(), "ERUN_ATLAS_BIN="+atlasBin(t))
+	// Use the library under test. The real CLI creates and validates the fixtures.
+	envVars := append(setup.Env(), "ERUN_ATLAS_BIN=")
 	result := erun.Run(t, []string{"exec", "gate-merge", "--source", "a", "--source", "b", "--target", "main", "--output", "json"}, erun.RunOptions{Cwd: setup.Cwd, Env: envVars, Stdin: "Add bar\x00Add baz"})
 	if result.ExitCode != 0 {
 		t.Fatalf("expected the batch to land with nothing for a human to resolve, got exit %d:\n%s", result.ExitCode, result.Combined)
