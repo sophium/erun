@@ -1,15 +1,15 @@
 package gitx
 
 import (
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/go-git/go-git/v5/plumbing/format/index"
+
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/filemode"
-	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/go-git/go-git/v5/storage/filesystem"
 )
 
@@ -17,6 +17,12 @@ import (
 // refresh or write the index. Git owns filters, sparse checkouts, submodules,
 // and any repository where a byte comparison could give the wrong verdict.
 func LocalTrackedClean(dir string) (clean, handled bool) {
+	return scanTracked(dir, nil)
+}
+
+// With a destination, collect unstaged paths only. A cleanliness check
+// can stop at the first difference, including a staged change.
+func scanTracked(dir string, changed map[string]struct{}) (clean, handled bool) {
 	if os.Getenv("GIT_INDEX_FILE") != "" {
 		return false, false
 	}
@@ -117,69 +123,82 @@ func LocalTrackedClean(dir string) (clean, handled bool) {
 			checked[parent] = true
 		}
 	}
-	walk := object.NewTreeWalker(tree, true, nil)
-	defer walk.Close()
-	i := 0
-	for {
-		name, entry, err := walk.Next()
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return false, false
-		}
-		if entry.Mode == filemode.Dir {
-			continue
-		}
-		if i >= len(idx.Entries) || idx.Entries[i].Name != name || idx.Entries[i].Hash != entry.Hash || idx.Entries[i].Mode != entry.Mode {
+	if changed == nil {
+		dirty := false
+		handled = stagedChanges(tree, idx, func(string, byte) bool { dirty = true; return false })
+		if dirty {
 			return false, true
 		}
-		i++
+		if !handled {
+			return false, false
+		}
 	}
-	if i != len(idx.Entries) {
-		return false, true
+	prefix, ok := relativePrefix(dir, wt.Filesystem.Root())
+	if !ok {
+		return false, false
 	}
 	for _, entry := range idx.Entries {
-		name := filepath.FromSlash(entry.Name)
-		info, err := root.Lstat(name)
-		if entry.Mode == filemode.Symlink {
-			target, e := root.Readlink(name)
-			if e != nil {
-				return false, false
-			}
-			if plumbing.ComputeHash(plumbing.BlobObject, []byte(target)) != entry.Hash {
-				return false, true
-			}
+		relative, inside := strings.CutPrefix(entry.Name, prefix)
+		if changed != nil && !inside {
 			continue
 		}
-		if err != nil || !info.Mode().IsRegular() {
+		same, ok := trackedFileMatches(root, entry, mode, lfRules)
+		if !ok {
 			return false, false
 		}
-		if mode != "false" && (info.Mode()&0100 != 0) != (entry.Mode == filemode.Executable) {
-			return false, true
-		}
-		f, err := root.Open(name)
-		if err != nil {
-			return false, false
-		}
-		h := plumbing.NewHasher(plumbing.BlobObject, info.Size())
-		n, err := io.Copy(h, f)
-		closeErr := f.Close()
-		if err != nil || closeErr != nil || n != info.Size() {
-			return false, false
-		}
-		if h.Sum() != entry.Hash {
-			// A different byte stream may normalize to the indexed LF text.
-			for parent := filepath.Dir(name); ; parent = filepath.Dir(parent) {
-				if lfRules[parent] {
-					return false, false
-				}
-				if parent == filepath.Dir(parent) {
-					break
-				}
+		if !same {
+			if changed == nil {
+				return false, true
 			}
+			changed[relative] = struct{}{}
+		}
+	}
+	return len(changed) == 0, true
+}
+
+func trackedFileMatches(root *os.Root, entry *index.Entry, mode string, lfRules map[string]bool) (bool, bool) {
+	name := filepath.FromSlash(entry.Name)
+	info, err := root.Lstat(name)
+	if os.IsNotExist(err) {
+		return false, true
+	}
+	if entry.Mode == filemode.Symlink {
+		target, e := root.Readlink(name)
+		if e != nil {
+			return false, false
+		}
+		if plumbing.ComputeHash(plumbing.BlobObject, []byte(target)) != entry.Hash {
 			return false, true
 		}
+		return true, true
+	}
+	if err != nil || !info.Mode().IsRegular() {
+		return false, false
+	}
+	if mode != "false" && (info.Mode()&0100 != 0) != (entry.Mode == filemode.Executable) {
+		return false, true
+	}
+	f, err := root.Open(name)
+	if err != nil {
+		return false, false
+	}
+	h := plumbing.NewHasher(plumbing.BlobObject, info.Size())
+	n, err := io.Copy(h, f)
+	closeErr := f.Close()
+	if err != nil || closeErr != nil || n != info.Size() {
+		return false, false
+	}
+	if h.Sum() != entry.Hash {
+		// A different byte stream may normalize to the indexed LF text.
+		for parent := filepath.Dir(name); ; parent = filepath.Dir(parent) {
+			if lfRules[parent] {
+				return false, false
+			}
+			if parent == filepath.Dir(parent) {
+				break
+			}
+		}
+		return false, true
 	}
 	return true, true
 }

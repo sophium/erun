@@ -4,8 +4,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/sophium/erun/erun-common/base/core"
 )
 
 func TestLocalTrackedCleanMatchesGit(t *testing.T) {
@@ -70,6 +73,60 @@ func TestLocalTrackedCleanMatchesGit(t *testing.T) {
 	run("reset", "--hard", "-q")
 	run("rm", "-q", "data.txt")
 	check("removed")
+	checkStaged := func(root string) {
+		t.Helper()
+		want := splitNULSeparatedPaths([]byte(run("-C", root, "diff", "--cached", "--relative", "--name-only", "-z")))
+		t.Run("staged paths", func(t *testing.T) {
+			t.Setenv("PATH", dir)
+			got, err := GitStagedFiles(core.StderrOnlyContext(), root)
+			if err != nil || !slices.Equal(got, want) {
+				t.Fatalf("got %q %v want %q", got, err, want)
+			}
+		})
+	}
+	checkStaged(dir)
+	run("reset", "--hard", "-q")
+	write("data/one", "changed")
+	write("data/two words", "second")
+	write("added", "added")
+	run("add", "data", "added")
+	checkStaged(dir)
+	checkStaged(filepath.Join(dir, "data"))
+	write(".gitignore", "*.tmp\n**/cache/\ndata/**/drop\n/root-only\n")
+	write("data/.gitignore", "!keep.tmp\n")
+	for _, sub := range []string{"data/cache", "data/deep", "data/deep/cache"} {
+		if err := os.Mkdir(filepath.Join(dir, sub), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"data/keep.tmp", "data/skip.tmp", "data/cache/secret", "data/deep/drop", "data/deep/cache/test", "root-only", "data/root-only", "data/line\nbreak", "data/one"} {
+		write(name, "unstaged")
+	}
+	if err := os.Remove(filepath.Join(dir, "data.txt")); err != nil {
+		t.Fatal(err)
+	}
+	for _, root := range []string{dir, filepath.Join(dir, "data")} {
+		var want []string
+		for _, args := range [][]string{{"diff", "--relative", "--name-only", "-z"}, {"diff", "--cached", "--relative", "--name-only", "-z"}, {"ls-files", "--others", "--exclude-standard", "-z"}} {
+			want = append(want, splitNULSeparatedPaths([]byte(run(append([]string{"-C", root}, args...)...)))...)
+		}
+		slices.Sort(want)
+		want = slices.Compact(want)
+		t.Run("working tree", func(t *testing.T) {
+			t.Setenv("PATH", dir)
+			got, err := GitChangedWorkingTreeFiles(core.StderrOnlyContext(), root)
+			if err != nil || !slices.Equal(got, want) {
+				t.Fatalf("got %q %v want %q", got, err, want)
+			}
+		})
+	}
+
+	run("reset", "--hard", "-q")
+	run("mv", "data/one", "data/moved")
+	if _, ok := localStagedFiles(dir); ok {
+		t.Fatal("rename detection must be delegated")
+	}
+	check("rename")
 	run("reset", "--hard", "-q")
 	write("data/.gitattributes", "one text\n")
 	if _, ok := LocalTrackedClean(dir); ok {

@@ -114,22 +114,8 @@ func localConfigIgnored(root, rel string) (bool, bool) {
 			}
 		}
 	}
-	global, ok := localOption(root, "core", "excludesfile")
+	global, ok := globalIgnoreFile(root)
 	if !ok {
-		return false, false
-	}
-	if global == "" {
-		base := os.Getenv("XDG_CONFIG_HOME")
-		if base == "" {
-			home, err := os.UserHomeDir()
-			if err != nil {
-				return false, false
-			}
-			base = filepath.Join(home, ".config")
-		}
-		global = filepath.Join(base, "git", "ignore")
-	}
-	if !filepath.IsAbs(global) {
 		return false, false
 	}
 	storage, ok := repo.Storer.(*filesystem.Storage)
@@ -218,4 +204,33 @@ func configPatternMatches(pattern, target string) bool {
 	}
 	yes, _ := path.Match(pattern, target)
 	return yes
+}
+
+func globalIgnoreFile(root string) (string, bool) {
+	global, ok := localOption(root, "core", "excludesfile")
+	if !ok {
+		return "", false
+	}
+	if global == "" {
+		base := os.Getenv("XDG_CONFIG_HOME")
+		if base == "" {
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return "", false
+			}
+			base = filepath.Join(home, ".config")
+		}
+		global = filepath.Join(base, "git", "ignore")
+	}
+	if strings.HasPrefix(global, "~/") {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", false
+		}
+		global = filepath.Join(home, global[2:])
+	}
+	if !filepath.IsAbs(global) {
+		return "", false
+	}
+	return global, true
 }

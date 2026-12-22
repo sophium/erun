@@ -219,6 +219,9 @@ func pathWithinScope(path string, scoped []string) bool {
 func GitStagedFiles(ctx core.Context, root string) ([]string, error) {
 	args := []string{"-C", root, "diff", "--cached", "--relative", "--name-only", "-z"}
 	ctx.TraceCommand("", "git", args...)
+	if paths, ok := localStagedFiles(root); ok {
+		return paths, nil
+	}
 	output, err := core.Command("git", args...).Output()
 	if err != nil {
 		if stderr := core.StderrFromExitError(err); stderr != "" {
@@ -236,6 +239,20 @@ func GitChangedWorkingTreeFiles(ctx core.Context, root string) ([]string, error)
 	collect := func(args ...string) error {
 		traceArgs := append([]string{"-C", root}, args...)
 		ctx.TraceCommand("", "git", traceArgs...)
+		if args[0] == "diff" {
+			if _, ok := scanTracked(root, changed); ok {
+				return nil
+			}
+			clear(changed)
+		}
+		if args[0] == "ls-files" {
+			if files, ok := localUntracked(root); ok {
+				for _, file := range files {
+					changed[file] = struct{}{}
+				}
+				return nil
+			}
+		}
 		output, err := core.Command("git", traceArgs...).Output()
 		if err != nil {
 			if stderr := core.StderrFromExitError(err); stderr != "" {
@@ -252,8 +269,12 @@ func GitChangedWorkingTreeFiles(ctx core.Context, root string) ([]string, error)
 	if err := collect("diff", "--relative", "--name-only", "-z"); err != nil {
 		return nil, err
 	}
-	if err := collect("diff", "--cached", "--relative", "--name-only", "-z"); err != nil {
+	staged, err := GitStagedFiles(ctx, root)
+	if err != nil {
 		return nil, err
+	}
+	for _, path := range staged {
+		changed[path] = struct{}{}
 	}
 	if err := collect("ls-files", "--others", "--exclude-standard", "-z"); err != nil {
 		return nil, err
