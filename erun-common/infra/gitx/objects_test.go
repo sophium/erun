@@ -50,6 +50,18 @@ func TestReleaseObjectsMatchGit(t *testing.T) {
 	run("", "remote", "add", "origin", "https://example.invalid/team/project")
 	run("", "update-ref", "refs/remotes/origin/main", first)
 	run("", "branch", "--set-upstream-to=origin/main", branch)
+	run("", "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+	for _, args := range [][]string{{"remote", "get-url", "origin"}, {"rev-parse", "--verify", "--quiet", "HEAD"}, {"rev-parse", "--short", head}, {"rev-parse", "--verify", first + "^{commit}"}, {"merge-base", "HEAD", "origin/main"}, {"rev-list", "--count", first + "..HEAD"}, {"symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"}} {
+		want := run("", args...) + "\n"
+		t.Run(args[0], func(t *testing.T) {
+			t.Setenv("PATH", dir)
+			var out bytes.Buffer
+			if err := GitCommandRunner(dir, &out, nil, args...); err != nil || out.String() != want {
+				t.Fatalf("%v got %q %v want %q", args, out.String(), err, want)
+			}
+		})
+	}
+	run("", "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
 	for _, setting := range []string{"auto", "12", "no", "4"} {
 		if setting == "12" {
 			run("", "repack", "-adq")

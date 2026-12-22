@@ -46,6 +46,13 @@ func GitShortCommit(ctx core.Context, projectRoot string) (string, error) {
 }
 
 func GitCommandRunner(dir string, stdout, stderr io.Writer, args ...string) error {
+	if value, ok := localReadCommand(dir, args); ok {
+		if stdout == nil {
+			return nil
+		}
+		_, err := io.WriteString(stdout, value)
+		return err
+	}
 	cmd := core.Command("git", args...)
 	cmd.Dir = dir
 	cmd.Stdout = stdout
