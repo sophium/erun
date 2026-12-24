@@ -1,5 +1,6 @@
 audit: erun e2e --dry-run
 kubectl --context test-context --namespace team-dev get deployment team-devops -o name
+helm get metadata team-devops --namespace team-dev -o json --kube-context test-context
 e2e: deployed version <VERSION>
 e2e: secrets configured as console-login (env E2E_CONSOLE_PASSWORD) (.erun/config.yaml e2e.secrets)
 e2e: suite erun-backend-api: <TMP>

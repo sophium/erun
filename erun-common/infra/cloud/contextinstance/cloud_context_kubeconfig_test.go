@@ -22,6 +22,7 @@ func testCloudContextConfig() model.CloudContextConfig {
 
 // Only the trace is redacted; RunKubectl still gets the real argv.
 func TestConfigureCloudKubeContextSubprocessModeStillExecutesRunKubectl(t *testing.T) {
+	t.Setenv("ERUN_KUBECTL_BIN", filepath.Join(t.TempDir(), "kubectl"))
 	ctx, _ := traceCapturingContext()
 	var calls [][]string
 	deps := cloudcontext.CloudContextDependencies{RunKubectl: func(_ core.Context, args []string) error {

@@ -1,14 +1,21 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
+
+	v1 "k8s.io/api/core/v1"
+	"k8s.io/client-go/kubernetes/scheme"
+	typed "k8s.io/client-go/kubernetes/typed/core/v1"
+	"k8s.io/client-go/tools/clientcmd"
+	"k8s.io/client-go/tools/remotecommand"
 
 	"github.com/sophium/erun/erun-common/base/model"
 )
@@ -135,12 +142,30 @@ func sumBuildCgroupIOBytes(ioStat string) (readBytes, writeBytes int64) {
 func sampleBuildCgroup(pod, base string) (BuildCgroupCounters, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), buildCgroupExecTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "kubectl", "exec", pod, "-c", buildCgroupDindContainerName, "--", "sh", "-c", BuildCgroupReadScript(base))
-	output, err := cmd.Output()
+	loader := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(clientcmd.NewDefaultClientConfigLoadingRules(), &clientcmd.ConfigOverrides{})
+	cfg, err := loader.ClientConfig()
 	if err != nil {
 		return BuildCgroupCounters{}, false
 	}
-	return ParseBuildCgroupExecOutput(string(output))
+	ns, _, err := loader.Namespace()
+	if err != nil {
+		return BuildCgroupCounters{}, false
+	}
+	client, err := typed.NewForConfig(cfg)
+	if err != nil {
+		return BuildCgroupCounters{}, false
+	}
+	req := client.RESTClient().Post().Namespace(ns).Resource("pods").Name(pod).SubResource("exec")
+	req.VersionedParams(&v1.PodExecOptions{Container: buildCgroupDindContainerName, Command: []string{"sh", "-c", BuildCgroupReadScript(base)}, Stdout: true, Stderr: true}, scheme.ParameterCodec)
+	stream, err := remotecommand.NewSPDYExecutor(cfg, "POST", req.URL())
+	if err != nil {
+		return BuildCgroupCounters{}, false
+	}
+	var out bytes.Buffer
+	if err := stream.StreamWithContext(ctx, remotecommand.StreamOptions{Stdout: &out, Stderr: io.Discard}); err != nil {
+		return BuildCgroupCounters{}, false
+	}
+	return ParseBuildCgroupExecOutput(out.String())
 }
 
 // BuildCgroupSnapshot is one sample at a step's start or end. applicable is false

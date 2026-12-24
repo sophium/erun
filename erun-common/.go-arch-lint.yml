@@ -5,6 +5,16 @@ allow:
   deepScan: false
 
 vendors:
+  atlas-migrate:
+    in: ["ariga.io/atlas/sql/migrate"]
+  github-com-godbus-dbus-v5:
+    in: ["github.com/godbus/dbus/v5"]
+  golang-org-x-sys-windows:
+    in: ["golang.org/x/sys/windows"]
+  github-com-shirou-gopsutil-v4:
+    in: ["github.com/shirou/gopsutil/v4", "github.com/shirou/gopsutil/v4/**"]
+  cgo:
+    in: ["C"]
   github-com-adrg-xdg:
     in: ["github.com/adrg/xdg", "github.com/adrg/xdg/**"]
   github-com-aws-aws-sdk-go-v2:
@@ -13,6 +23,8 @@ vendors:
     in: ["github.com/aws/aws-sdk-go-v2/config", "github.com/aws/aws-sdk-go-v2/config/**"]
   github-com-aws-aws-sdk-go-v2-service-sts:
     in: ["github.com/aws/aws-sdk-go-v2/service/sts", "github.com/aws/aws-sdk-go-v2/service/sts/**"]
+  github-com-aws-aws-sdk-go-v2-service-ecr:
+    in: ["github.com/aws/aws-sdk-go-v2/service/ecr", "github.com/aws/aws-sdk-go-v2/service/ecr/**"]
   github-com-coreos-go-oidc-v3:
     in: ["github.com/coreos/go-oidc/v3", "github.com/coreos/go-oidc/v3/**"]
   github-com-go-jose-go-jose-v4:
@@ -29,6 +41,28 @@ vendors:
     in: ["k8s.io/client-go", "k8s.io/client-go/**"]
   sigs-k8s-io-yaml:
     in: ["sigs.k8s.io/yaml", "sigs.k8s.io/yaml/**"]
+  golang-org-x-sys-unix:
+    in: ["golang.org/x/sys/unix", "golang.org/x/sys/unix/**"]
+  github-com-jmespath-go-jmespath:
+    in: ["github.com/jmespath/go-jmespath", "github.com/jmespath/go-jmespath/**"]
+  github-com-go-billy-osfs:
+    in: ["github.com/go-git/go-billy/v5/osfs"]
+  github-com-go-git-go-git-v5:
+    in: ["github.com/go-git/go-git/v5", "github.com/go-git/go-git/v5/**"]
+  helm-sh-helm-v3:
+    in: ["helm.sh/helm/v3", "helm.sh/helm/v3/**"]
+  k8s-io-kubectl:
+    in: ["k8s.io/kubectl", "k8s.io/kubectl/**"]
+  github-com-docker-cli:
+    in: ["github.com/docker/cli", "github.com/docker/cli/**"]
+  github-com-spf13-cobra:
+    in: ["github.com/spf13/cobra", "github.com/spf13/cobra/**"]
+  github-com-spf13-pflag:
+    in: ["github.com/spf13/pflag", "github.com/spf13/pflag/**"]
+  golang-org-x-crypto-ssh:
+    in: ["golang.org/x/crypto/ssh", "golang.org/x/crypto/ssh/**"]
+  github-com-google-go-github-v74-github:
+    in: ["github.com/google/go-github/v74/github", "github.com/google/go-github/v74/github/**"]
 
 excludeFiles:
   - "^.*/node_modules/.*$"
@@ -134,6 +168,8 @@ components:
     in: "command/lifecycle/pin"
   command-lifecycle-resize:
     in: "command/lifecycle/resize"
+  command-lifecycle-reconnect:
+    in: "command/lifecycle/reconnect"
   command-lifecycle-stop:
     in: "command/lifecycle/stop"
   command-lifecycle-upgrade:
@@ -216,6 +252,8 @@ components:
     in: "infra/cloud/shelllaunch"
   infra-codesign:
     in: "infra/codesign"
+  base-hostopen:
+    in: "base/hostopen"
   infra-gitx:
     in: "infra/gitx"
   infra-helm:
@@ -336,6 +374,10 @@ components:
     in: "primitive/open/appsession"
   primitive-open-inittarget:
     in: "primitive/open/inittarget"
+  primitive-open-portfwd:
+    in: "primitive/open/portfwd"
+  primitive-open-sshdlink:
+    in: "primitive/open/sshdlink"
   primitive-open-podwait:
     in: "primitive/open/podwait"
   primitive-open-resolve:
@@ -370,6 +412,8 @@ components:
     in: "primitive/shared/jobexclusive"
   primitive-shared-jobstate:
     in: "primitive/shared/jobstate"
+  primitive-shared-observe:
+    in: "primitive/shared/observe"
   primitive-shared-opentarget:
     in: "primitive/shared/opentarget"
   primitive-shared-projectseam:
@@ -385,6 +429,7 @@ deps:
       - base-core
       - base-model
     canUse:
+      - k8s-io-client-go
       - github-com-adrg-xdg
       - gopkg-in-yaml-v3
   base-config-claudedefaults:
@@ -411,6 +456,7 @@ deps:
       - base-model
   base-config-execmode:
     mayDependOn:
+      - base-core
       - base-config
   base-config-kubetoken:
     canUse:
@@ -457,6 +503,11 @@ deps:
   base-core:
     mayDependOn:
       - base-model
+    canUse:
+      - cgo
+      - golang-org-x-sys-unix
+      - k8s-io-api
+      - k8s-io-client-go
   base-seam-bootstrap:
     mayDependOn:
       - base-config
@@ -523,6 +574,8 @@ deps:
       - primitive-open-ailaunch
   command-doctor:
     mayDependOn:
+      - infra-registry
+      - infra-helm
       - base-config
       - base-config-runtimeresources
       - base-config-runtimesync
@@ -648,10 +701,13 @@ deps:
       - primitive-open-resolve
   command-lifecycle-gatewayrouting:
     mayDependOn:
+      - infra-kube
       - base-config
       - base-config-openrouter
       - base-config-runtimetarget
       - base-core
+    canUse:
+      - k8s-io-apimachinery
   command-lifecycle-list:
     mayDependOn:
       - base-config
@@ -674,6 +730,10 @@ deps:
       - primitive-shared-opentarget
   command-lifecycle-pin:
     mayDependOn:
+      - infra-registry
+      - base-seam-projectroot
+      - base-config-repopath
+      - infra-helm
       - base-config
       - base-config-runtimetarget
       - base-core
@@ -699,6 +759,18 @@ deps:
       - primitive-deploy-runtimeversion
       - primitive-deploy-spec
       - primitive-open-resolve
+  command-lifecycle-reconnect:
+    mayDependOn:
+      - base-config
+      - base-core
+      - base-model
+      - command-lifecycle-stop
+      - infra-cloud
+      - infra-cloud-hostcreds
+      - infra-kube
+      - primitive-deploy-kubecheck
+      - primitive-open-portfwd
+      - primitive-open-sshdlink
   command-lifecycle-stop:
     mayDependOn:
       - base-config
@@ -733,6 +805,8 @@ deps:
       - infra-registry
       - orchestration-clusterread
   command-mergequeue:
+    canUse:
+      - atlas-migrate
     mayDependOn:
       - base-core
       - base-model
@@ -784,6 +858,11 @@ deps:
       - github-com-adrg-xdg
   command-podruntime:
     mayDependOn:
+      - infra-activity-idlestatus
+      - infra-activity-idlestop
+      - infra-activity-records
+      - infra-gitx
+      - infra-remoteinit
       - base-config
       - base-config-runtimeresources
       - base-config-runtimesync
@@ -805,6 +884,8 @@ deps:
       - primitive-deploy-runtimeusage
       - primitive-shared-cloudconfig
     canUse:
+      - github-com-aws-aws-sdk-go-v2-config
+      - github-com-aws-aws-sdk-go-v2
       - github-com-adrg-xdg
       - gopkg-in-yaml-v3
   command-review:
@@ -962,8 +1043,13 @@ deps:
       - base-seam-cloudstore
       - infra-cloud-cmdcapture
       - infra-cloud-providerconfig
+    canUse:
+      - github-com-jmespath-go-jmespath
+      - github-com-aws-aws-sdk-go-v2-config
+      - github-com-aws-aws-sdk-go-v2
   infra-cloud-clouddefaults:
     mayDependOn:
+      - base-hostopen
       - base-config
       - base-config-execmode
       - base-core
@@ -1082,6 +1168,8 @@ deps:
       - base-config-runtimetarget
       - base-core
       - infra-kube
+    canUse:
+      - k8s-io-apimachinery
   infra-cloud-secretstore:
     mayDependOn:
       - base-config
@@ -1091,9 +1179,18 @@ deps:
       - base-config
       - base-config-runtimetarget
   infra-codesign:
+    canUse:
+      - cgo
     mayDependOn:
       - base-core
       - base-model
+  base-hostopen:
+    mayDependOn:
+      - base-core
+    canUse:
+      - cgo
+      - golang-org-x-sys-windows
+      - github-com-godbus-dbus-v5
   infra-gitx:
     mayDependOn:
       - base-config
@@ -1102,6 +1199,9 @@ deps:
       - base-seam-gitcmd
       - base-seam-runtimepod
       - infra-kube
+    canUse:
+      - github-com-go-git-go-git-v5
+      - github-com-go-billy-osfs
   infra-helm:
     mayDependOn:
       - base-config-projectpaths
@@ -1109,6 +1209,7 @@ deps:
       - base-core
       - base-model
     canUse:
+      - helm-sh-helm-v3
       - gopkg-in-yaml-v3
   infra-kube:
     mayDependOn:
@@ -1121,6 +1222,8 @@ deps:
       - base-model
       - base-seam-runtimepod
     canUse:
+      - k8s-io-kubectl
+      - helm-sh-helm-v3
       - github-com-adrg-xdg
       - k8s-io-api
       - k8s-io-apimachinery
@@ -1151,11 +1254,20 @@ deps:
       - base-core
       - base-model
       - infra-kube
+    canUse:
+      - gopkg-in-yaml-v3
+      - github-com-google-go-github-v74-github
+      - github-com-spf13-pflag
+      - github-com-spf13-cobra
+      - github-com-docker-cli
+      - github-com-aws-aws-sdk-go-v2-config
+      - github-com-aws-aws-sdk-go-v2-service-ecr
   infra-remoteinit:
     mayDependOn:
       - base-config
       - base-model
     canUse:
+      - golang-org-x-crypto-ssh
       - gopkg-in-yaml-v3
   orchestration-build:
     mayDependOn:
@@ -1180,6 +1292,7 @@ deps:
       - primitive-shared-dockerspec
   orchestration-clusterread:
     mayDependOn:
+      - infra-kube
       - base-config
       - base-config-runtimetarget
       - base-core
@@ -1256,6 +1369,7 @@ deps:
       - k8s-io-api
   primitive-build-dockercli:
     mayDependOn:
+      - infra-registry
       - base-core
   primitive-build-dockerimage:
     mayDependOn:
@@ -1270,6 +1384,7 @@ deps:
       - primitive-shared-dockerspec
   primitive-build-fingerprint:
     mayDependOn:
+      - infra-registry
       - base-config
       - base-config-projectroot
       - base-core
@@ -1290,6 +1405,7 @@ deps:
       - primitive-shared-dockerspec
   primitive-build-linuxpkgcheck:
     mayDependOn:
+      - infra-registry
       - base-config
       - base-core
       - base-model
@@ -1301,6 +1417,7 @@ deps:
       - primitive-shared-dockerspec
   primitive-build-mtu:
     mayDependOn:
+      - infra-registry
       - base-core
   primitive-build-order:
     mayDependOn:
@@ -1357,6 +1474,7 @@ deps:
       - primitive-shared-gitref
   primitive-build-run:
     mayDependOn:
+      - infra-registry
       - base-core
       - base-model
       - base-seam-buildtarget
@@ -1380,6 +1498,7 @@ deps:
       - primitive-shared-dockerspec
   primitive-build-spec:
     mayDependOn:
+      - infra-gitx
       - base-config
       - base-config-projectpaths
       - base-config-runtimeresources
@@ -1422,6 +1541,7 @@ deps:
       - base-core
   primitive-deploy-diagnosis:
     mayDependOn:
+      - infra-kube
       - base-config
       - base-config-openrouter
       - base-config-runtimetarget
@@ -1439,6 +1559,8 @@ deps:
       - infra-cloud-secretstore
       - infra-kube
       - primitive-deploy-helmargs
+    canUse:
+      - k8s-io-apimachinery
   primitive-deploy-helmargs:
     mayDependOn:
       - base-config
@@ -1482,6 +1604,7 @@ deps:
       - primitive-deploy-helmargs
   primitive-deploy-kubecheck:
     mayDependOn:
+      - infra-gitx
       - base-config-projectpaths
       - base-config-runtimeresources
       - base-core
@@ -1494,6 +1617,7 @@ deps:
       - primitive-deploy-observe
       - primitive-shared-dockerbuild
     canUse:
+      - k8s-io-apimachinery
       - gopkg-in-yaml-v3
   primitive-deploy-mcpauth:
     mayDependOn:
@@ -1504,9 +1628,22 @@ deps:
       - base-seam-helmdeploy
       - infra-kube
       - infra-mcpauth
-  primitive-deploy-observe:
+    canUse:
+      - k8s-io-apimachinery
+  primitive-shared-observe:
     mayDependOn:
       - base-core
+      - infra-kube
+    canUse:
+      - k8s-io-apimachinery
+      - k8s-io-client-go
+  primitive-deploy-observe:
+    mayDependOn:
+      - primitive-shared-observe
+      - base-core
+      - infra-kube
+    canUse:
+      - k8s-io-apimachinery
   primitive-deploy-plan:
     mayDependOn:
       - base-config
@@ -1548,9 +1685,12 @@ deps:
       - primitive-shared-opentarget
   primitive-deploy-recovery:
     mayDependOn:
+      - infra-kube
       - base-core
       - base-seam-helmdeploy
       - infra-helm
+    canUse:
+      - k8s-io-apimachinery
   primitive-deploy-registrycopy:
     mayDependOn:
       - base-config-containerregistry
@@ -1598,6 +1738,7 @@ deps:
       - primitive-shared-jobstate
   primitive-deploy-runtimeversion:
     mayDependOn:
+      - infra-kube
       - base-config
       - base-config-runtimetarget
       - base-core
@@ -1673,8 +1814,37 @@ deps:
       - base-seam-bootstrap
       - primitive-open-resolve
       - primitive-shared-opentarget
+  primitive-open-portfwd:
+    mayDependOn:
+      - infra-mcp
+      - base-model
+      - base-config-localports
+      - base-config-runtimetarget
+      - infra-kube
+      - primitive-open-runtimeref
+      - base-config
+      - base-core
+    canUse:
+      - github-com-shirou-gopsutil-v4
+  primitive-open-sshdlink:
+    mayDependOn:
+      - infra-cloud-runtimewait
+      - primitive-open-portfwd
+      - base-config-runtimetarget
+      - base-config-localports
+      - base-config-sshconfig
+      - primitive-open-sshconn
+      - base-config
+      - base-seam-runtimepod
+      - infra-cloud-shelllaunch
+      - infra-kube
+      - primitive-open-podwait
+      - primitive-open-sshdsetup
+      - base-model
+      - base-core
   primitive-open-podwait:
     mayDependOn:
+      - primitive-shared-observe
       - base-config
       - base-config-execmode
       - base-config-runtimetarget
@@ -1695,6 +1865,8 @@ deps:
       - primitive-shared-opentarget
   primitive-open-shell:
     mayDependOn:
+      - infra-gitx
+      - infra-kube
       - base-config
       - base-config-runtimetarget
       - base-core
@@ -1754,6 +1926,7 @@ deps:
       - infra-cloud-providerconfig
   primitive-shared-diskheadroom:
     mayDependOn:
+      - infra-registry
       - base-core
       - primitive-shared-gitref
   primitive-shared-dockerbuild:
@@ -1782,13 +1955,18 @@ deps:
       - primitive-shared-dockerspec
   primitive-shared-dockerspec:
     mayDependOn:
+      - infra-registry
+      - infra-gitx
       - base-config
       - base-core
       - base-model
       - base-seam-imagebuild
       - infra-helm
+    canUse:
+      - github-com-google-go-github-v74-github
   primitive-shared-gitref:
     mayDependOn:
+      - infra-gitx
       - base-core
   primitive-shared-jobexclusive:
     mayDependOn:

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -12,15 +11,12 @@ import (
 	"github.com/sophium/erun/cmd/shared/envcall"
 	"github.com/sophium/erun/cmd/shared/envscope"
 	"github.com/sophium/erun/cmd/shared/textfmt"
-	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/config/runtimeresources"
 	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/model"
 	"github.com/sophium/erun/erun-common/command/podruntime"
 	"github.com/sophium/erun/erun-common/infra/activity/activitylease"
-	"github.com/sophium/erun/erun-common/infra/activity/records"
 	"github.com/sophium/erun/erun-common/infra/activity/sampling"
-	"github.com/sophium/erun/erun-common/primitive/deploy/runtimeusage"
 	"github.com/spf13/cobra"
 )
 
@@ -364,43 +360,12 @@ func newActivitySampleCmd() *cobra.Command {
 	return cmd
 }
 
-func recordActivityIf(found bool, tenant, environment, kind string) error {
-	if !found {
-		return nil
-	}
-	return records.RecordEnvironmentActivity(model.EnvironmentActivityParams{
-		Tenant:      tenant,
-		Environment: environment,
-		Kind:        kind,
-	})
-}
-
 func runActivitySample(cmd *cobra.Command, tenant, environment, procRoot, cgroupRoot string, jsonOutput bool) error {
 	if err := validateActivityTarget(tenant, environment); err != nil {
 		return err
 	}
-	previous, err := sampling.LoadResidentActivitySample(tenant, environment)
+	result, err := podruntime.SampleActivity(tenant, environment, procRoot, cgroupRoot)
 	if err != nil {
-		return err
-	}
-	result, err := sampling.ScanResidentActivity(procRoot, os.Getpid(), previous, time.Now())
-	if err != nil {
-		return err
-	}
-	if err := sampling.SaveResidentActivitySample(tenant, environment, result.Sample); err != nil {
-		return err
-	}
-	if err := retainRuntimeUsage(tenant, environment, cgroupRoot); err != nil {
-		return err
-	}
-	if err := recordActivityIf(result.Busy, tenant, environment, records.ActivityKindProcess); err != nil {
-		return err
-	}
-	interactiveSSH, err := sampling.ScanInteractiveSSHSession(procRoot)
-	if err != nil {
-		return err
-	}
-	if err := recordActivityIf(interactiveSSH, tenant, environment, config.ActivityKindSSH); err != nil {
 		return err
 	}
 	return WriteActivitySampleResult(clicmd.CommandContext(cmd), result, jsonOutput)
@@ -416,19 +381,6 @@ func WriteActivitySampleResult(ctx core.Context, result model.ResidentActivityRe
 	}
 	_, err := fmt.Fprintf(ctx.Stdout, "working: %s\n", strings.Join(result.Processes, ", "))
 	return err
-}
-
-// retainRuntimeUsage records nothing when the host supplies no cgroup counters.
-func retainRuntimeUsage(tenant, environment, cgroupRoot string) error {
-	sample := runtimeresources.ReadLocalRuntimeUsage(cgroupRoot)
-	if !sample.HasCounters() {
-		return nil
-	}
-	history, err := runtimeusage.LoadRuntimeUsageHistory(tenant, environment)
-	if err != nil {
-		return err
-	}
-	return podruntime.SaveRuntimeUsageHistory(tenant, environment, podruntime.AppendRuntimeUsageSample(history, sample, time.Now()))
 }
 
 func validateActivityTarget(tenant, environment string) error {

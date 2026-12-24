@@ -2,12 +2,17 @@ package clouddefaults
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	sdkconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/iam"
 
 	configpkg "github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/config/execmode"
@@ -304,13 +309,18 @@ func defaultRunAWSEnableOIDC(ctx core.Context, profile string) (string, error) {
 	if ctx.DryRun {
 		return "", nil
 	}
-	var stdout bytes.Buffer
-	var stderr bytes.Buffer
-	if err := core.RawCommandRunner("", "aws", args, nil, &stdout, &stderr); err != nil {
-		message := strings.TrimSpace(stderr.String())
-		if message == "" {
-			message = err.Error()
-		}
+	if core.HasBinaryOverride("aws") {
+		return enableOIDCOverride(args)
+	}
+	call, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cfg, err := sdkconfig.LoadDefaultConfig(call, sdkconfig.WithSharedConfigProfile(profile))
+	if err != nil {
+		return "", err
+	}
+	result, err := iam.NewFromConfig(cfg).EnableOutboundWebIdentityFederation(call, &iam.EnableOutboundWebIdentityFederationInput{})
+	if err != nil {
+		message := err.Error()
 		if isAWSOutboundWebIdentityFederationAlreadyEnabledMessage(message) {
 			return "", nil
 		}
@@ -319,7 +329,7 @@ func defaultRunAWSEnableOIDC(ctx core.Context, profile string) (string, error) {
 		}
 		return "", fmt.Errorf("enable AWS outbound web identity federation: %s", message)
 	}
-	return providerconfig.NormalizeOIDCIssuerURL(stdout.String()), nil
+	return providerconfig.NormalizeOIDCIssuerURL(aws.ToString(result.IssuerIdentifier)), nil
 }
 
 func isAWSAccessDeniedMessage(message string) bool {
@@ -379,4 +389,23 @@ func DefaultCheckAWSStatus(_ core.Context, provider model.CloudProviderConfig) m
 		status = configpkg.CloudTokenStatusNotConfigured
 	}
 	return model.CloudProviderStatus{CloudProviderConfig: provider, Status: status, Message: message}
+}
+
+func enableOIDCOverride(args []string) (string, error) {
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	if err := core.RawCommandRunner("", "aws", args, nil, &stdout, &stderr); err != nil {
+		message := strings.TrimSpace(stderr.String())
+		if message == "" {
+			message = err.Error()
+		}
+		if isAWSOutboundWebIdentityFederationAlreadyEnabledMessage(message) {
+			return "", nil
+		}
+		if isAWSAccessDeniedMessage(message) {
+			return "", fmt.Errorf("enable AWS outbound web identity federation requires the iam:EnableOutboundWebIdentityFederation permission: %s", message)
+		}
+		return "", fmt.Errorf("enable AWS outbound web identity federation: %s", message)
+	}
+	return providerconfig.NormalizeOIDCIssuerURL(stdout.String()), nil
 }

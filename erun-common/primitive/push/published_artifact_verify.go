@@ -1,8 +1,11 @@
 package push
 
 import (
+	"context"
 	"fmt"
 	"strings"
+
+	"github.com/sophium/erun/erun-common/infra/registry"
 
 	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/infra/helm"
@@ -22,7 +25,12 @@ func VerifyPublishedDockerImage(ctx core.Context, tag string, insecure bool) err
 		return nil
 	}
 	if err := helm.ReadBackPublishedArtifact(ctx, "image "+tag, func() (string, error) {
-		return dockerspec.RunCommandCapturingOutput(ctx, spec)
+		var out strings.Builder
+		err := registry.Docker(context.Background(), spec.Args, nil, &out, ctx.Stderr)
+		if err != nil {
+			return out.String() + " " + err.Error(), err
+		}
+		return out.String(), nil
 	}); err != nil {
 		return fmt.Errorf("verify published image %s: %w", tag, err)
 	}

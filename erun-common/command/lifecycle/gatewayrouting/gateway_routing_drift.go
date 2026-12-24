@@ -9,7 +9,9 @@ import (
 	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/config/openrouter"
 	"github.com/sophium/erun/erun-common/base/config/runtimetarget"
-	"github.com/sophium/erun/erun-common/base/core"
+	"github.com/sophium/erun/erun-common/infra/kube"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // GatewayRouting compares where the running pod sends Claude Code with where config says it
@@ -65,20 +67,19 @@ func deploymentGatewayEndpoint(deploymentJSON []byte) (string, error) {
 
 // found is false when no runtime is deployed.
 var loadRuntimeDeploymentJSON = func(ctx context.Context, kubernetesContext, namespace, deployment string) ([]byte, bool, error) {
-	args := []string{}
-	if c := strings.TrimSpace(kubernetesContext); c != "" {
-		args = append(args, "--context", c)
+	client, err := kube.KubernetesClientsetForContext(kubernetesContext)
+	if err != nil {
+		return nil, false, err
 	}
-	args = append(args, "-n", namespace, "get", "deployment", deployment, "--ignore-not-found", "-o", "json")
-	cmd := core.CommandContext(ctx, "kubectl", args...)
-	output, err := cmd.Output()
+	obj, err := client.AppsV1().Deployments(namespace).Get(ctx, deployment, metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return nil, false, nil
+	}
 	if err != nil {
 		return nil, false, fmt.Errorf("read deployment %s/%s: %w", namespace, deployment, err)
 	}
-	if strings.TrimSpace(string(output)) == "" {
-		return nil, false, nil
-	}
-	return output, true, nil
+	raw, err := json.Marshal(obj)
+	return raw, err == nil, err
 }
 
 // ReadGatewayRouting compares the running runtime pod with its saved configuration.

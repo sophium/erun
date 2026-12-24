@@ -40,7 +40,7 @@ func CallMCPToolWithReattach(ctx context.Context, commandCtx core.Context, targe
 	}
 	result, err := call()
 	if err != nil && errors.Is(err, mcp.ErrMCPEndpointUnreachable) {
-		// Reattaching spawns a real child process, so a dry run reports unreachable instead.
+		// Reattaching can start a missing port-forward, so a dry run reports unreachable instead.
 		if commandCtx.DryRun {
 			return result, err
 		}

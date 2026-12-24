@@ -2,23 +2,19 @@ package dockercli
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"strings"
 
+	registrypkg "github.com/sophium/erun/erun-common/infra/registry"
+
 	"github.com/sophium/erun/erun-common/base/core"
 )
 
 func runDockerSimpleCommand(args []string, stdout, stderr io.Writer) error {
-	cmd := core.Command("docker", args...)
-	if stdout != nil {
-		cmd.Stdout = stdout
-	}
-	if stderr != nil {
-		cmd.Stderr = stderr
-	}
-	return cmd.Run()
+	return registrypkg.Docker(context.Background(), args, nil, stdout, stderr)
 }
 
 // RunDockerSimpleCommandWithVerbosity emulates --quiet, replaying captured output only on error.
@@ -50,13 +46,12 @@ func RunDockerTag(source, target string, stdout, stderr io.Writer) error {
 
 func tryDockerTag(source, target string, stdout, stderr io.Writer) error {
 	capture := new(bytes.Buffer)
-	cmd := core.Command("docker", "tag", source, target)
-	if stdout != nil {
-		cmd.Stdout = stdout
-	}
-	cmd.Stderr = core.TeeWriter(stderr, capture)
-	if err := cmd.Run(); err != nil {
-		return dockerTagError{err: err, message: capture.String()}
+	if err := registrypkg.Docker(context.Background(), []string{"tag", source, target}, nil, stdout, core.TeeWriter(stderr, capture)); err != nil {
+		message := capture.String()
+		if message == "" {
+			message = err.Error()
+		}
+		return dockerTagError{err: err, message: message}
 	}
 	return nil
 }
@@ -68,7 +63,7 @@ type dockerTagError struct {
 
 func (e dockerTagError) Error() string {
 	msg := strings.TrimSpace(e.message)
-	if msg == "" {
+	if msg == "" || msg == e.err.Error() {
 		return e.err.Error()
 	}
 	return fmt.Sprintf("%s: %s", e.err.Error(), msg)

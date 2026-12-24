@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"os"
-	"os/exec"
 	"strings"
 
 	"github.com/sophium/erun/erun-common/base/config"
@@ -22,6 +21,7 @@ import (
 	"github.com/sophium/erun/erun-common/infra/registry"
 	"github.com/sophium/erun/erun-common/primitive/deploy/gateway"
 	activitysvc "github.com/sophium/erun/erun-ui/internal/activity"
+	"github.com/sophium/erun/erun-ui/internal/commandtrace"
 	"github.com/sophium/erun/erun-ui/internal/contribute"
 	"github.com/sophium/erun/erun-ui/internal/envops"
 	"github.com/sophium/erun/erun-ui/internal/investigate"
@@ -180,27 +180,7 @@ func hostedRegistryReachabilityOverride() (bool, bool) {
 }
 
 func withDefaultRuntimeSessionDeps(deps erunUIDeps) erunUIDeps {
-	if deps.ensureMCP == nil {
-		deps.ensureMCP = func(ctx context.Context, result config.OpenResult) error {
-			ctx, finish := deps.probes.begin(ctx)
-			defer finish()
-			return terminal.EnsureMCPViaOpenCommand(ctx, deps.resolveCLIPath(), result)
-		}
-	}
-	if deps.reconnectMCP == nil {
-		deps.reconnectMCP = func(ctx context.Context, result config.OpenResult, onLine func(string)) error {
-			ctx, finish := deps.probes.begin(ctx)
-			defer finish()
-			return terminal.RunOpenForReconnect(ctx, deps.resolveCLIPath(), result, onLine)
-		}
-	}
-	if deps.ensureSSHD == nil {
-		deps.ensureSSHD = func(ctx context.Context, result config.OpenResult) error {
-			ctx, finish := deps.probes.begin(ctx)
-			defer finish()
-			return terminal.EnsureSSHDViaOpenCommand(ctx, deps.resolveCLIPath(), result)
-		}
-	}
+	deps = withDefaultConnections(deps)
 	if deps.startTerminal == nil {
 		deps.startTerminal = terminal.StartPTY
 	}
@@ -369,9 +349,50 @@ func withDefaultWindowAndContributeDeps(deps erunUIDeps) erunUIDeps {
 }
 
 func execWorkingIssueCommand(ctx context.Context, dir, name string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, name, args...)
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	commandtrace.InDirectory(dir, name, args...)
+	if output, handled, err := desktopRepositoryQuery(ctx, dir, name, args); handled {
+		return strings.TrimSpace(output), err
+	}
+	cmd := core.CommandContext(ctx, name, args...)
 	core.HideConsoleWindow(cmd)
 	cmd.Dir = dir
 	out, err := cmd.Output()
 	return strings.TrimSpace(string(out)), err
+}
+
+func withDefaultConnections(deps erunUIDeps) erunUIDeps {
+	if deps.ensureMCP == nil {
+		deps.ensureMCP = func(ctx context.Context, result config.OpenResult) error {
+			ctx, finish := deps.probes.begin(ctx)
+			defer finish()
+			if strings.TrimSpace(os.Getenv("ERUN_APP_CLI")) == "" {
+				return reconnectDesktop(ctx, result, nil)
+			}
+			return terminal.EnsureMCPViaOpenCommand(ctx, deps.resolveCLIPath(), result)
+		}
+	}
+	if deps.reconnectMCP == nil {
+		deps.reconnectMCP = func(ctx context.Context, result config.OpenResult, onLine func(string)) error {
+			ctx, finish := deps.probes.begin(ctx)
+			defer finish()
+			if strings.TrimSpace(os.Getenv("ERUN_APP_CLI")) == "" {
+				return reconnectDesktop(ctx, result, onLine)
+			}
+			return terminal.RunOpenForReconnect(ctx, deps.resolveCLIPath(), result, onLine)
+		}
+	}
+	if deps.ensureSSHD == nil {
+		deps.ensureSSHD = func(ctx context.Context, result config.OpenResult) error {
+			ctx, finish := deps.probes.begin(ctx)
+			defer finish()
+			if strings.TrimSpace(os.Getenv("ERUN_APP_CLI")) == "" {
+				return reconnectDesktop(ctx, result, nil)
+			}
+			return terminal.EnsureSSHDViaOpenCommand(ctx, deps.resolveCLIPath(), result)
+		}
+	}
+	return deps
 }

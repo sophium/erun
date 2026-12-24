@@ -4,13 +4,12 @@ import (
 	"fmt"
 
 	"github.com/sophium/erun/cmd/shared/prompt"
-	"github.com/sophium/erun/cmd/shared/sshdlink"
 	"github.com/sophium/erun/cmd/shared/textfmt"
 	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/model"
 	"github.com/sophium/erun/erun-common/base/seam/runtimepod"
-	"github.com/sophium/erun/erun-common/primitive/open/sshdsetup"
+	"github.com/sophium/erun/erun-common/primitive/open/sshdlink"
 )
 
 func NewSSHDActivator(runRemoteCommand runtimepod.RemoteCommandRunnerFunc) sshdlink.SSHDActivator {
@@ -18,15 +17,7 @@ func NewSSHDActivator(runRemoteCommand runtimepod.RemoteCommandRunnerFunc) sshdl
 		if !result.EnvConfig.SSHD.Enabled {
 			return nil
 		}
-		if err := sshdsetup.ValidateSSHDTarget(result); err != nil {
-			return err
-		}
-
-		if _, err := sshdlink.SyncRemoteSSHDKey(ctx, result, runRemoteCommand); err != nil {
-			return err
-		}
-
-		info, err := sshdlink.EnsureSSHDPortForward(ctx, result)
+		info, err := sshdlink.Activate(ctx, result, runRemoteCommand)
 		if err != nil {
 			return err
 		}

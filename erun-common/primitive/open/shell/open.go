@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -13,11 +14,12 @@ import (
 	"github.com/sophium/erun/erun-common/base/model"
 	"github.com/sophium/erun/erun-common/infra/activity/remotesession"
 	"github.com/sophium/erun/erun-common/infra/cloud/runtimewait"
+	"github.com/sophium/erun/erun-common/infra/kube"
 	"github.com/sophium/erun/erun-common/primitive/open/ailaunch"
 	"github.com/sophium/erun/erun-common/primitive/open/appsession"
 	"github.com/sophium/erun/erun-common/primitive/open/podwait"
 	"github.com/sophium/erun/erun-common/primitive/open/runtimeref"
-	"github.com/sophium/erun/erun-common/primitive/shared/opentarget"
+
 	"gopkg.in/yaml.v3"
 )
 
@@ -87,21 +89,19 @@ func ExecShell(req configpkg.ShellLaunchParams) error {
 
 	// Not Command(): its CREATE_NO_WINDOW detaches the console, so `exec -it`
 	// gets no TTY.
-	cmd := core.NewExecCommand("kubectl", kubectlExecArgs(req, script)...)
-	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
+	err = kube.LibraryExecInDeploymentStreams(context.Background(), req.KubernetesContext, req.Namespace,
+		runtimetarget.RuntimeReleaseName(req.Tenant), "", []string{"/bin/sh", "-lc", script}, os.Stdin, os.Stdout, os.Stderr, true)
+	if err != nil {
 		if isShellReattachDeployExit(err) {
 			return ErrShellReattachDeploy
 		}
 		if isShellTakenOverExit(err) {
 			return ErrShellSessionTakenOver
 		}
-		if isShellReplacementExit(err) && podwait.ShellReplacementPodReady(req, opentarget.RunOpenKubectl) {
+		if isShellReplacementExit(err) && podwait.ShellReplacementPodReady(req, podwait.ReadDiagnostics) {
 			return ErrShellPodReplaced
 		}
-		return podwait.EnrichShellDeploymentError(req, err, opentarget.RunOpenKubectl)
+		return podwait.EnrichShellDeploymentError(req, err, podwait.ReadDiagnostics)
 	}
 	return nil
 }
@@ -271,25 +271,25 @@ func RemoteSessionLauncherBody(req configpkg.ShellLaunchParams, bashrcPath strin
 }
 
 func isShellReattachDeployExit(err error) bool {
-	var exitErr *exec.ExitError
-	if !errors.As(err, &exitErr) {
-		return false
-	}
-	return exitErr.ExitCode() == appsession.RemoteShellReattachDeployExitCode
+	return remoteExitCode(err) == appsession.RemoteShellReattachDeployExitCode
 }
 
 func isShellTakenOverExit(err error) bool {
-	var exitErr *exec.ExitError
-	if !errors.As(err, &exitErr) {
-		return false
-	}
-	return exitErr.ExitCode() == appsession.RemoteShellTakenOverExitCode
+	return remoteExitCode(err) == appsession.RemoteShellTakenOverExitCode
 }
 
 func isShellReplacementExit(err error) bool {
-	var exitErr *exec.ExitError
-	if !errors.As(err, &exitErr) {
-		return false
+	return remoteExitCode(err) == 137
+}
+
+func remoteExitCode(err error) int {
+	var remote interface{ ExitStatus() int }
+	if errors.As(err, &remote) {
+		return remote.ExitStatus()
 	}
-	return exitErr.ExitCode() == 137
+	var local *exec.ExitError
+	if errors.As(err, &local) {
+		return local.ExitCode()
+	}
+	return -1
 }

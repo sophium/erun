@@ -2,19 +2,27 @@ package podruntime
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/ec2"
+	"github.com/sophium/erun/erun-common/base/config"
+	"github.com/sophium/erun/erun-common/base/config/runtimeresources"
 	"github.com/sophium/erun/erun-common/base/core"
+	"github.com/sophium/erun/erun-common/base/model"
+	"github.com/sophium/erun/erun-common/infra/activity/idlestatus"
+	"github.com/sophium/erun/erun-common/infra/activity/idlestop"
 )
 
 const (
@@ -35,7 +43,7 @@ func describeRuntimeEnvironmentMonitor(boot runtimeBoot) string {
 
 // The sample is taken before the sleep so the first tick sets the CPU baseline. Auto-stop
 // runs only for cloud-managed environments.
-func startRuntimeEnvironmentMonitor(_ core.Context, boot runtimeBoot, supervisor *runtimeSupervisor) error {
+func startRuntimeEnvironmentMonitor(ctx core.Context, boot runtimeBoot, supervisor *runtimeSupervisor) error {
 	dir := boot.path(".erun", boot.tenant(), boot.environment())
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -48,34 +56,42 @@ func startRuntimeEnvironmentMonitor(_ core.Context, boot runtimeBoot, supervisor
 	monitorLog := filepath.Join(dir, "idle-monitor.log")
 	cloud := boot.flag("ERUN_CLOUD_ENVIRONMENT")
 	supervisor.goLoop(func() bool {
-		_ = supervisor.run(boot.erunCommand("activity", "sample", "--tenant", boot.tenant(), "--environment", boot.environment()))
+		if supervisor.stopping() {
+			return false
+		}
+		ctx.TraceCommand("", boot.erunPath, "activity", "sample", "--tenant", boot.tenant(), "--environment", boot.environment())
+		if _, err := SampleActivity(boot.tenant(), boot.environment(), boot.procRoot, runtimeresources.DefaultCgroupRoot); err != nil {
+			ctx.Info(fmt.Sprintf("activity sample failed: %v", err))
+		}
 		if !supervisor.sleep(runtimeMonitorInterval) {
 			return false
 		}
 		if !cloud {
 			return true
 		}
-		return !runtimeIdleStopTick(boot, supervisor, monitorLog, stopLog)
+		return !runtimeIdleStopTick(ctx, boot, supervisor, monitorLog, stopLog)
 	})
 	return nil
 }
 
-func (b runtimeBoot) erunCommand(args ...string) *exec.Cmd {
-	return core.Command(b.erunPath, args...)
-}
-
 // runtimeIdleStopTick reports whether the host was stopped, which ends the monitor.
-func runtimeIdleStopTick(boot runtimeBoot, supervisor *runtimeSupervisor, monitorLog, stopLog string) bool {
+func runtimeIdleStopTick(ctx core.Context, boot runtimeBoot, supervisor *runtimeSupervisor, monitorLog, stopLog string) bool {
 	var check bytes.Buffer
-	cmd := boot.erunCommand("activity", "stop-ready", "--json", "--tenant", boot.tenant(), "--environment", boot.environment())
-	cmd.Stdout = &check
-	exitCode := runtimeCommandExitCode(supervisor.run(cmd))
-	checkJSON := strings.TrimSpace(check.String())
-	if !json.Valid([]byte(checkJSON)) {
-		checkJSON = "null"
+	if supervisor.stopping() {
+		return false
 	}
-	appendRuntimeLog(monitorLog, fmt.Sprintf("{\"ts\":%q,\"exit\":%d,\"check\":%s}\n", time.Now().UTC().Format("2006-01-02T15:04:05Z"), exitCode, checkJSON))
-	if exitCode != 0 {
+	ctx.TraceCommand("", boot.erunPath, "activity", "stop-ready", "--json", "--tenant", boot.tenant(), "--environment", boot.environment())
+	status, err := idlestatus.ResolveStoredEnvironmentIdleStatus(config.ConfigStore{}, boot.tenant(), boot.environment(), time.Now())
+	exitCode := 1
+	var pending model.EnvironmentStopPending
+	if err == nil {
+		pending, err = CheckActivityStop(status, boot.tenant(), boot.environment(), "", &check)
+		if err == nil {
+			exitCode = 0
+		}
+	}
+	logIdleCheck(monitorLog, exitCode, &check)
+	if exitCode != 0 || supervisor.stopping() {
 		return false
 	}
 	log, err := os.OpenFile(stopLog, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
@@ -85,28 +101,21 @@ func runtimeIdleStopTick(boot runtimeBoot, supervisor *runtimeSupervisor, monito
 	defer func() { _ = log.Close() }()
 	// Stop the host before quitting clients: a refused stop then destroys no client state,
 	// and the next tick retries.
-	if err := stopRuntimeCloudHost(boot, supervisor, log); err != nil {
+	ctx.TraceCommand("", "aws", "ec2", "stop-instances", "--region", boot.get("ERUN_CLOUD_REGION"), "--instance-ids", boot.get("ERUN_CLOUD_INSTANCE_ID"))
+	if err := stopRuntimeCloudHost(boot, log); err != nil {
 		_, _ = fmt.Fprintln(log, err)
 		return false
 	}
-	// stop-ready's Fire cleared stop-pending.json, so its printed JSON is the only record.
-	record := boot.erunCommand("activity", "record-stop", "--tenant", boot.tenant(), "--environment", boot.environment(), "--source", "pod-monitor", "--state-stdin")
-	record.Stdin = strings.NewReader(checkJSON + "\n")
-	record.Stdout, record.Stderr = log, log
-	_ = supervisor.run(record)
+	// Fire clears the pending file. Retain the exact decision across the stop.
+	ctx.TraceCommand("", boot.erunPath, "activity", "record-stop", "--tenant", boot.tenant(), "--environment", boot.environment(), "--source", "pod-monitor", "--state-stdin")
+	entry := BuildStopHistoryEntry(time.Now().UTC(), idlestop.StopHistorySourcePodMonitor, "", "", pending, true)
+	if err := idlestop.AppendStopHistoryEntry(boot.tenant(), boot.environment(), entry); err != nil {
+		_, _ = fmt.Fprintln(log, err)
+	} else if err := idlestop.ClearEnvironmentStopPending(boot.tenant(), boot.environment()); err != nil {
+		_, _ = fmt.Fprintln(log, err)
+	}
 	quitRuntimeAIClients(boot.procRoot, log)
 	return true
-}
-
-func runtimeCommandExitCode(err error) int {
-	if err == nil {
-		return 0
-	}
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) {
-		return exitErr.ExitCode()
-	}
-	return 1
 }
 
 func appendRuntimeLog(path, line string) {
@@ -118,18 +127,24 @@ func appendRuntimeLog(path, line string) {
 	_ = file.Close()
 }
 
-func stopRuntimeCloudHost(boot runtimeBoot, supervisor *runtimeSupervisor, log io.Writer) error {
-	if _, err := exec.LookPath("aws"); err != nil {
-		return errors.New("aws CLI is not installed; cannot stop cloud host")
-	}
+func stopRuntimeCloudHost(boot runtimeBoot, log io.Writer) error {
 	region, instanceID := boot.get("ERUN_CLOUD_REGION"), boot.get("ERUN_CLOUD_INSTANCE_ID")
 	if region == "" || instanceID == "" {
 		return errors.New("cloud host region or instance id is not available; cannot stop cloud host")
 	}
-	cmd := core.Command("aws", "--cli-connect-timeout", "5", "--cli-read-timeout", "20", "ec2", "stop-instances", "--region", region, "--instance-ids", instanceID)
-	cmd.Env = append(os.Environ(), "AWS_MAX_ATTEMPTS=5", "AWS_RETRY_MODE=standard")
-	cmd.Stderr = log
-	return supervisor.run(cmd)
+	call, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	config, err := awsconfig.LoadDefaultConfig(call, awsconfig.WithRegion(region), awsconfig.WithRetryMaxAttempts(5), awsconfig.WithRetryMode(aws.RetryModeStandard))
+	if err != nil {
+		return fmt.Errorf("load AWS credentials for host stop: %w", err)
+	}
+	client := ec2.NewFromConfig(config)
+	_, err = client.StopInstances(call, &ec2.StopInstancesInput{InstanceIds: []string{instanceID}})
+	if err != nil {
+		return fmt.Errorf("stop cloud host %s: %w", instanceID, err)
+	}
+	_, _ = fmt.Fprintf(log, "requested stop for cloud host %s in %s through the EC2 API\n", instanceID, region)
+	return nil
 }
 
 // Both AI clients run native binaries inside these npm packages, so the executable path
@@ -204,4 +219,12 @@ func quitRuntimeAIClients(procRoot string, log io.Writer) {
 		time.Sleep(time.Second)
 	}
 	syncRuntimeFilesystems()
+}
+
+func logIdleCheck(monitorLog string, exitCode int, check *bytes.Buffer) {
+	checkJSON := strings.TrimSpace(check.String())
+	if !json.Valid([]byte(checkJSON)) {
+		checkJSON = "null"
+	}
+	appendRuntimeLog(monitorLog, fmt.Sprintf("{\"ts\":%q,\"exit\":%d,\"check\":%s}\n", time.Now().UTC().Format("2006-01-02T15:04:05Z"), exitCode, checkJSON))
 }

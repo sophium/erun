@@ -1,8 +1,10 @@
 package diagnosis
 
 import (
-	"bytes"
+	"context"
 	"strings"
+
+	"github.com/sophium/erun/erun-common/infra/kube"
 
 	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/config/runtimetarget"
@@ -62,12 +64,21 @@ func RunDeployDiagnosis(ctx core.Context, req config.ShellLaunchParams) model.De
 // runDoctorDiagnosisCommand folds stderr into the output, which is itself
 // diagnostic, and still returns the command's error.
 func runDoctorDiagnosisCommand(name string, args []string) (string, error) {
-	cmd := core.Command(name, args...)
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &out
-	err := cmd.Run()
-	return strings.TrimSpace(out.String()), err
+	if core.HasBinaryOverride(name) {
+		out, err := core.Command(name, args...).CombinedOutput()
+		return strings.TrimSpace(string(out)), err
+	}
+	var out []byte
+	var err error
+	if name == "helm" {
+		out, err = kube.ReadHelm(context.Background(), args)
+	} else {
+		out, _, err = observe.RunObserveKubectl(args)
+	}
+	if err != nil {
+		return err.Error(), err
+	}
+	return strings.TrimSpace(string(out)), nil
 }
 
 // RecommendedDeployRecovery picks one recovery: clearing pending and rolling back

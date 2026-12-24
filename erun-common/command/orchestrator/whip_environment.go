@@ -1,11 +1,15 @@
 package orchestrator
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,7 +17,6 @@ import (
 	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/model"
 	"github.com/sophium/erun/erun-common/infra/activity/records"
-	"github.com/sophium/erun/erun-common/infra/activity/remotesession"
 	"github.com/sophium/erun/erun-common/primitive/open/appsession"
 )
 
@@ -22,40 +25,69 @@ import (
 // WhipEnvironmentAgentSessionID is the dtach session the "AI" tab reattaches to.
 const WhipEnvironmentAgentSessionID = "ai"
 
-// WhipCommandRunner runs one local command and returns its combined output.
-type WhipCommandRunner func(name string, args ...string) ([]byte, error)
+// WhipCommandRunner probes a socket when input is nil. Non-nil data goes
+// only to the attach process's stdin, never to its command line.
+type WhipCommandRunner func(socket string, input []byte) ([]byte, error)
 
-func RunWhipCommand(name string, args ...string) ([]byte, error) {
-	return exec.Command(name, args...).CombinedOutput()
+func RunWhipCommand(socket string, input []byte) ([]byte, error) {
+	if input == nil {
+		log.Printf("trace: pgrep -x dtach (socket and child checks via /proc)")
+		return whipMasterPID("/proc", socket)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	args := []string{"-a", socket, "-r", "none"}
+	log.Printf("trace: %s (stdin redacted)", core.CommandPreview("", "dtach", args))
+	cmd := core.CommandContext(ctx, "dtach", args...)
+	cmd.Stdin = bytes.NewReader(input)
+	cmd.WaitDelay = time.Second
+	return cmd.CombinedOutput()
+}
+
+// A transient dtach client also names the socket. Only the master has a
+// live non-dtach child. Read the parent field after the final ')' because
+// a Linux process name can itself contain spaces and parentheses.
+func whipMasterPID(root, socket string) ([]byte, error) {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil, err
+	}
+	masters := map[string]bool{}
+	parents := map[string]bool{}
+	for _, e := range entries {
+		pid := e.Name()
+		if _, err := strconv.Atoi(pid); err != nil || !e.IsDir() {
+			continue
+		}
+		recordWhipProcess(root, pid, socket, masters, parents)
+	}
+	for pid := range masters {
+		if parents[pid] {
+			return []byte(pid), nil
+		}
+	}
+	return nil, nil
 }
 
 var whipNudgeSleep = time.Sleep
 
-// environmentWhipSessionAlive runs RemoteAppSessionHeartbeatScript's /proc scan locally.
 func environmentWhipSessionAlive(runner WhipCommandRunner, tenant, environment string) (bool, error) {
 	socket := appsession.RemoteAppSessionSocketPath(tenant, environment, WhipEnvironmentAgentSessionID)
-	script := strings.Join(append(remotesession.RemoteAppSessionMasterScanLines(socket), `printf '%s' "$master_pid"`), "\n")
-	out, err := runner("sh", "-c", script)
+	out, err := runner(socket, nil)
 	if err != nil {
 		return false, fmt.Errorf("whip: probing environment session liveness: %w", err)
 	}
 	return strings.TrimSpace(string(out)) != "", nil
 }
 
-// pushEnvironmentWhipNudge writes the text, then after settle a CR, so the pty cannot coalesce
-// them. dtach has no "send text" mode, so each write attaches with stdin and detaches on EOF;
-// `timeout` bounds an attach the far side never drains.
+// Keep the two writes separate so the PTY cannot coalesce text and submit.
 func pushEnvironmentWhipNudge(runner WhipCommandRunner, tenant, environment, text string, settle time.Duration) error {
-	socket := shellSingleQuote(appsession.RemoteAppSessionSocketPath(tenant, environment, WhipEnvironmentAgentSessionID))
-
-	textScript := fmt.Sprintf("printf %%s %s | timeout 5 dtach -a %s -r none", shellSingleQuote(text), socket)
-	if _, err := runner("sh", "-c", textScript); err != nil {
+	socket := appsession.RemoteAppSessionSocketPath(tenant, environment, WhipEnvironmentAgentSessionID)
+	if _, err := runner(socket, []byte(text)); err != nil {
 		return fmt.Errorf("whip: writing nudge text: %w", err)
 	}
 	whipNudgeSleep(settle)
-	// printf's own escape handling yields one real CR byte.
-	crScript := fmt.Sprintf(`printf '\r' | timeout 5 dtach -a %s -r none`, socket)
-	if _, err := runner("sh", "-c", crScript); err != nil {
+	if _, err := runner(socket, []byte{'\r'}); err != nil {
 		return fmt.Errorf("whip: submitting nudge with carriage return: %w", err)
 	}
 	return nil
@@ -174,3 +206,36 @@ func RunLocalEnvironmentWhip(now time.Time, runner WhipCommandRunner, tenant, en
 
 // orchestratorPacingNudgeSettleDuration mirrors erun-ui's orchestratorPacingNudgeSettle.
 const orchestratorPacingNudgeSettleDuration = 150 * time.Millisecond
+
+func recordWhipProcess(root, pid, socket string, masters, parents map[string]bool) {
+	dir := filepath.Join(root, pid)
+	comm, err := os.ReadFile(filepath.Join(dir, "comm"))
+	if err != nil {
+		return
+	}
+	switch strings.TrimSpace(string(comm)) {
+	case "":
+		return
+	case "dtach":
+		args, err := os.ReadFile(filepath.Join(dir, "cmdline"))
+		if err == nil && slices.Contains(strings.Split(string(args), "\x00"), socket) {
+			masters[pid] = true
+		}
+	default:
+		stat, err := os.ReadFile(filepath.Join(dir, "stat"))
+		if err != nil {
+			return
+		}
+		recordWhipParent(stat, parents)
+
+	}
+}
+
+func recordWhipParent(stat []byte, parents map[string]bool) {
+	if i := bytes.LastIndexByte(stat, ')'); i >= 0 {
+		fields := strings.Fields(string(stat[i+1:]))
+		if len(fields) >= 2 && fields[0] != "Z" {
+			parents[fields[1]] = true
+		}
+	}
+}

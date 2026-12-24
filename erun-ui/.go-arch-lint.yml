@@ -25,6 +25,8 @@ vendors:
     in: ["github.com/sophium/erun/erun-common", "github.com/sophium/erun/erun-common/**"]
   github-com-wailsapp-wails-v2:
     in: ["github.com/wailsapp/wails/v2", "github.com/wailsapp/wails/v2/**"]
+  github-com-google-go-github-v74-github:
+    in: ["github.com/google/go-github/v74/github", "github.com/google/go-github/v74/github/**"]
 
 excludeFiles:
   - "^.*/node_modules/.*$"
@@ -41,6 +43,8 @@ components:
     in: "internal/cloudctx"
   internal-contribute:
     in: "internal/contribute"
+  internal-commandtrace:
+    in: "internal/commandtrace"
   internal-envops:
     in: "internal/envops"
   internal-investigate:
@@ -63,6 +67,7 @@ components:
 deps:
   internal-activity:
     mayDependOn:
+      - internal-commandtrace
       - internal-uimodel
     canUse:
       - github-com-sophium-erun-erun-common
@@ -74,11 +79,16 @@ deps:
       - github-com-sophium-erun-erun-common
   internal-contribute:
     mayDependOn:
+      - internal-commandtrace
       - internal-uimodel
+    canUse:
+      - github-com-sophium-erun-erun-common
+  internal-commandtrace:
     canUse:
       - github-com-sophium-erun-erun-common
   internal-envops:
     mayDependOn:
+      - internal-commandtrace
       - internal-uimodel
     canUse:
       - github-com-adrg-xdg
@@ -99,12 +109,14 @@ deps:
       - github-com-sophium-erun-erun-common
   internal-runtimeview:
     mayDependOn:
+      - internal-commandtrace
       - internal-uimodel
     canUse:
       - github-com-adrg-xdg
       - github-com-sophium-erun-erun-common
   internal-settings:
     mayDependOn:
+      - internal-commandtrace
       - internal-uimodel
     canUse:
       - github-com-adrg-xdg
@@ -117,6 +129,7 @@ deps:
       - github-com-sophium-erun-erun-common
   internal-terminal:
     mayDependOn:
+      - internal-commandtrace
       - internal-uimodel
     canUse:
       - github-com-ActiveState-termtest-conpty
@@ -138,7 +151,9 @@ deps:
       - internal-tenant
       - internal-terminal
       - internal-uimodel
+      - internal-commandtrace
     canUse:
+      - github-com-google-go-github-v74-github
       - cgo
       - github-com-adrg-xdg
       - github-com-modelcontextprotocol-go-sdk

@@ -17,6 +17,8 @@ vendors:
     in: ["github.com/spf13/pflag", "github.com/spf13/pflag/**"]
   golang-org-x-term:
     in: ["golang.org/x/term", "golang.org/x/term/**"]
+  golang-org-x-crypto-ssh:
+    in: ["golang.org/x/crypto/ssh", "golang.org/x/crypto/ssh/**"]
 
 excludeFiles:
   - "^.*/node_modules/.*$"
@@ -102,12 +104,8 @@ components:
     in: "cmd/shared/helmrecovery"
   cmd-shared-opentarget:
     in: "cmd/shared/opentarget"
-  cmd-shared-portfwd:
-    in: "cmd/shared/portfwd"
   cmd-shared-prompt:
     in: "cmd/shared/prompt"
-  cmd-shared-sshdlink:
-    in: "cmd/shared/sshdlink"
   cmd-shared-textfmt:
     in: "cmd/shared/textfmt"
   cmd-shared-usageview:
@@ -285,6 +283,8 @@ deps:
     anyProjectDeps: true
   cmd-shared-envcall:
     anyProjectDeps: true
+    canUse:
+      - github-com-adrg-xdg
   cmd-shared-envscope:
     anyProjectDeps: true
   cmd-shared-helmrecovery:
@@ -293,14 +293,10 @@ deps:
       - github-com-manifoldco-promptui
   cmd-shared-opentarget:
     anyProjectDeps: true
-  cmd-shared-portfwd:
-    anyProjectDeps: true
   cmd-shared-prompt:
     canUse:
       - github-com-manifoldco-promptui
       - golang-org-x-term
-  cmd-shared-sshdlink:
-    anyProjectDeps: true
   cmd-shared-textfmt:
     anyProjectDeps: true
   cmd-shared-usageview:
@@ -331,5 +327,7 @@ deps:
       - github-com-spf13-cobra
   internal-sshknownhosts:
     anyProjectDeps: true
+    canUse:
+      - golang-org-x-crypto-ssh
   root:
     anyProjectDeps: true

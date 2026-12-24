@@ -1,6 +1,7 @@
 package run
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"os"
@@ -8,6 +9,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	registrypkg "github.com/sophium/erun/erun-common/infra/registry"
 
 	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/seam/imagebuild"
@@ -35,8 +38,9 @@ var buildDaemonEndpointAnswers = func() bool {
 }
 
 var runBuildDaemonCommand = func(args ...string) (string, error) {
-	output, err := core.Command("docker", args...).CombinedOutput()
-	return strings.TrimSpace(string(output)), err
+	var out strings.Builder
+	err := registrypkg.Docker(context.Background(), args, nil, &out, nil)
+	return strings.TrimSpace(out.String()), err
 }
 
 // ensureBuildDaemonEndpoint forwards the build's daemon to buildDaemonEndpointAddr on the

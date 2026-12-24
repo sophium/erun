@@ -163,7 +163,7 @@ func runOutputsDownloadCommand(ctx core.Context, resolveOpen envscope.OpenResolv
 		return err
 	}
 	// A darwin binary gets signed here, where it becomes runnable; signing problems are reported, never fatal.
-	signing := codesign.SignHostArtifact(destPath)
+	signing := codesign.SignHostArtifactWithTrace(destPath, ctx.TraceCommand)
 	if ctx.Output == model.OutputJSON {
 		result := outputsDownloadCLIResult{
 			Name:          out.Name,

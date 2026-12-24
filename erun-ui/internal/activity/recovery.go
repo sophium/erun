@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/sophium/erun/erun-ui/internal/commandtrace"
+
 	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/seam/helmdeploy"
 	"github.com/sophium/erun/erun-common/primitive/deploy/recovery"
@@ -25,14 +27,17 @@ func (s *Service) RecoverPendingHelmRelease(id string) RecoveryResult {
 		return *errResult
 	}
 	var stdout, stderr bytes.Buffer
-	err := recovery.ClearHelmReleasePendingOperation(helmdeploy.HelmReleaseRecoveryParams{
+	params := helmdeploy.HelmReleaseRecoveryParams{
 		ReleaseName:       strings.TrimSpace(entry.Release),
 		Namespace:         strings.TrimSpace(entry.Namespace),
 		KubernetesContext: strings.TrimSpace(entry.KubernetesContext),
 		Verbosity:         core.VerbosityDebug,
 		Stdout:            &stdout,
 		Stderr:            &stderr,
-	})
+	}
+	preview := recovery.HelmReleaseRecoveryCommand(params)
+	commandtrace.Command(preview.Name, preview.Args...)
+	err := recovery.ClearHelmReleasePendingOperation(params)
 	combined := combineRecoveryOutput(stdout.String(), stderr.String())
 	if err != nil {
 		return RecoveryResult{

@@ -7,7 +7,6 @@ import (
 
 	"github.com/sophium/erun/cmd/shared/clicmd"
 	"github.com/sophium/erun/cmd/shared/opentarget"
-	"github.com/sophium/erun/cmd/shared/sshdlink"
 	"github.com/sophium/erun/cmd/shared/textfmt"
 	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/config/localports"
@@ -19,6 +18,7 @@ import (
 	"github.com/sophium/erun/erun-common/command/workspace"
 	"github.com/sophium/erun/erun-common/primitive/deploy/run"
 	"github.com/sophium/erun/erun-common/primitive/open/sshconn"
+	"github.com/sophium/erun/erun-common/primitive/open/sshdlink"
 	"github.com/sophium/erun/erun-common/primitive/open/sshdsetup"
 	"github.com/spf13/cobra"
 )

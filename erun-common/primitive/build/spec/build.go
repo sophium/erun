@@ -11,6 +11,7 @@ import (
 	"github.com/sophium/erun/erun-common/base/seam/buildtarget"
 	"github.com/sophium/erun/erun-common/base/seam/imagebuild"
 	"github.com/sophium/erun/erun-common/base/seam/projectroot"
+	"github.com/sophium/erun/erun-common/infra/gitx"
 	"github.com/sophium/erun/erun-common/primitive/shared/dockerbuild"
 	"github.com/sophium/erun/erun-common/primitive/shared/dockerspec"
 )
@@ -83,7 +84,7 @@ func TraceConfiguredBuildPaths(ctx core.Context, findProjectRoot projectroot.Pro
 	if err != nil || strings.TrimSpace(projectRoot) == "" {
 		return
 	}
-	projectpaths.WarnIfProjectConfigGitIgnored(ctx, projectRoot)
+	gitx.WarnIfProjectConfigGitIgnored(ctx, projectRoot)
 
 	name, paths, ok, err := projectpaths.ResolveProjectComponent(projectRoot, target.Component)
 	if err != nil {

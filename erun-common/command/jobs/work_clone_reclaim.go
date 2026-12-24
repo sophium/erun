@@ -184,6 +184,9 @@ func gitFetchOrigin(ctx core.Context, dir string) {
 
 func gitMergeBase(ctx core.Context, dir, a, b string) (string, bool) {
 	ctx.TraceCommand("", "git", "-C", dir, "merge-base", a, b)
+	if base, ok := gitx.LocalMergeBase(dir, a, b); ok {
+		return base, true
+	}
 	output, err := core.Command("git", "-C", dir, "merge-base", a, b).Output()
 	if err != nil {
 		return "", false
@@ -207,6 +210,13 @@ type gitCommitTree struct {
 
 func gitCommitTreesInRange(ctx core.Context, dir, rangeSpec string) ([]gitCommitTree, error) {
 	ctx.TraceCommand("", "git", "-C", dir, "log", "--format=%H %T", rangeSpec)
+	if entries, ok := gitx.LocalRange(dir, rangeSpec); ok {
+		commits := make([]gitCommitTree, 0, len(entries))
+		for _, entry := range entries {
+			commits = append(commits, gitCommitTree{sha: entry.Hash, tree: entry.Tree})
+		}
+		return commits, nil
+	}
 	output, err := core.Command("git", "-C", dir, "log", "--format=%H %T", rangeSpec).Output()
 	if err != nil {
 		return nil, err
@@ -225,6 +235,9 @@ func gitCommitTreesInRange(ctx core.Context, dir, rangeSpec string) ([]gitCommit
 // gitRemoteRefContainingCommit skips symbolic "origin/HEAD -> ..." lines.
 func gitRemoteRefContainingCommit(ctx core.Context, dir, sha string) (string, bool) {
 	ctx.TraceCommand("", "git", "-C", dir, "branch", "-r", "--contains", sha)
+	if name, ok := gitx.LocalContainingRemote(dir, sha); ok {
+		return name, name != ""
+	}
 	output, err := core.Command("git", "-C", dir, "branch", "-r", "--contains", sha).Output()
 	if err != nil {
 		return "", false

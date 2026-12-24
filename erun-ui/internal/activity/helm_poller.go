@@ -3,13 +3,14 @@ package activity
 import (
 	"context"
 	"encoding/json"
-	"os/exec"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/sophium/erun/erun-common/infra/kube"
+	"github.com/sophium/erun/erun-ui/internal/commandtrace"
+
 	"github.com/sophium/erun/erun-common/base/config"
-	"github.com/sophium/erun/erun-common/base/core"
 )
 
 type helmReleaseSnapshot struct {
@@ -77,9 +78,9 @@ func helmListTenantDevopsArgs(kubeContext string) []string {
 }
 
 func listTenantDevopsHelmReleases(ctx context.Context, kubeContext string) ([]helmReleaseSnapshot, error) {
-	cmd := exec.CommandContext(ctx, "helm", helmListTenantDevopsArgs(kubeContext)...)
-	core.HideConsoleWindow(cmd)
-	out, err := cmd.Output()
+	args := helmListTenantDevopsArgs(kubeContext)
+	commandtrace.Command("helm", args...)
+	out, err := kube.ReadHelm(ctx, args)
 	if err != nil {
 		return nil, err
 	}

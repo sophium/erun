@@ -1,9 +1,12 @@
 package runtimeversion
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/sophium/erun/erun-common/infra/kube"
 
 	configpkg "github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/core"
@@ -126,11 +129,12 @@ func ResolveDeployedHelmReleaseVersion(ctx core.Context, releaseName, namespace,
 	if kubernetesContext = strings.TrimSpace(kubernetesContext); kubernetesContext != "" {
 		args = append(args, "--kube-context", kubernetesContext)
 	}
+	ctx.TraceCommand("", "helm", args...)
 	return helmReleaseAppVersion(args), nil
 }
 
 func helmReleaseAppVersion(args []string) string {
-	output, err := core.Command("helm", args...).Output()
+	output, err := kube.ReadHelm(context.Background(), args)
 	if err != nil {
 		return ""
 	}

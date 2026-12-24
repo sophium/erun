@@ -1,24 +1,12 @@
 package observe
 
 import (
-	"bytes"
 	"fmt"
-	"strings"
 
-	"github.com/sophium/erun/erun-common/base/core"
+	shared "github.com/sophium/erun/erun-common/primitive/shared/observe"
 )
 
-// RunObserveKubectl returns stderr separately so callers can classify "not found" without parsing a wrapped error.
-func RunObserveKubectl(args []string) (stdout []byte, stderr string, err error) {
-	cmd := core.Command("kubectl", args...)
-	var errBuf bytes.Buffer
-	cmd.Stderr = &errBuf
-	out, runErr := cmd.Output()
-	return out, strings.TrimSpace(errBuf.String()), runErr
-}
-
-// KubectlErrorMessage folds sanitized stderr into err, collapsing klog's per-retry
-// "Unhandled Error" frames.
+func RunObserveKubectl(args []string) ([]byte, string, error) { return shared.RunObserveKubectl(args) }
 func KubectlErrorMessage(err error, stderr string) error {
 	if stderr == "" {
 		return err

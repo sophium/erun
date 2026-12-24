@@ -3,12 +3,14 @@ package main
 import (
 	"context"
 	"fmt"
-	"os/exec"
 	"strings"
 
-	"github.com/sophium/erun/erun-common/base/config/runtimetarget"
 	"github.com/sophium/erun/erun-common/base/core"
+
+	"github.com/sophium/erun/erun-common/base/config/runtimetarget"
+	"github.com/sophium/erun/erun-common/infra/kube"
 	"github.com/sophium/erun/erun-common/primitive/open/runtimeref"
+	"github.com/sophium/erun/erun-ui/internal/commandtrace"
 	tenantsvc "github.com/sophium/erun/erun-ui/internal/tenant"
 )
 
@@ -28,30 +30,18 @@ func loadAPILog(ctx context.Context, input tenantsvc.DashboardInput) (string, er
 func loadAPILogFromKubernetes(ctx context.Context, kubernetesContext, tenant, environment string) (string, error) {
 	namespace := runtimetarget.KubernetesNamespaceName(tenant, environment)
 	// A selector names the replica; Recreate rollouts briefly have two matching pods.
-	return kubectlText(ctx, kubernetesContext,
-		"--namespace", namespace,
-		"logs",
-		"-l", "app="+runtimeref.APIDeploymentName(tenant),
-		"--prefix",
-		"-c", "erun-backend-api",
-		"--tail", "400",
-	)
-}
-
-func kubectlText(ctx context.Context, kubernetesContext string, args ...string) (string, error) {
-	kubernetesContext = strings.TrimSpace(kubernetesContext)
-	if kubernetesContext != "" {
-		args = append([]string{"--context", kubernetesContext}, args...)
+	selector := "app=" + runtimeref.APIDeploymentName(tenant)
+	args := []string{
+		"--context", kubernetesContext, "--namespace", namespace,
+		"logs", "-l", selector, "--prefix", "-c", "erun-backend-api", "--tail", "400",
 	}
-	cmd := exec.CommandContext(ctx, "kubectl", args...)
-	core.HideConsoleWindow(cmd)
-	output, err := cmd.CombinedOutput()
-	text := strings.TrimRight(string(output), "\n")
-	if err != nil {
-		if strings.TrimSpace(text) != "" {
-			return "", fmt.Errorf("%w: %s", err, text)
+	commandtrace.Command("kubectl", args...)
+	if core.HasBinaryOverride("kubectl") {
+		raw, e := core.CommandContext(ctx, "kubectl", args...).Output()
+		if e != nil {
+			return "", fmt.Errorf("%w: %s", e, core.StderrFromExitError(e))
 		}
-		return "", err
+		return strings.TrimSpace(string(raw)), nil
 	}
-	return text, nil
+	return kube.LibraryPodLogsBySelector(ctx, kubernetesContext, namespace, selector, "erun-backend-api", 400)
 }

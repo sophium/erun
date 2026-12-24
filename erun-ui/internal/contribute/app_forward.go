@@ -17,7 +17,9 @@ import (
 	"github.com/sophium/erun/erun-common/base/config/runtimetarget"
 	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/model"
+	"github.com/sophium/erun/erun-common/infra/kube"
 	"github.com/sophium/erun/erun-common/primitive/open/resolve"
+	"github.com/sophium/erun/erun-ui/internal/commandtrace"
 	"github.com/sophium/erun/erun-ui/internal/uimodel"
 )
 
@@ -30,12 +32,35 @@ type appForward struct {
 	localPort int
 	exited    bool
 	stopped   bool
+	stopFn    func()
+	failure   string
+	restart   func(context.Context) (*appForward, error)
+	done      <-chan error
 }
 
 func newAppForward(cmd *exec.Cmd, stderr *bytes.Buffer, localPort int) *appForward {
 	f := &appForward{cmd: cmd, stderr: stderr, localPort: localPort, gen: 1}
 	f.startReap(1, cmd)
 	return f
+}
+
+func newLibraryAppForward(session *kube.LibraryPortForwardSession, localPort int) *appForward {
+	f := &appForward{localPort: localPort, stopFn: session.Stop, done: session.Done, gen: 1}
+	return f
+}
+
+func (f *appForward) watchLibraryDone(gen int, done <-chan error) {
+	go func() {
+		err, ok := <-done
+		f.mu.Lock()
+		if f.gen == gen {
+			f.exited = true
+			if ok && err != nil {
+				f.failure = err.Error()
+			}
+		}
+		f.mu.Unlock()
+	}()
 }
 
 func (f *appForward) exitedWithError() (bool, string) {
@@ -47,8 +72,8 @@ func (f *appForward) exitedWithError() (bool, string) {
 	if !f.exited {
 		return false, ""
 	}
-	msg := ""
-	if f.stderr != nil {
+	msg := strings.TrimSpace(f.failure)
+	if msg == "" && f.stderr != nil {
 		msg = strings.TrimSpace(f.stderr.String())
 	}
 	return true, msg
@@ -66,11 +91,29 @@ func (f *appForward) adopt(cmd *exec.Cmd, stderr *bytes.Buffer) bool {
 	}
 	f.gen++
 	gen := f.gen
-	f.cmd = cmd
-	f.stderr = stderr
-	f.exited = false
+	f.cmd, f.stopFn, f.done = cmd, nil, nil
+	f.stderr, f.failure, f.exited = stderr, "", false
 	f.mu.Unlock()
 	f.startReap(gen, cmd)
+	return true
+}
+
+func (f *appForward) adoptLibrary(next *appForward) bool {
+	if f == nil || next == nil {
+		return false
+	}
+	f.mu.Lock()
+	if f.stopped {
+		f.mu.Unlock()
+		next.stop()
+		return false
+	}
+	f.gen++
+	gen := f.gen
+	f.cmd, f.stopFn, f.done = nil, next.stopFn, next.done
+	f.stderr, f.failure, f.exited = nil, "", false
+	f.mu.Unlock()
+	f.watchLibraryDone(gen, next.done)
 	return true
 }
 
@@ -125,11 +168,23 @@ func (s *Service) startAppForward(ctx context.Context, selection uimodel.Selecti
 		return nil, nil, port, nil
 	}
 	args := kubectlPortForwardArgs(result, port)
-	cmd, stderr, err := spawnForwardCmd(ctx, args)
+	commandtrace.Command("kubectl", args...)
+	start := func(startCtx context.Context) (*appForward, error) {
+		session, err := kube.LibraryStartDeploymentPortForward(startCtx, result.EnvConfig.KubernetesContext,
+			runtimetarget.KubernetesNamespaceName(result.Tenant, result.Environment),
+			runtimetarget.RuntimeReleaseName(result.Tenant), port, port)
+		if err != nil {
+			return nil, fmt.Errorf("start contribute-app port-forward: %w", err)
+		}
+		return newLibraryAppForward(session, port), nil
+	}
+	forward, err := start(ctx)
 	if err != nil {
 		return nil, nil, 0, err
 	}
-	return newAppForward(cmd, stderr, port), args, port, nil
+	forward.restart = start
+	forward.watchLibraryDone(1, forward.done)
+	return forward, args, port, nil
 }
 
 func (f *appForward) stop() {
@@ -138,8 +193,11 @@ func (f *appForward) stop() {
 	}
 	f.mu.Lock()
 	f.stopped = true
-	cmd := f.cmd
+	cmd, stopFn := f.cmd, f.stopFn
 	f.mu.Unlock()
+	if stopFn != nil {
+		stopFn()
+	}
 	if cmd == nil || cmd.Process == nil {
 		return
 	}
@@ -177,6 +235,16 @@ func respawnForwardIfExited(ctx context.Context, port int, forward *appForward, 
 	}
 	if msg != "" {
 		*lastExitMsg = msg
+	}
+	if forward.restart != nil {
+		next, spawnErr := forward.restart(ctx)
+		if spawnErr != nil {
+			return fmt.Errorf("restart contribute-app port-forward for 127.0.0.1:%d after early exit (%s): %w", port, lastExitMsgOrPlaceholder(*lastExitMsg), spawnErr)
+		}
+		if !forward.adoptLibrary(next) {
+			return fmt.Errorf("contribute-app port-forward for 127.0.0.1:%d was stopped before becoming reachable", port)
+		}
+		return nil
 	}
 	cmd, stderr, spawnErr := spawnForwardCmd(ctx, args)
 	if spawnErr != nil {

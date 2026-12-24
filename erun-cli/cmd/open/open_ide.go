@@ -15,6 +15,7 @@ import (
 	"github.com/sophium/erun/cmd/shared/prompt"
 	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/core"
+	"github.com/sophium/erun/erun-common/base/hostopen"
 	"github.com/sophium/erun/erun-common/base/model"
 	"github.com/sophium/erun/erun-common/primitive/open/sshconn"
 )
@@ -84,6 +85,9 @@ func ideLaunchCommand(hostOS model.HostOS, uri string) (string, []string, error)
 }
 
 func openIDEURICommand(ctx core.Context, command string, args []string) (string, error) {
+	if handled, err := hostopen.IDELink(command, args); handled {
+		return "", err
+	}
 	cmd := ideExecCommand(command, args...)
 	core.HideConsoleWindow(cmd)
 	var stdout bytes.Buffer
@@ -103,6 +107,9 @@ func openIDEURICommand(ctx core.Context, command string, args []string) (string,
 }
 
 func startIDEURICommand(ctx core.Context, command string, args []string) (string, error) {
+	if handled, err := hostopen.IDELink(command, args); handled {
+		return "", err
+	}
 	cmd := ideExecCommand(command, args...)
 	core.HideConsoleWindow(cmd)
 	var stdout bytes.Buffer

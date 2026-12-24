@@ -2,10 +2,12 @@ package core
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 
@@ -19,6 +21,9 @@ type RegistryForwarder interface {
 }
 
 type Context struct {
+	// Parent cancels in-flight operations during desktop shutdown. CLI callers
+	// without a request lifetime use the background context.
+	Parent    context.Context
 	Logger    Logger
 	Verbosity int
 	DryRun    bool
@@ -49,6 +54,13 @@ type Context struct {
 	// MCPTool names the initiating MCP tool so platform calls are audited as MCP.
 	// Empty means not an MCP call.
 	MCPTool string
+}
+
+func (c Context) OperationContext() context.Context {
+	if c.Parent != nil {
+		return c.Parent
+	}
+	return context.Background()
 }
 
 // WriteResult emits v as the command's structured result.
@@ -99,7 +111,7 @@ func (c Context) Info(message string) {
 }
 
 func (c Context) TraceCommand(dir, name string, args ...string) {
-	c.Logger.Trace(FormatShellCommand(dir, name, args...))
+	c.Logger.Trace(CommandPreview(dir, name, args))
 }
 
 // ToolCapture silences a tool's output but replays it on error, streaming live at
@@ -245,4 +257,52 @@ func isShellSafe(value string) bool {
 		}
 	}
 	return true
+}
+
+// Shell programs can contain literal credentials even when no flag names
+// identify them. Keep the executable and flags, never the script or its data.
+func CommandPreview(dir, name string, args []string) string {
+	redacted := RedactRawCommandArgs(args)
+	redactPreviewURLs(redacted)
+	for i, arg := range args {
+		if arg != "-c" && arg != "-lc" && arg != "-ilc" {
+			continue
+		}
+		shell := name
+		if i > 0 {
+			shell = args[i-1]
+		}
+		switch filepath.Base(shell) {
+		case "sh", "bash", "zsh", "fish", "dash", "ksh":
+			if i+1 < len(args) && !scriptPlaceholder(args[i+1:]) {
+				redacted = append(redacted[:i+1], "<redacted>")
+			}
+			return FormatShellCommand(dir, name, redacted...)
+		}
+	}
+	return FormatShellCommand(dir, name, redacted...)
+}
+
+func redactPreviewURLs(redacted []string) {
+	for i, arg := range redacted {
+		if start := strings.Index(arg, "://"); start >= 0 {
+			rest := arg[start+3:]
+			if end := strings.IndexAny(rest, "/?#"); end >= 0 {
+				rest = rest[:end]
+			}
+			if at := strings.LastIndexByte(rest, '@'); at >= 0 {
+				redacted[i] = arg[:start+3] + "<redacted>" + arg[start+3+at:]
+			}
+			if query := strings.IndexAny(redacted[i], "?#"); query >= 0 {
+				redacted[i] = redacted[i][:query] + "?<redacted>"
+			}
+		}
+		if strings.Contains(strings.ToLower(arg), "authorization:") {
+			redacted[i] = "<redacted>"
+		}
+	}
+}
+
+func scriptPlaceholder(args []string) bool {
+	return len(args) == 1 && (args[0] == "<bootstrap-script>" || args[0] == "<remote-script>")
 }

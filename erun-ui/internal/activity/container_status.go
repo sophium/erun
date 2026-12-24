@@ -4,11 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"strings"
 	"time"
 
-	"github.com/sophium/erun/erun-common/base/core"
+	"github.com/sophium/erun/erun-common/infra/kube"
+	"github.com/sophium/erun/erun-ui/internal/commandtrace"
 	"github.com/sophium/erun/erun-ui/internal/uimodel"
 )
 
@@ -66,14 +66,13 @@ func (s *Service) pollContainerStatuses(ctx context.Context, entry Entry) {
 func FetchContainerStatusesViaKubectl(ctx context.Context, entry Entry) ([]ContainerStatus, error) {
 	args := []string{"get", "pods", "-l", "app=" + entry.Release, "-o", "json"}
 	if strings.TrimSpace(entry.KubernetesContext) != "" {
-		args = append([]string{"--context", entry.KubernetesContext}, args...)
+		args = append([]string{"--context", strings.TrimSpace(entry.KubernetesContext)}, args...)
 	}
 	if strings.TrimSpace(entry.Namespace) != "" {
 		args = append(args, "--namespace", entry.Namespace)
 	}
-	cmd := exec.CommandContext(ctx, "kubectl", args...)
-	core.HideConsoleWindow(cmd)
-	out, err := cmd.Output()
+	commandtrace.Command("kubectl", args...)
+	out, err := kube.LibraryListPodsJSON(ctx, entry.KubernetesContext, entry.Namespace, "app="+strings.TrimSpace(entry.Release))
 	if err != nil {
 		return nil, err
 	}

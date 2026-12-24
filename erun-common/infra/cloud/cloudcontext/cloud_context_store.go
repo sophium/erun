@@ -105,6 +105,9 @@ func defaultRunCloudContextAWS(ctx core.Context, provider model.CloudProviderCon
 	if ctx.DryRun {
 		return dryRunAWSOutput(args), nil
 	}
+	if !core.HasBinaryOverride("aws") {
+		return runCloudAPI(fullArgs)
+	}
 	var stdout bytes.Buffer
 	stderr, stderrBuffer := cmdcapture.CaptureWriter(ctx.Stderr)
 	if err := core.RawCommandRunner("", "aws", fullArgs, nil, &stdout, stderr); err != nil {

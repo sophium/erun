@@ -57,7 +57,7 @@ func stubKubectlOutput(t *testing.T, stdout, stderr string, exitCode int) {
 	if err := os.WriteFile(filepath.Join(dir, "kubectl"), []byte(script), 0o755); err != nil {
 		t.Fatalf("write stub kubectl: %v", err)
 	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("ERUN_KUBECTL_BIN", filepath.Join(dir, "kubectl"))
 }
 
 func TestListEnvironmentExposuresNotConfiguredWithoutPlatformBlock(t *testing.T) {
@@ -158,7 +158,7 @@ func stubKubectlIngressAndCertificates(t *testing.T, ingressJSON, certificateJSO
 	if err := os.WriteFile(filepath.Join(dir, "kubectl"), []byte(script), 0o755); err != nil {
 		t.Fatalf("write stub kubectl: %v", err)
 	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("ERUN_KUBECTL_BIN", filepath.Join(dir, "kubectl"))
 }
 
 // cert-manager writes the tls block before issuance, so TLSReady must follow
@@ -242,7 +242,7 @@ func stubKubectlByResource(t *testing.T, serviceJSON, ingressJSON string) {
 	if err := os.WriteFile(filepath.Join(dir, "kubectl"), []byte(script), 0o755); err != nil {
 		t.Fatalf("write stub kubectl: %v", err)
 	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("ERUN_KUBECTL_BIN", filepath.Join(dir, "kubectl"))
 }
 
 func TestListEnvironmentServicesReportsPortsAndExistingExposure(t *testing.T) {

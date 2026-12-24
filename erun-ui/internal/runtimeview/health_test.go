@@ -83,5 +83,6 @@ func stubKubectlForTest(t *testing.T, stderrMsg string, exitCode int) {
 	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 		t.Fatalf("write stub kubectl: %v", err)
 	}
+	t.Setenv("ERUN_KUBECTL_BIN", path)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }

@@ -1,12 +1,11 @@
 package kube
 
 import (
-	"bytes"
+	"context"
 	"strings"
 
 	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/config/runtimetarget"
-	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/model"
 )
 
@@ -18,16 +17,9 @@ func KubectlRemoteExecArgs(req config.ShellLaunchParams, script string) []string
 }
 
 func RunRemoteCommand(req config.ShellLaunchParams, script string) (model.RemoteCommandResult, error) {
-	cmd := core.Command("kubectl", KubectlRemoteExecArgs(req, script)...)
-	var stdout bytes.Buffer
-	var stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	err := cmd.Run()
-	return model.RemoteCommandResult{
-		Stdout: stdout.String(),
-		Stderr: stderr.String(),
-	}, err
+	stdout, stderr, err := LibraryExecInDeployment(context.Background(), req.KubernetesContext, req.Namespace,
+		runtimetarget.RuntimeReleaseName(req.Tenant), "", []string{"/bin/sh", "-lc", script})
+	return model.RemoteCommandResult{Stdout: stdout, Stderr: stderr}, err
 }
 
 func FormatRemoteCommandStderr(stderr string) string {

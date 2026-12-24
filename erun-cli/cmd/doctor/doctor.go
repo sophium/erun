@@ -10,7 +10,6 @@ import (
 	"github.com/sophium/erun/cmd/shared/clicmd"
 	"github.com/sophium/erun/cmd/shared/prompt"
 	"github.com/sophium/erun/erun-common/base/config"
-	"github.com/sophium/erun/erun-common/base/config/projectpaths"
 	"github.com/sophium/erun/erun-common/base/config/runtimeresources"
 	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/model"
@@ -18,6 +17,7 @@ import (
 	"github.com/sophium/erun/erun-common/infra/cloud"
 	"github.com/sophium/erun/erun-common/infra/cloud/cloudcontext"
 	"github.com/sophium/erun/erun-common/infra/cloud/shelllaunch"
+	"github.com/sophium/erun/erun-common/infra/gitx"
 	diagnosispkg "github.com/sophium/erun/erun-common/primitive/deploy/diagnosis"
 	"github.com/sophium/erun/erun-common/primitive/open/resolve"
 	"github.com/spf13/cobra"
@@ -191,12 +191,12 @@ func reportProjectConfigTracked(ctx core.Context, result config.OpenResult) erro
 	if !projectConfigGitIgnored(ctx, result.RepoPath) {
 		return nil
 	}
-	_, err := fmt.Fprintf(ctx.Stdout, "== Project config ==\n.erun/config.yaml exists but is excluded by .gitignore: it resolves on this machine only, and nowhere else. Fix: %s.\n\n", projectpaths.ProjectConfigGitIgnoreFix)
+	_, err := fmt.Fprintf(ctx.Stdout, "== Project config ==\n.erun/config.yaml exists but is excluded by .gitignore: it resolves on this machine only, and nowhere else. Fix: %s.\n\n", gitx.ProjectConfigGitIgnoreFix)
 	return err
 }
 
 func projectConfigGitIgnored(ctx core.Context, repoPath string) bool {
-	present, ignored, err := projectpaths.ProjectConfigGitIgnored(ctx, repoPath)
+	present, ignored, err := gitx.ProjectConfigGitIgnored(ctx, repoPath)
 	return err == nil && present && ignored
 }
 

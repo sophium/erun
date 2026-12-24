@@ -1,19 +1,12 @@
 package kube
 
 import (
-	"bufio"
+	"context"
 	"fmt"
-	"io"
-	"os/exec"
-	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/sophium/erun/erun-common/base/core"
 )
-
-// forwardingLinePattern matches kubectl's "Forwarding from 127.0.0.1:<port>" line.
-var forwardingLinePattern = regexp.MustCompile(`127\.0\.0\.1:(\d+)`)
 
 func kubectlContextArgs(kubeContext, namespace string) []string {
 	args := make([]string, 0, 4)
@@ -33,89 +26,39 @@ func lookupClusterIP(ctx core.Context, kubeContext, namespace, service string) (
 	if ctx.DryRun {
 		return "<cluster-ip>", nil
 	}
-	capture := ctx.ToolCapture()
-	cmd := core.Command("kubectl", args...)
-	cmd.Stderr = capture.Stderr()
-	out, err := cmd.Output()
+	ip, err := LibraryServiceClusterIP(context.Background(), kubeContext, namespace, service)
 	if err != nil {
-		return "", capture.Apply(fmt.Errorf("kubectl get svc %s/%s: %w", namespace, service, err))
+		return "", fmt.Errorf("kubectl get svc %s/%s: %w", namespace, service, err)
 	}
-	return strings.TrimSpace(string(out)), nil
+	return ip, nil
 }
 
 // ClusterRegistryForwards owns registry port-forwards; the starting command must Close it.
 type ClusterRegistryForwards struct {
-	procs []*exec.Cmd
+	stops []func()
 }
 
-// Start returns the local port kubectl chose; on --dry-run it returns remotePort without forwarding.
+// Start returns the local port client-go chose; on --dry-run it returns remotePort without forwarding.
 func (f *ClusterRegistryForwards) Start(ctx core.Context, kubeContext, namespace, service string, remotePort int) (int, error) {
 	args := append(kubectlContextArgs(kubeContext, namespace), "port-forward", "svc/"+service, fmt.Sprintf(":%d", remotePort))
 	ctx.TraceCommand("", "kubectl", args...)
 	if ctx.DryRun {
 		return remotePort, nil
 	}
-	cmd := core.Command("kubectl", args...)
-	stdout, err := cmd.StdoutPipe()
+	port, stop, err := LibraryStartServicePortForward(context.Background(), kubeContext, namespace, service, remotePort)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("port-forward svc/%s: %w", service, err)
 	}
-	cmd.Stderr = ctx.Stderr
-	if err := cmd.Start(); err != nil {
-		return 0, fmt.Errorf("start port-forward svc/%s: %w", service, err)
-	}
-	f.procs = append(f.procs, cmd)
-	result := make(chan PortForwardResult, 1)
-	go DrainPortForwardOutput(stdout, result)
-	found := <-result
-	if found.Err != nil {
-		f.Close()
-		return 0, fmt.Errorf("port-forward svc/%s: %w", service, found.Err)
-	}
-	return found.Port, nil
+	f.stops = append(f.stops, stop)
+	return port, nil
 }
 
 // Close terminates every forward this manager started.
 func (f *ClusterRegistryForwards) Close() {
-	for _, cmd := range f.procs {
-		if cmd.Process != nil {
-			_ = cmd.Process.Kill()
-		}
+	for _, stop := range f.stops {
+		stop()
 	}
-	f.procs = nil
-}
-
-// PortForwardResult is the local port DrainPortForwardOutput found, or why it found none.
-type PortForwardResult struct {
-	Port int
-	Err  error
-}
-
-// DrainPortForwardOutput reports the bound port, then keeps draining stdout for the
-// process's life: a full 64KB pipe would block kubectl and stall the tunnel.
-func DrainPortForwardOutput(stdout io.Reader, result chan<- PortForwardResult) {
-	scanner := bufio.NewScanner(stdout)
-	reported := false
-	for scanner.Scan() {
-		if reported {
-			continue
-		}
-		m := forwardingLinePattern.FindStringSubmatch(scanner.Text())
-		if m == nil {
-			continue
-		}
-		port, err := strconv.Atoi(m[1])
-		result <- PortForwardResult{Port: port, Err: err}
-		reported = true
-	}
-	if reported {
-		return
-	}
-	err := scanner.Err()
-	if err == nil {
-		err = fmt.Errorf("port-forward exited before reporting a local port")
-	}
-	result <- PortForwardResult{Err: err}
+	f.stops = nil
 }
 
 // ClusterRegistryDepsFor addresses the registry directly in-cluster, else via ClusterIP and port-forward.

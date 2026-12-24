@@ -15,6 +15,7 @@ import (
 
 	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/model"
+	"github.com/sophium/erun/erun-common/infra/gitx"
 )
 
 func updateHomebrewFormulaReleaseChecksum(formulaPath, checksum string) (string, bool, error) {
@@ -159,7 +160,12 @@ func SyncMarketplaceReleaseSHA(ctx core.Context, spec model.ReleasePackagingSync
 	if ctx.DryRun {
 		return model.ReleaseFileUpdate{}, false, nil
 	}
-	output, err := core.Command("git", "-C", spec.ProjectRoot, "rev-parse", ref).CombinedOutput()
+	value, _, handled := gitx.LocalRevision(spec.ProjectRoot, ref)
+	output := []byte(value)
+	var err error
+	if !handled {
+		output, err = core.Command("git", "-C", spec.ProjectRoot, "rev-parse", ref).CombinedOutput()
+	}
 	if err != nil {
 		if detail := strings.TrimSpace(string(output)); detail != "" {
 			return model.ReleaseFileUpdate{}, false, fmt.Errorf("resolve release tag %q: %w: %s", ref, err, detail)

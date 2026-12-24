@@ -1,9 +1,11 @@
 package diskheadroom
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +15,7 @@ import (
 	"time"
 
 	"github.com/sophium/erun/erun-common/base/core"
+	"github.com/sophium/erun/erun-common/infra/registry"
 	"github.com/sophium/erun/erun-common/primitive/shared/gitref"
 )
 
@@ -43,6 +46,13 @@ type DiskHeadroomTimeouts struct {
 	Read  time.Duration
 	Probe time.Duration
 	Prune time.Duration
+	trace func(string, string, ...string)
+}
+
+func (l DiskHeadroomTimeouts) traceDisk(name string, args ...string) {
+	if l.trace != nil {
+		l.trace("", name, args...)
+	}
 }
 
 // DiskHeadroomDefaultTimeouts are the production bounds.
@@ -104,6 +114,7 @@ func EnsureDiskHeadroomWith(ctx core.Context, policy DiskHeadroomPolicy, readFre
 		return nil
 	}
 
+	policy.Limits.trace = ctx.TraceCommand
 	measured, readErr := readFree(policy.Limits)
 	if readErr != nil {
 		ctx.Trace(fmt.Sprintf("%s: docker root free disk space is not observable from this process (%s); skipping the headroom check", policy.Label, readErr))
@@ -116,6 +127,7 @@ func EnsureDiskHeadroomWith(ctx core.Context, policy DiskHeadroomPolicy, readFre
 	}
 
 	// These figures only detect "nothing to reclaim"; docker understates what a prune frees.
+	ctx.TraceCommand("", "docker", "system", "df", "--format", "{{.Type}}|{{.Reclaimable}}")
 	reclaimable, reclaimErr := readReclaimable(policy.Limits.Read)
 	known := reclaimErr == nil
 
@@ -138,6 +150,7 @@ func EnsureDiskHeadroomWith(ctx core.Context, policy DiskHeadroomPolicy, readFre
 	}
 
 	// Asked only once the prune is spent, since it costs a cache walk and decides the remedy.
+	ctx.TraceCommand("", "docker", "buildx", "du")
 	cacheReclaimable, cacheErr := readCacheReclaimable(policy.Limits.Prune)
 	if cacheErr != nil {
 		ctx.Trace(fmt.Sprintf("%s: what the build cache could still reclaim is not observable from this process (%s); the refusal below reports the shortfall without it", policy.Label, cacheErr))
@@ -301,6 +314,12 @@ func RunDiskHeadroomPrune(floor uint64, limit time.Duration) error {
 func diskHeadroomOutput(limit time.Duration, name string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
+
+	if name == "docker" && len(args) > 0 && args[0] != "buildx" {
+		var out bytes.Buffer
+		err := registry.Docker(ctx, args, nil, &out, io.Discard)
+		return out.Bytes(), diskHeadroomDeadlineErr(ctx, err)
+	}
 	out, err := core.CommandContext(ctx, name, args...).Output()
 	return out, diskHeadroomDeadlineErr(ctx, err)
 }
@@ -371,20 +390,7 @@ func DockerRootDiskBytes(limits DiskHeadroomTimeouts) (DiskHeadroomMeasurement, 
 		return DiskHeadroomMeasurement{}, errors.New("docker reported no root directory")
 	}
 	if _, statErr := os.Stat(root); statErr == nil {
-		dfOut, err := diskHeadroomOutput(limits.Read, "df", "-Pk", root)
-		if err != nil {
-			return DiskHeadroomMeasurement{}, diskHeadroomReadFailure(limits.Read, "df", err)
-		}
-		free, total, ok := ParseDFDiskBytes(string(dfOut))
-		if !ok {
-			return DiskHeadroomMeasurement{}, errors.New("df output at the docker root was not parseable")
-		}
-		return DiskHeadroomMeasurement{
-			Free:        free,
-			Total:       total,
-			Path:        root,
-			SharedPaths: environmentPathsSharingFilesystem(limits, root),
-		}, nil
+		return measureLocalDockerRoot(limits, root)
 	}
 	return dockerRootDiskBytesViaProbe(limits, root)
 }
@@ -393,6 +399,7 @@ func DockerRootDiskBytes(limits DiskHeadroomTimeouts) (DiskHeadroomMeasurement, 
 // co-located space, since root is not readable here.
 func dockerRootDiskBytesViaProbe(limits DiskHeadroomTimeouts, root string) (DiskHeadroomMeasurement, error) {
 	// Longer bound: the probe may pull its image first.
+	limits.traceDisk("docker", "run", "--rm", "-v", root+":/host:ro", diskHeadroomProbeImage, "df", "-Pk", "/host")
 	out, err := diskHeadroomOutput(limits.Probe, "docker", "run", "--rm", "-v", root+":/host:ro", diskHeadroomProbeImage, "df", "-Pk", "/host")
 	if err != nil {
 		return DiskHeadroomMeasurement{}, diskHeadroomReadFailure(limits.Probe, "the disk headroom probe container", err)
@@ -407,7 +414,7 @@ func dockerRootDiskBytesViaProbe(limits DiskHeadroomTimeouts, root string) (Disk
 // environmentPathsSharingFilesystem reports which environment space holders share measured's
 // filesystem, read per path; unknowns are left out.
 func environmentPathsSharingFilesystem(limits DiskHeadroomTimeouts, measured string) []string {
-	mount, ok := dfMountPoint(limits.Read, measured)
+	mount, ok := dfMountPoint(limits, measured)
 	if !ok {
 		return nil
 	}
@@ -425,7 +432,7 @@ func environmentPathsSharingFilesystem(limits DiskHeadroomTimeouts, measured str
 		if _, err := os.Stat(candidate); err != nil {
 			continue
 		}
-		if candidateMount, ok := dfMountPoint(limits.Read, candidate); ok && candidateMount == mount {
+		if candidateMount, ok := dfMountPoint(limits, candidate); ok && candidateMount == mount {
 			shared = append(shared, candidate)
 		}
 	}
@@ -433,7 +440,12 @@ func environmentPathsSharingFilesystem(limits DiskHeadroomTimeouts, measured str
 }
 
 // dfMountPoint compares mount points (df's last column), which survive a wrapped row.
-func dfMountPoint(limit time.Duration, path string) (string, bool) {
+func dfMountPoint(limits DiskHeadroomTimeouts, path string) (string, bool) {
+	limit := limits.Read
+	if nativeDiskAvailable() {
+		limits.traceDisk("df", "-Pk", path)
+		return nativeDevice(path)
+	}
 	out, err := diskHeadroomOutput(limit, "df", "-Pk", path)
 	if err != nil {
 		return "", false
@@ -482,4 +494,30 @@ func ParseDFDiskBytes(output string) (free, total uint64, ok bool) {
 
 func FormatGiB(bytes uint64) string {
 	return fmt.Sprintf("%.1f GiB", float64(bytes)/(1<<30))
+}
+
+func measureLocalDockerRoot(limits DiskHeadroomTimeouts, root string) (DiskHeadroomMeasurement, error) {
+	if nativeDiskAvailable() {
+		limits.traceDisk("df", "-Pk", root)
+		measured, err := nativeDiskMeasurement(root, limits.Read)
+		if err != nil {
+			return DiskHeadroomMeasurement{}, diskHeadroomReadFailure(limits.Read, "df", err)
+		}
+		measured.SharedPaths = environmentPathsSharingFilesystem(limits, root)
+		return measured, nil
+	}
+	dfOut, err := diskHeadroomOutput(limits.Read, "df", "-Pk", root)
+	if err != nil {
+		return DiskHeadroomMeasurement{}, diskHeadroomReadFailure(limits.Read, "df", err)
+	}
+	free, total, ok := ParseDFDiskBytes(string(dfOut))
+	if !ok {
+		return DiskHeadroomMeasurement{}, errors.New("df output at the docker root was not parseable")
+	}
+	return DiskHeadroomMeasurement{
+		Free:        free,
+		Total:       total,
+		Path:        root,
+		SharedPaths: environmentPathsSharingFilesystem(limits, root),
+	}, nil
 }

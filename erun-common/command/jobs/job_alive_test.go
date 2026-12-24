@@ -80,6 +80,7 @@ func TestEnvironmentJobAliveAgeSurvivesAReconcileReadSlowerThanThePollBudget(t *
 	if err := os.WriteFile(stub, []byte("#!/bin/sh\n: > \"$(dirname \"$0\")/called\"\nsleep 7\nexit 1\n"), 0o755); err != nil {
 		t.Fatalf("write kubectl stub: %v", err)
 	}
+	t.Setenv("ERUN_KUBECTL_BIN", stub)
 	t.Setenv("PATH", stubDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	const tenant = "alive-contract-slow-read"

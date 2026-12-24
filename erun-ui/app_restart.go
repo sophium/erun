@@ -12,7 +12,9 @@ import (
 	"time"
 
 	"github.com/sophium/erun/erun-common/base/core"
+	"github.com/sophium/erun/erun-common/base/hostopen"
 	"github.com/sophium/erun/erun-common/base/model"
+	"github.com/sophium/erun/erun-ui/internal/commandtrace"
 	orchestratorsvc "github.com/sophium/erun/erun-ui/internal/orchestrator"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -275,7 +277,12 @@ func relaunchDesktopAppDetached() error {
 	if err != nil {
 		return err
 	}
-	cmd := core.DesktopAppCommand(goruntime.GOOS, resolveDesktopSelfPath(executable), nil)
+	path := resolveDesktopSelfPath(executable)
+	cmd := core.DesktopAppCommand(goruntime.GOOS, path, nil)
+	commandtrace.Command(cmd.Args[0], cmd.Args[1:]...)
+	if handled, err := hostopen.Bundle(path, nil); handled {
+		return err
+	}
 	if err := cmd.Start(); err != nil {
 		return err
 	}

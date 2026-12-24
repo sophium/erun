@@ -181,6 +181,9 @@ func WriteReleaseRepoClaimBlob(ctx core.Context, projectRoot, environment string
 		return "", err
 	}
 	ctx.TraceCommand(projectRoot, "git", "hash-object", "-w", "--stdin")
+	if sha, handled, err := gitx.StoreBlob(projectRoot, data); handled {
+		return sha, err
+	}
 	cmd := core.Command("git", "-C", projectRoot, "hash-object", "-w", "--stdin")
 	cmd.Stdin = strings.NewReader(string(data))
 	output, err := cmd.Output()
@@ -196,7 +199,15 @@ func WriteReleaseRepoClaimBlob(ctx core.Context, projectRoot, environment string
 // ReadReleaseRepoClaimBlob reads a blob this process wrote, from the local object database.
 func ReadReleaseRepoClaimBlob(ctx core.Context, projectRoot, sha string) (ReleaseRepoClaimRecord, error) {
 	ctx.TraceCommand(projectRoot, "git", "cat-file", "-p", sha)
-	output, err := core.Command("git", "-C", projectRoot, "cat-file", "-p", sha).Output()
+	output, handled, err := gitx.ReadBlob(projectRoot, sha)
+	if !handled {
+		output, err = core.Command("git", "-C", projectRoot, "cat-file", "-p", sha).Output()
+		if err != nil {
+			if detail := core.StderrFromExitError(err); detail != "" {
+				return ReleaseRepoClaimRecord{}, fmt.Errorf("%w: %s", err, detail)
+			}
+		}
+	}
 	if err != nil {
 		return ReleaseRepoClaimRecord{}, err
 	}
@@ -238,18 +249,7 @@ func LoadReleaseRepoClaimRecord(ctx core.Context, projectRoot, remote, ref, vers
 	if err := core.Command("git", "-C", projectRoot, "fetch", "--no-write-fetch-head", remote, fetchSpec).Run(); err != nil {
 		return ReleaseRepoClaimRecord{}, err
 	}
-	output, err := core.Command("git", "-C", projectRoot, "cat-file", "-p", probe).Output()
-	if err != nil {
-		if stderr := core.StderrFromExitError(err); stderr != "" {
-			return ReleaseRepoClaimRecord{}, fmt.Errorf("%w: %s", err, stderr)
-		}
-		return ReleaseRepoClaimRecord{}, err
-	}
-	var record ReleaseRepoClaimRecord
-	if err := json.Unmarshal(output, &record); err != nil {
-		return ReleaseRepoClaimRecord{}, err
-	}
-	return record, nil
+	return ReadReleaseRepoClaimBlob(ctx, projectRoot, probe)
 }
 
 func GitPushCreateRef(ctx core.Context, projectRoot, remote, sha, ref string) error {

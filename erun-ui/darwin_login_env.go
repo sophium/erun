@@ -4,10 +4,17 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
+	"time"
+
+	"github.com/sophium/erun/erun-common/base/core"
+	"github.com/sophium/erun/erun-ui/internal/commandtrace"
 )
 
 // Finder/Dock launches get launchd's minimal env (no PATH entries, KUBECONFIG, AWS_*).
@@ -16,12 +23,23 @@ var loginEnvOnce sync.Once
 // importLoginShellEnv imports an allowlist so curated runtime variables (LANG, HOME) are not stomped.
 func importLoginShellEnv() {
 	loginEnvOnce.Do(func() {
+		if os.Getenv("ERUN_IMPORT_LOGIN_SHELL") != "1" {
+			extendDesktopPath()
+			return
+		}
 		shell := strings.TrimSpace(os.Getenv("SHELL"))
 		if shell == "" {
 			shell = "/bin/sh"
 		}
 		// `-ilc` so zsh sources ~/.zshrc, where PATH and KUBECONFIG are usually exported.
-		output, err := exec.Command(shell, "-ilc", "/usr/bin/env").Output()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		commandtrace.Command(shell, "-ilc", "/usr/bin/env")
+		cmd := exec.CommandContext(ctx, shell, "-ilc", "/usr/bin/env")
+		core.DetachEnvironmentJobChild(cmd)
+		core.BoundCommandWait(cmd)
+		cmd.Cancel = func() error { return core.SignalEnvironmentJobProcessGroup(cmd.Process.Pid, "KILL") }
+		output, err := cmd.Output()
 		if err != nil {
 			return
 		}
@@ -62,4 +80,16 @@ func loginEnvKeyAllowed(key string) bool {
 		return true
 	}
 	return false
+}
+
+// Keep inherited values first. Finder supplies a minimal PATH, so include
+// standard package manager directories without running user startup scripts.
+func extendDesktopPath() {
+	paths := filepath.SplitList(os.Getenv("PATH"))
+	for _, dir := range []string{"/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"} {
+		if info, err := os.Stat(dir); err == nil && info.IsDir() && !slices.Contains(paths, dir) {
+			paths = append(paths, dir)
+		}
+	}
+	_ = os.Setenv("PATH", strings.Join(paths, string(os.PathListSeparator)))
 }

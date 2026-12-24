@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -44,6 +45,12 @@ const LocalCodesignKeychainPassword = "erun-local-signing"
 // SignHostArtifact signs an unsigned Mach-O on a darwin host and makes it executable;
 // anything else is a no-op. Failures go in Note because the file is on disk either way.
 func SignHostArtifact(path string) model.HostArtifactSigning {
+	return SignHostArtifactWithTrace(path, func(dir, name string, args ...string) { log.Printf("trace: %s", core.CommandPreview(dir, name, args)) })
+}
+
+type commandTrace func(string, string, ...string)
+
+func SignHostArtifactWithTrace(path string, trace commandTrace) model.HostArtifactSigning {
 	signing := model.HostArtifactSigning{Path: path}
 	if core.DetectHost().OS != model.HostOSDarwin {
 		return signing
@@ -60,7 +67,7 @@ func SignHostArtifact(path string) model.HostArtifactSigning {
 		signing.Note = fmt.Sprintf("could not make %s executable: %v", path, err)
 		return signing
 	}
-	alreadySigned, output, err := hostArtifactIsSigned(path)
+	alreadySigned, output, err := hostArtifactIsSigned(path, trace)
 	if err != nil {
 		signing.Note = unsignedMachONote(path, "could not check whether it is already signed", err, output)
 		return signing
@@ -68,7 +75,7 @@ func SignHostArtifact(path string) model.HostArtifactSigning {
 	if alreadySigned {
 		return signing
 	}
-	identity, output, err := signWhileWritable(path)
+	identity, output, err := signWhileWritable(path, trace)
 	if err != nil {
 		signing.Note = unsignedMachONote(path, "ad-hoc signing it failed", err, output)
 		return signing
@@ -80,7 +87,7 @@ func SignHostArtifact(path string) model.HostArtifactSigning {
 
 // signWhileWritable restores the mode afterwards, since mirrored artifacts are read-only.
 // It prefers the local identity so privacy grants survive rebuilds, falling back to ad-hoc.
-func signWhileWritable(path string) (string, string, error) {
+func signWhileWritable(path string, trace commandTrace) (string, string, error) {
 	if info, err := os.Stat(path); err == nil && info.Mode().Perm()&0o200 == 0 {
 		mode := info.Mode().Perm()
 		if chmodErr := os.Chmod(path, mode|0o200); chmodErr == nil {
@@ -89,12 +96,15 @@ func signWhileWritable(path string) (string, string, error) {
 	}
 	if keychain := localCodesignKeychain(); keychain != "" {
 		// The keychain relocks across reboots.
-		_, _ = core.Command("security", "unlock-keychain", "-p", LocalCodesignKeychainPassword, keychain).CombinedOutput()
-		if output, err := runHostCodesign("-s", LocalCodesignIdentity, "--keychain", keychain, "-f", path); err == nil {
+		trace("", "security", "unlock-keychain", "-p", "<redacted>", keychain)
+		if core.HasBinaryOverride("security") || !nativeUnlock(keychain) {
+			_, _ = core.Command("security", "unlock-keychain", "-p", LocalCodesignKeychainPassword, keychain).CombinedOutput()
+		}
+		if output, err := runHostCodesign(trace, "-s", LocalCodesignIdentity, "--keychain", keychain, "-f", path); err == nil {
 			return LocalCodesignIdentity, output, nil
 		}
 	}
-	output, err := runHostCodesign("-s", "-", "-f", path)
+	output, err := runHostCodesign(trace, "-s", "-", "-f", path)
 	return "", output, err
 }
 
@@ -195,8 +205,14 @@ func makeHostArtifactExecutable(path string) error {
 }
 
 // hostArtifactIsSigned treats codesign's non-zero exit as unsigned; other failures are reported.
-func hostArtifactIsSigned(path string) (bool, string, error) {
-	output, err := runHostCodesign("-d", path)
+func hostArtifactIsSigned(path string, trace commandTrace) (bool, string, error) {
+	if !core.HasBinaryOverride("codesign") {
+		if signed, handled := nativeSignature(path); handled {
+			trace("", "codesign", "-d", path)
+			return signed, "", nil
+		}
+	}
+	output, err := runHostCodesign(trace, "-d", path)
 	if err == nil {
 		return true, output, nil
 	}
@@ -207,7 +223,8 @@ func hostArtifactIsSigned(path string) (bool, string, error) {
 	return false, output, err
 }
 
-func runHostCodesign(args ...string) (string, error) {
+func runHostCodesign(trace commandTrace, args ...string) (string, error) {
+	trace("", "codesign", args...)
 	output, err := core.Command("codesign", args...).CombinedOutput()
 	return strings.TrimSpace(string(output)), err
 }

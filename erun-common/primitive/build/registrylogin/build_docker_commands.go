@@ -1,6 +1,7 @@
 package registrylogin
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -36,11 +37,7 @@ func DockerRegistryLogin(registry string, stdin io.Reader, stdout, stderr io.Wri
 		args = append(args, registry)
 	}
 
-	loginCmd := core.Command("docker", args...)
-	loginCmd.Stdin = stdin
-	loginCmd.Stdout = stdout
-	loginCmd.Stderr = stderr
-	return loginCmd.Run()
+	return registrypkg.Docker(context.Background(), args, stdin, stdout, stderr)
 }
 
 func isHostedRegistry(registry string) bool {
@@ -71,15 +68,11 @@ func hostedRegistryDockerLogin(store config.CloudReadStore, deps cloud.CloudDepe
 	if strings.TrimSpace(token.Token) == "" {
 		return fmt.Errorf("erun cloud provider alias %q returned an empty bearer token", provider.Alias)
 	}
-	loginCmd := core.Command("docker", "login", containerregistry.HostedRegistryHost, "-u", containerregistry.HostedRegistryLoginUsername, "--password-stdin")
-	loginCmd.Stdin = strings.NewReader(token.Token)
-	loginCmd.Stdout = stdout
-	loginCmd.Stderr = stderr
-	return loginCmd.Run()
+	return registrypkg.Docker(context.Background(), []string{"login", containerregistry.HostedRegistryHost, "-u", containerregistry.HostedRegistryLoginUsername, "--password-stdin"}, strings.NewReader(token.Token), stdout, stderr)
 }
 
 func tryGHCRLoginViaGH(registry string, stdout, stderr io.Writer) (bool, error) {
-	if !dockerregistry.GHCLIAvailable() {
+	if _, hasToken := registrypkg.GhcrTokenFromEnv(); !hasToken && !dockerregistry.GHCLIAvailable() {
 		return false, nil
 	}
 
@@ -93,11 +86,7 @@ func tryGHCRLoginViaGH(registry string, stdout, stderr io.Writer) (bool, error) 
 		return false, nil
 	}
 
-	loginCmd := core.Command("docker", "login", "ghcr.io", "-u", user, "--password-stdin")
-	loginCmd.Stdin = strings.NewReader(token)
-	loginCmd.Stdout = stdout
-	loginCmd.Stderr = stderr
-	if err := loginCmd.Run(); err != nil {
+	if err := registrypkg.Docker(context.Background(), []string{"login", "ghcr.io", "-u", user, "--password-stdin"}, strings.NewReader(token), stdout, stderr); err != nil {
 		return false, err
 	}
 	return true, nil

@@ -5,6 +5,8 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/sophium/erun/erun-common/infra/gitx"
+
 	"github.com/sophium/erun/erun-common/base/core"
 )
 
@@ -23,6 +25,9 @@ func GitBranchExists(ctx core.Context, projectRoot, branch string) (bool, error)
 
 func gitRefExists(ctx core.Context, projectRoot, ref string) (bool, error) {
 	ctx.TraceCommand("", "git", "-C", projectRoot, "show-ref", "--verify", "--quiet", ref)
+	if _, found, ok := gitx.LocalRevision(projectRoot, ref); ok {
+		return found, nil
+	}
 	cmd := core.Command("git", "-C", projectRoot, "show-ref", "--verify", "--quiet", ref)
 	err := cmd.Run()
 	if err == nil {

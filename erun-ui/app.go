@@ -309,8 +309,7 @@ func (a *App) startup(ctx context.Context) {
 	// Wails can leave the window context live through OnShutdown. Own a
 	// cancellable child so in-flight pollers (including helm list) stop too.
 	a.ctx, a.cancelDesktop = context.WithCancel(ctx)
-	// GUI launches inherit launchd's minimal env, so import an allowlist from the
-	// login shell before any shell-out.
+	// Prepare the desktop PATH and apply any opt-in login environment.
 	if !a.deps.skipLoginShellEnv {
 		importLoginShellEnv()
 	}

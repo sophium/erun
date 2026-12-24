@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -11,43 +12,37 @@ import (
 	"github.com/sophium/erun/erun-common/base/model"
 )
 
-type fakeWhipRunner struct {
-	calls   [][]string
-	outputs map[string]string
-	errs    map[string]error
-}
-
-func (f *fakeWhipRunner) run(name string, args ...string) ([]byte, error) {
-	call := append([]string{name}, args...)
-	f.calls = append(f.calls, call)
-	key := strings.Join(call, "\x00")
-	if err, ok := f.errs[key]; ok {
-		return nil, err
-	}
-	return []byte(f.outputs[key]), nil
-}
-
 func TestEnvironmentWhipSessionAliveReadsMasterPID(t *testing.T) {
-	f := &fakeWhipRunner{outputs: map[string]string{}}
-	// The scan script embeds the socket path, so stub every "sh -c" call.
-	f.outputs["placeholder"] = ""
-	alive, err := environmentWhipSessionAlive(func(name string, args ...string) ([]byte, error) {
-		f.calls = append(f.calls, append([]string{name}, args...))
-		return []byte("4242\n"), nil
-	}, "acme", "dev")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	t.Setenv("PATH", t.TempDir())
+	root := t.TempDir()
+	write := func(pid, comm, cmdline, stat string) {
+		dir := filepath.Join(root, pid)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		for name, data := range map[string]string{"comm": comm, "cmdline": cmdline, "stat": stat} {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
-	if !alive {
-		t.Fatalf("expected alive=true for a non-empty master pid")
+	write("42", "dtach\n", "dtach\x00-n\x00/sock\x00", "")
+	write("43", "dtach\n", "dtach\x00-a\x00/sock\x00", "43 (dtach) S 42")
+	write("44", "agent", "", "44 (a ) b) Z 42")
+	if pid, err := whipMasterPID(root, "/sock"); err != nil || len(pid) > 0 {
+		t.Fatal(pid, err)
 	}
-	if len(f.calls) != 1 || f.calls[0][0] != "sh" {
-		t.Fatalf("expected exactly one sh -c probe call, got %v", f.calls)
+	write("44", "agent", "", "44 (a ) b) S 42")
+	if pid, err := whipMasterPID(root, "/sock"); err != nil || string(pid) != "42" {
+		t.Fatal(pid, err)
+	}
+	if pid, err := whipMasterPID(root, "/soc"); err != nil || len(pid) > 0 {
+		t.Fatal(pid, err)
 	}
 }
 
 func TestEnvironmentWhipSessionAliveFalseWhenNoMaster(t *testing.T) {
-	alive, err := environmentWhipSessionAlive(func(name string, args ...string) ([]byte, error) {
+	alive, err := environmentWhipSessionAlive(func(socket string, input []byte) ([]byte, error) {
 		return []byte("\n"), nil
 	}, "acme", "dev")
 	if err != nil {
@@ -61,25 +56,29 @@ func TestEnvironmentWhipSessionAliveFalseWhenNoMaster(t *testing.T) {
 // TestPushEnvironmentWhipNudgeSettleOrder: text and CR must be two writes spaced by the settle,
 // never coalesced.
 func TestPushEnvironmentWhipNudgeSettleOrder(t *testing.T) {
-	f := &fakeWhipRunner{outputs: map[string]string{}}
+	var calls []string
+	runner := func(socket string, input []byte) ([]byte, error) {
+		calls = append(calls, string(input))
+		return nil, nil
+	}
 	settled := false
 	origSleep := whipNudgeSleep
 	whipNudgeSleep = func(d time.Duration) { settled = true }
 	defer func() { whipNudgeSleep = origSleep }()
 
-	err := pushEnvironmentWhipNudge(f.run, "acme", "dev", "keep going", time.Millisecond)
+	err := pushEnvironmentWhipNudge(runner, "acme", "dev", "keep going", time.Millisecond)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if len(f.calls) != 2 {
-		t.Fatalf("expected exactly two writes (text, then CR), got %d: %v", len(f.calls), f.calls)
+	if len(calls) != 2 {
+		t.Fatalf("expected exactly two writes (text, then CR), got %d: %v", len(calls), calls)
 	}
-	first := strings.Join(f.calls[0], " ")
-	second := strings.Join(f.calls[1], " ")
+	first := calls[0]
+	second := calls[1]
 	if !strings.Contains(first, "keep going") {
 		t.Fatalf("first write must carry the message text, got %q", first)
 	}
-	if strings.Contains(second, "keep going") {
+	if second != "\r" {
 		t.Fatalf("second write must be the bare carriage return, not the message again: %q", second)
 	}
 	if !settled {
@@ -90,7 +89,7 @@ func TestPushEnvironmentWhipNudgeSettleOrder(t *testing.T) {
 func TestRunLocalEnvironmentWhipDryRunPushesNothing(t *testing.T) {
 	isolateActivityCache(t)
 	cfg := ResolveWhipConfig(nil)
-	runner := func(name string, args ...string) ([]byte, error) { return []byte("4242\n"), nil }
+	runner := func(socket string, input []byte) ([]byte, error) { return []byte("4242\n"), nil }
 	result, err := RunLocalEnvironmentWhip(time.Now(), runner, "acme", "dev", cfg, true, true)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -107,7 +106,7 @@ func TestRunLocalEnvironmentWhipPushesAndPersistsCount(t *testing.T) {
 	isolateActivityCache(t)
 	cfg := ResolveWhipConfig(nil)
 	whipNudgeSleep = func(time.Duration) {}
-	runner := func(name string, args ...string) ([]byte, error) { return []byte("4242\n"), nil }
+	runner := func(socket string, input []byte) ([]byte, error) { return []byte("4242\n"), nil }
 
 	first, err := RunLocalEnvironmentWhip(time.Now(), runner, "acme", "dev", cfg, true, false)
 	if err != nil {
@@ -128,7 +127,7 @@ func TestRunLocalEnvironmentWhipCapsAfterMaxNudges(t *testing.T) {
 	maxNudges := 1
 	cfg := ResolveWhipConfig(&config.WhipConfigOverride{MaxNudges: &maxNudges})
 	whipNudgeSleep = func(time.Duration) {}
-	runner := func(name string, args ...string) ([]byte, error) { return []byte("4242\n"), nil }
+	runner := func(socket string, input []byte) ([]byte, error) { return []byte("4242\n"), nil }
 
 	if _, err := RunLocalEnvironmentWhip(time.Now(), runner, "acme", "dev", cfg, true, false); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -152,7 +151,7 @@ func TestRunLocalEnvironmentWhipCapsAfterMaxNudges(t *testing.T) {
 func TestRunLocalEnvironmentWhipNotAliveWhenNoMaster(t *testing.T) {
 	isolateActivityCache(t)
 	cfg := ResolveWhipConfig(nil)
-	runner := func(name string, args ...string) ([]byte, error) { return []byte("\n"), nil }
+	runner := func(socket string, input []byte) ([]byte, error) { return []byte("\n"), nil }
 	result, err := RunLocalEnvironmentWhip(time.Now(), runner, "acme", "dev", cfg, true, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -172,5 +171,24 @@ func TestWhipEnvironmentStatePathDoesNotCreateDirectory(t *testing.T) {
 	}
 	if _, statErr := os.Stat(filepath.Dir(path)); !os.IsNotExist(statErr) {
 		t.Fatalf("resolving the whip state path must not create its directory, got err=%v", statErr)
+	}
+}
+
+func TestWhipAttachUsesOnlyStdin(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX fixture")
+	}
+	dir := t.TempDir()
+	stub := filepath.Join(dir, "dtach")
+	if err := os.WriteFile(stub, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\n/bin/cat\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ERUN_DTACH_BIN", stub)
+	t.Setenv("PATH", dir)
+	for _, input := range []string{"text '$() ;\nnext", "\r"} {
+		out, err := RunWhipCommand("/a socket", []byte(input))
+		if err != nil || string(out) != "-a\n/a socket\n-r\nnone\n"+input {
+			t.Fatalf("out=%q err=%v", out, err)
+		}
 	}
 }

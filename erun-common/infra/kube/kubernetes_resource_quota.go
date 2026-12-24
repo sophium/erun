@@ -1,6 +1,7 @@
 package kube
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -67,6 +68,27 @@ func TraceApplyKubernetesResourceQuota(ctx core.Context, contextName, namespace 
 
 // EnsureKubernetesResourceQuota applies the namespace's ResourceQuota and LimitRange; a zero quota is a no-op.
 func EnsureKubernetesResourceQuota(contextName, namespace string, quota model.NamespaceResourceQuota) error {
+	if core.HasBinaryOverride("kubectl") {
+		return ensureKubernetesResourceQuotaOverride(contextName, namespace, quota)
+	}
+
+	if quota.IsZero() {
+		return nil
+	}
+	namespace = strings.TrimSpace(namespace)
+	if namespace == "" {
+		return fmt.Errorf("namespace is required to apply a resource quota")
+	}
+	contextName = strings.TrimSpace(contextName)
+	for _, doc := range strings.Split(namespaceResourceQuotaManifest(namespace, quota), "\n---\n") {
+		if err := LibraryApplyManifest(context.Background(), contextName, namespace, "erun-quota", doc); err != nil {
+			return fmt.Errorf("apply quota in %s: %w", namespace, err)
+		}
+	}
+	return nil
+}
+
+func ensureKubernetesResourceQuotaOverride(contextName, namespace string, quota model.NamespaceResourceQuota) error {
 	if quota.IsZero() {
 		return nil
 	}

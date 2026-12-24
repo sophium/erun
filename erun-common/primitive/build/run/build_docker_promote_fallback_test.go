@@ -47,6 +47,7 @@ func newFakeDockerOnPath(t *testing.T, pushFailureMessage string) {
 	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 		t.Fatalf("write fake docker: %v", err)
 	}
+	t.Setenv("ERUN_DOCKER_BIN", filepath.Join(binDir, "docker"))
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
@@ -100,6 +101,7 @@ func newFakeDockerImageStore(t *testing.T, present ...string) (invocations func(
 	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 		t.Fatalf("write fake docker: %v", err)
 	}
+	t.Setenv("ERUN_DOCKER_BIN", filepath.Join(binDir, "docker"))
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return func() string {
 		data, err := os.ReadFile(filepath.Join(stateDir, "invocations.log"))

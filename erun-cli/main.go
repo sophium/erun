@@ -1,10 +1,15 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/sophium/erun/erun-common/primitive/open/portfwd"
 
 	"github.com/sophium/erun/cmd"
 	"github.com/sophium/erun/erun-common/base/core"
@@ -25,6 +30,16 @@ var (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == portfwd.ForwardHelper {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		err := portfwd.RunForward(ctx, os.Args[2:])
+		stop()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if exitCode := run(os.Args); exitCode != 0 {
 		os.Exit(exitCode)
 	}

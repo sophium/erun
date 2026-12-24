@@ -14,6 +14,7 @@ import (
 
 	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/config/projectroot"
+	"github.com/sophium/erun/erun-common/primitive/open/portfwd"
 	"github.com/sophium/erun/erun-ui/headlessserver"
 	"github.com/sophium/erun/erun-ui/internal/terminal"
 	"github.com/wailsapp/wails/v2"
@@ -53,6 +54,7 @@ func main() {
 		_, _ = fmt.Fprint(os.Stderr, cliUsage)
 		os.Exit(1)
 	}
+	portfwd.ConfigureDesktopHelper(terminal.ResolveCLIExecutable)
 	if !launch(parsed) {
 		os.Exit(1)
 	}

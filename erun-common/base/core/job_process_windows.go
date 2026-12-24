@@ -45,11 +45,7 @@ func SignalEnvironmentJobProcessGroup(pid int, signal string) error {
 	if _, err := NormalizeEnvironmentJobSignal(signal); err != nil {
 		return err
 	}
-	kill := exec.Command("taskkill", "/F", "/T", "/PID", fmt.Sprintf("%d", pid))
-	HideConsoleWindow(kill)
-	// An already-exited process makes taskkill exit non-zero harmlessly.
-	_ = kill.Run()
-	return nil
+	return TerminateWindowsTree(pid, 0)
 }
 
 // EnvironmentJobExitSignal is always empty on Windows.

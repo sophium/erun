@@ -141,22 +141,17 @@ func RunHelmChartPublish(ctx core.Context, spec HelmChartPublishSpec) error {
 
 // RunHelmCommand sends both helm streams to stderr so progress never precedes --output json.
 func RunHelmCommand(ctx core.Context, spec CommandSpec) error {
-	cmd := core.Command(spec.Name, spec.Args...)
-	cmd.Dir = spec.Dir
-	cmd.Stdout = ctx.Stderr
-	cmd.Stderr = ctx.Stderr
-	return cmd.Run()
+	return chartOperation(spec, ctx.Stderr)
 }
 
 // RunHelmCommandCapturingOutput streams helm output and also returns it for failure classification.
 func RunHelmCommandCapturingOutput(ctx core.Context, spec CommandSpec) (string, error) {
 	capture := &core.CommandOutputCapture{}
-	cmd := core.Command(spec.Name, spec.Args...)
-	cmd.Dir = spec.Dir
-	cmd.Stdout = core.TeeWriter(ctx.Stderr, &capture.Stdout)
-	cmd.Stderr = core.TeeWriter(ctx.Stderr, &capture.Stderr)
-	err := cmd.Run()
-	return capture.Combined(), err
+	err := chartOperation(spec, core.TeeWriter(ctx.Stderr, &capture.Stdout))
+	if err != nil {
+		return capture.Combined() + " " + err.Error(), err
+	}
+	return capture.Combined(), nil
 }
 
 func loadHelmChartName(chartPath string) (string, error) {

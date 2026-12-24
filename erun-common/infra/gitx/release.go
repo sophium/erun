@@ -12,6 +12,14 @@ import (
 
 func GitCurrentBranch(ctx core.Context, projectRoot string) (string, error) {
 	ctx.TraceCommand("", "git", "-C", projectRoot, "rev-parse", "--abbrev-ref", "HEAD")
+	if repo, ok := LocalRepository(projectRoot); ok {
+		if head, err := repo.Head(); err == nil {
+			if head.Name().IsBranch() {
+				return head.Name().Short(), nil
+			}
+			return "HEAD", nil
+		}
+	}
 	output, err := core.Command("git", "-C", projectRoot, "rev-parse", "--abbrev-ref", "HEAD").Output()
 	if err != nil {
 		if stderr := core.StderrFromExitError(err); stderr != "" {
@@ -24,6 +32,9 @@ func GitCurrentBranch(ctx core.Context, projectRoot string) (string, error) {
 
 func GitShortCommit(ctx core.Context, projectRoot string) (string, error) {
 	ctx.TraceCommand("", "git", "-C", projectRoot, "rev-parse", "--short", "HEAD")
+	if short, ok := LocalShortCommit(projectRoot, "HEAD"); ok {
+		return short, nil
+	}
 	output, err := core.Command("git", "-C", projectRoot, "rev-parse", "--short", "HEAD").Output()
 	if err != nil {
 		if stderr := core.StderrFromExitError(err); stderr != "" {
@@ -35,6 +46,16 @@ func GitShortCommit(ctx core.Context, projectRoot string) (string, error) {
 }
 
 func GitCommandRunner(dir string, stdout, stderr io.Writer, args ...string) error {
+	if value, ok := localReadCommand(dir, args); ok {
+		if stdout == nil {
+			return nil
+		}
+		_, err := io.WriteString(stdout, value)
+		return err
+	}
+	if err := missingReviewRef(dir, stderr, args); err != nil {
+		return err
+	}
 	cmd := core.Command("git", args...)
 	cmd.Dir = dir
 	cmd.Stdout = stdout
@@ -88,6 +109,11 @@ func gitCommandEnv(dir string) []string {
 }
 
 func gitConfigValue(dir, key string) string {
+	if section, option, ok := strings.Cut(key, "."); ok {
+		if value, handled := localOption(dir, section, option); handled {
+			return value
+		}
+	}
 	cmd := core.Command("git", "config", "--get", key)
 	cmd.Dir = dir
 	output, err := cmd.Output()

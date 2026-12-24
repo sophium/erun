@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -411,26 +412,33 @@ func streamRemoteWorkspaceArchive(ctx context.Context, hostAlias, remotePath, de
 	var sshStderr bytes.Buffer
 	sshCmd.Stderr = &sshStderr
 
-	tarCmd := core.CommandContext(ctx, "tar", "-xf", "-", "-C", destination)
-	core.HideConsoleWindow(tarCmd)
-	tarCmd.Stdin = sshStdout
-	var tarStderr bytes.Buffer
-	tarCmd.Stderr = &tarStderr
-
 	if err := sshCmd.Start(); err != nil {
 		return fmt.Errorf("start remote archive: %w", err)
 	}
-	if err := tarCmd.Start(); err != nil {
-		_ = sshCmd.Wait()
-		return fmt.Errorf("start local archive extract: %w", err)
+	args := []string{"-xf", "-", "-C", destination}
+	log.Printf("trace: %s", core.FormatShellCommand("", "tar", args...))
+	var tarErr error
+	if core.HasBinaryOverride("tar") {
+		cmd := core.CommandContext(ctx, "tar", args...)
+		cmd.Stdin = sshStdout
+		var detail bytes.Buffer
+		cmd.Stderr = &detail
+		if err := cmd.Run(); err != nil {
+			tarErr = fmt.Errorf("%w: %s", err, strings.TrimSpace(detail.String()))
+		}
+	} else {
+		tarErr = unpackWorkspaceArchive(sshStdout, destination)
 	}
-	tarErr := tarCmd.Wait()
+	if tarErr != nil {
+		_ = sshStdout.Close()
+		_ = sshCmd.Process.Kill()
+	}
 	sshErr := sshCmd.Wait()
-	if sshErr != nil {
+	if sshErr != nil && (tarErr == nil || sshStderr.Len() > 0) {
 		return fmt.Errorf("create remote archive: %w: %s", sshErr, strings.TrimSpace(sshStderr.String()))
 	}
 	if tarErr != nil {
-		return fmt.Errorf("extract remote archive: %w: %s", tarErr, strings.TrimSpace(tarStderr.String()))
+		return fmt.Errorf("extract remote archive: %w", tarErr)
 	}
 	return nil
 }

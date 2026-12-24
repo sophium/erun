@@ -14,6 +14,7 @@ import (
 	"github.com/sophium/erun/cmd/shared/clicmd"
 	"github.com/sophium/erun/cmd/shared/desktop"
 	"github.com/sophium/erun/erun-common/base/core"
+	"github.com/sophium/erun/erun-common/base/hostopen"
 	"github.com/sophium/erun/erun-common/base/model"
 	"github.com/sophium/erun/erun-common/primitive/shared/jobstate"
 	"github.com/spf13/cobra"
@@ -174,6 +175,9 @@ func buildAppLaunchArgs(headless bool, port int) []string {
 }
 
 func LaunchAppProcess(stdout, stderr io.Writer, executable string, args []string) error {
+	if handled, err := hostopen.Bundle(executable, args); handled {
+		return err
+	}
 	cmd := newAppProcessCommand(runtime.GOOS, executable, args)
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr

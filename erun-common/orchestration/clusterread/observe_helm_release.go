@@ -1,15 +1,18 @@
 package clusterread
 
 import (
-	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
 
+	"github.com/sophium/erun/erun-common/base/core"
+	"github.com/sophium/erun/erun-common/infra/kube"
+
 	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/config/runtimetarget"
-	"github.com/sophium/erun/erun-common/base/core"
+
 	"github.com/sophium/erun/erun-common/base/model"
 	"github.com/sophium/erun/erun-common/primitive/deploy/observe"
 )
@@ -138,11 +141,15 @@ func appendObserveHelmReleaseError(existing, addition string) string {
 }
 
 func runObserveHelm(args []string) (stdout []byte, stderr string, err error) {
-	cmd := core.Command("helm", args...)
-	var errBuf bytes.Buffer
-	cmd.Stderr = &errBuf
-	out, runErr := cmd.Output()
-	return out, strings.TrimSpace(errBuf.String()), runErr
+	if core.HasBinaryOverride("helm") {
+		out, e := core.Command("helm", args...).Output()
+		return out, core.StderrFromExitError(e), e
+	}
+	out, e := kube.ReadHelm(context.Background(), args)
+	if e != nil {
+		return nil, e.Error(), e
+	}
+	return out, "", nil
 }
 
 // findNestedStringMap finds a string map under key at any depth, since an umbrella

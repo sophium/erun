@@ -27,6 +27,7 @@ func TestListRemoteAppSessionsRebuildsOnlyRunningSessions(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(stubDir, "kubectl"), []byte(script), 0o755); err != nil {
 		t.Fatalf("write kubectl stub: %v", err)
 	}
+	t.Setenv("ERUN_KUBECTL_BIN", filepath.Join(stubDir, "kubectl"))
 	t.Setenv("PATH", stubDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	app := NewApp(erunUIDeps{store: stubUIStore{
@@ -74,6 +75,7 @@ func newEndAISessionsTestApp(t *testing.T, aiTool string) (*App, string) {
 	if err := os.WriteFile(filepath.Join(stubDir, "kubectl"), []byte(script), 0o755); err != nil {
 		t.Fatalf("write kubectl stub: %v", err)
 	}
+	t.Setenv("ERUN_KUBECTL_BIN", filepath.Join(stubDir, "kubectl"))
 	t.Setenv("PATH", stubDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	projectRoot := t.TempDir()
@@ -189,6 +191,7 @@ func TestCloseSessionEndsRemoteCustomTerminal(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(stubDir, "kubectl"), []byte(script), 0o755); err != nil {
 		t.Fatalf("write kubectl stub: %v", err)
 	}
+	t.Setenv("ERUN_KUBECTL_BIN", filepath.Join(stubDir, "kubectl"))
 	t.Setenv("PATH", stubDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	projectRoot := t.TempDir()

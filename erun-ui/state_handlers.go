@@ -10,10 +10,11 @@ import (
 	"github.com/sophium/erun/erun-common/base/config/containerregistry"
 	"github.com/sophium/erun/erun-common/base/config/localports"
 	"github.com/sophium/erun/erun-common/base/config/runtimetarget"
-	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/model"
 	"github.com/sophium/erun/erun-common/command/lifecycle/list"
+	"github.com/sophium/erun/erun-common/infra/kube"
 	registrypkg "github.com/sophium/erun/erun-common/infra/registry"
+	"github.com/sophium/erun/erun-ui/internal/commandtrace"
 	settingssvc "github.com/sophium/erun/erun-ui/internal/settings"
 	"github.com/sophium/erun/erun-ui/internal/uimodel"
 )
@@ -298,22 +299,13 @@ func buildDetailsFrom(info model.BuildInfo) uiBuildDetails {
 }
 
 func listKubernetesContexts() ([]string, error) {
-	contextsCmd := exec.Command("kubectl", "config", "get-contexts", "-o=name")
-	core.HideConsoleWindow(contextsCmd)
-	output, err := contextsCmd.Output()
+	commandtrace.Command("kubectl", "config", "get-contexts", "-o=name")
+	commandtrace.Command("kubectl", "config", "current-context")
+	contexts, currentContext, err := kube.KubernetesContextNames()
 	if err != nil {
 		return nil, wrapKubectlError(err)
 	}
-	contexts := strings.Split(string(output), "\n")
-
-	currentCmd := exec.Command("kubectl", "config", "current-context")
-	core.HideConsoleWindow(currentCmd)
-	currentOutput, err := currentCmd.Output()
-	if err == nil {
-		contexts = preferCurrentKubernetesContext(contexts, string(currentOutput))
-	}
-
-	return contexts, nil
+	return preferCurrentKubernetesContext(contexts, currentContext), nil
 }
 
 func wrapKubectlError(err error) error {

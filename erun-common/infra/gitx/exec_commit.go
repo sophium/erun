@@ -219,6 +219,9 @@ func pathWithinScope(path string, scoped []string) bool {
 func GitStagedFiles(ctx core.Context, root string) ([]string, error) {
 	args := []string{"-C", root, "diff", "--cached", "--relative", "--name-only", "-z"}
 	ctx.TraceCommand("", "git", args...)
+	if paths, ok := localStagedFiles(root); ok {
+		return paths, nil
+	}
 	output, err := core.Command("git", args...).Output()
 	if err != nil {
 		if stderr := core.StderrFromExitError(err); stderr != "" {
@@ -234,26 +237,18 @@ func GitStagedFiles(ctx core.Context, root string) ([]string, error) {
 func GitChangedWorkingTreeFiles(ctx core.Context, root string) ([]string, error) {
 	changed := make(map[string]struct{})
 	collect := func(args ...string) error {
-		traceArgs := append([]string{"-C", root}, args...)
-		ctx.TraceCommand("", "git", traceArgs...)
-		output, err := core.Command("git", traceArgs...).Output()
-		if err != nil {
-			if stderr := core.StderrFromExitError(err); stderr != "" {
-				return fmt.Errorf("%w: %s", err, stderr)
-			}
-			return err
-		}
-		for _, path := range splitNULSeparatedPaths(output) {
-			changed[path] = struct{}{}
-		}
-		return nil
+		return collectWorkingFiles(ctx, root, changed, args)
 	}
 
 	if err := collect("diff", "--relative", "--name-only", "-z"); err != nil {
 		return nil, err
 	}
-	if err := collect("diff", "--cached", "--relative", "--name-only", "-z"); err != nil {
+	staged, err := GitStagedFiles(ctx, root)
+	if err != nil {
 		return nil, err
+	}
+	for _, path := range staged {
+		changed[path] = struct{}{}
 	}
 	if err := collect("ls-files", "--others", "--exclude-standard", "-z"); err != nil {
 		return nil, err
@@ -282,4 +277,34 @@ func splitNULSeparatedPaths(output []byte) []string {
 		paths = append(paths, string(part))
 	}
 	return paths
+}
+
+func collectWorkingFiles(ctx core.Context, root string, changed map[string]struct{}, args []string) error {
+	traceArgs := append([]string{"-C", root}, args...)
+	ctx.TraceCommand("", "git", traceArgs...)
+	if args[0] == "diff" {
+		if _, ok := scanTracked(root, changed); ok {
+			return nil
+		}
+		clear(changed)
+	}
+	if args[0] == "ls-files" {
+		if files, ok := localUntracked(root); ok {
+			for _, file := range files {
+				changed[file] = struct{}{}
+			}
+			return nil
+		}
+	}
+	output, err := core.Command("git", traceArgs...).Output()
+	if err != nil {
+		if stderr := core.StderrFromExitError(err); stderr != "" {
+			return fmt.Errorf("%w: %s", err, stderr)
+		}
+		return err
+	}
+	for _, path := range splitNULSeparatedPaths(output) {
+		changed[path] = struct{}{}
+	}
+	return nil
 }

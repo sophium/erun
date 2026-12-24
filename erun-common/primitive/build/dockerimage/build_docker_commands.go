@@ -2,6 +2,7 @@ package dockerimage
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -143,11 +144,8 @@ func settlePromoteFailure(buildInput imagebuild.DockerBuildSpec, platform, platf
 // localImageIsSinglePlatform reports false only for a readable multi-platform index
 // descriptor; anything unreadable counts as single-platform.
 func localImageIsSinglePlatform(tag string) bool {
-	cmd := core.Command("docker", "image", "inspect", tag)
 	var output bytes.Buffer
-	cmd.Stdout = &output
-	cmd.Stderr = io.Discard
-	if err := cmd.Run(); err != nil {
+	if err := registrypkg.Docker(context.Background(), []string{"image", "inspect", tag}, nil, &output, nil); err != nil {
 		return true
 	}
 	var images []struct {

@@ -97,6 +97,7 @@ func TestDockerBuildResourceExhaustionDiagnosisTrustsBuildKitReportingASignalled
 }
 
 func TestDockerBuildResourceExhaustionDiagnosisNamesTheContainerAndLimitWhenInPod(t *testing.T) {
+	t.Setenv("ERUN_KUBECTL_BIN", "kubectl-stub")
 	getenvInPod := func(key string) string {
 		if key == "KUBERNETES_SERVICE_HOST" {
 			return "10.0.0.1"
@@ -127,6 +128,7 @@ func TestDockerBuildResourceExhaustionDiagnosisOmitsContainerWhenNotInPod(t *tes
 }
 
 func TestDockerBuildContainerMemoryLimitIsHonestWhenTheAnswerCannotBeTrusted(t *testing.T) {
+	t.Setenv("ERUN_KUBECTL_BIN", "kubectl-stub")
 	t.Run("kubectl unavailable", func(t *testing.T) {
 		if _, found := dockerBuildContainerMemoryLimit("pod-a", "erun-dind", nil); found {
 			t.Fatal("expected found=false with no runner")

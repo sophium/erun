@@ -106,7 +106,7 @@ func TestSyncWorkspaceOnceAFetchedPassLogsItsCounters(t *testing.T) {
 		t.Fatalf("sync pass: %v", err)
 	}
 	want := fmt.Sprintf("erun: workspace sync /workspace -> %s: notGitRepo=false remote=1 staleIndex=0 mirror=0 fetch=1 deleted=0 signed=0\n", mirror)
-	if got := logs.String(); got != want {
+	if got := logs.String(); !strings.HasPrefix(got, "trace: tar -xf - -C ") || !strings.HasSuffix(got, "\n"+want) {
 		t.Fatalf("fetched-pass line = %q, want %q", got, want)
 	}
 }
