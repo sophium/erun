@@ -31,15 +31,16 @@ func GenerateSSHKey(path string, codeCommit bool) error {
 	if err != nil {
 		return err
 	}
-	if err = writeNewKey(path, pem.EncodeToMemory(private), 0600); err != nil {
+	if err = writeNewKey(path, pem.EncodeToMemory(private), 0o600); err != nil {
 		return err
 	}
-	if err = writeNewKey(path+".pub", ssh.MarshalAuthorizedKey(public), 0644); err != nil {
+	if err = writeNewKey(path+".pub", ssh.MarshalAuthorizedKey(public), 0o644); err != nil {
 		_ = os.Remove(path)
 		return err
 	}
 	return nil
 }
+
 func writeNewKey(path string, data []byte, mode os.FileMode) error {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_EXCL, mode)
 	if err != nil {

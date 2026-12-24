@@ -25,7 +25,7 @@ func TestSafeDirectoryPreservesConfigAndLock(t *testing.T) {
 	t.Setenv("PATH", dir)
 	ctx := core.StderrOnlyContext()
 	const before = "# keep me\n[safe]\n directory = /previous"
-	if err := os.WriteFile(file, []byte(before), 0600); err != nil {
+	if err := os.WriteFile(file, []byte(before), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	target := filepath.Join(dir, "a #\"quote\\path")
@@ -38,7 +38,12 @@ func TestSafeDirectoryPreservesConfigAndLock(t *testing.T) {
 	if err != nil || string(actual) != "/previous\n"+target+"\n" {
 		t.Fatalf("git: %q %v", actual, err)
 	}
-	if err := os.WriteFile(file+".lock", []byte("busy"), 0600); err != nil {
+	assertConfigLock(t, ctx, file, before)
+}
+
+func assertConfigLock(t *testing.T, ctx core.Context, file, before string) {
+	t.Helper()
+	if err := os.WriteFile(file+".lock", []byte("busy"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if ok, err := EnsureSafeDirectory(ctx, "/new"); !ok || !os.IsExist(err) {

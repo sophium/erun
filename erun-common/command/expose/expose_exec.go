@@ -47,6 +47,10 @@ func powerDNSDeleteArgs(params DNSRecordDeleteParams) []string {
 
 // upsertPowerDNSRecord is live-only.
 func upsertPowerDNSRecord(params DNSRecordUpsertParams) error {
+	if core.HasBinaryOverride("kubectl") {
+		return upsertPowerDNSRecordOverride(params)
+	}
+
 	command := []string{"pdnsutil", "--config-dir=" + powerDNSConfigDir, "replace-rrset", params.Zone, strings.TrimSuffix(params.Name, "."+params.Zone), params.Type, strconv.Itoa(params.TTL), params.Value}
 	_, stderr, err := kube.LibraryExecInDeployment(context.Background(), params.KubernetesContext, params.PlatformNamespace, powerDNSDeploymentName(params.PowerDNSDeployment), "", command)
 	if err != nil {
@@ -57,6 +61,10 @@ func upsertPowerDNSRecord(params DNSRecordUpsertParams) error {
 
 // deletePowerDNSRecord is live-only.
 func deletePowerDNSRecord(params DNSRecordDeleteParams) error {
+	if core.HasBinaryOverride("kubectl") {
+		return deletePowerDNSRecordOverride(params)
+	}
+
 	command := []string{"pdnsutil", "--config-dir=" + powerDNSConfigDir, "delete-rrset", params.Zone, strings.TrimSuffix(params.Name, "."+params.Zone), params.Type}
 	_, stderr, err := kube.LibraryExecInDeployment(context.Background(), params.KubernetesContext, params.PlatformNamespace, powerDNSDeploymentName(params.PowerDNSDeployment), "", command)
 	if err != nil {
@@ -74,6 +82,10 @@ func powerDNSDeploymentName(configured string) string {
 
 // applyHostRoutingIngress is live-only.
 func applyHostRoutingIngress(params IngressApplyParams) error {
+	if core.HasBinaryOverride("kubectl") {
+		return applyHostRoutingIngressOverride(params)
+	}
+
 	if err := kube.LibraryApplyManifest(context.Background(), params.KubernetesContext, params.Namespace, "erun-expose", renderHostRoutingIngress(params)); err != nil {
 		return fmt.Errorf("apply ingress: %w", err)
 	}
@@ -116,6 +128,10 @@ func applyDNS01TokenSecret(params TLSCertApplyParams) error {
 }
 
 func applyPerEnvIssuer(params TLSCertApplyParams) error {
+	if core.HasBinaryOverride("kubectl") {
+		return applyPerEnvIssuerOverride(params)
+	}
+
 	if err := kube.LibraryApplyManifest(context.Background(), params.KubernetesContext, params.Namespace, "erun-expose", renderPerEnvIssuer(params)); err != nil {
 		return fmt.Errorf("apply per-env issuer: %w", err)
 	}
@@ -123,6 +139,10 @@ func applyPerEnvIssuer(params TLSCertApplyParams) error {
 }
 
 func applyPerEnvCertificate(params TLSCertApplyParams) error {
+	if core.HasBinaryOverride("kubectl") {
+		return applyPerEnvCertificateOverride(params)
+	}
+
 	if err := kube.LibraryApplyManifest(context.Background(), params.KubernetesContext, params.Namespace, "erun-expose", renderPerEnvCertificate(params)); err != nil {
 		return fmt.Errorf("apply per-env certificate: %w", err)
 	}
@@ -231,4 +251,45 @@ spec:%s%s
                 port:
                   number: %d
 `, params.Name, params.Namespace, classBlock, tlsBlock, params.Host, params.ServiceName, params.ServicePort)
+}
+
+func applyHostRoutingIngressOverride(params IngressApplyParams) error {
+	cmd := core.Command("kubectl", kube.KubectlApplyStdinArgs(params.Namespace, params.KubernetesContext)...)
+	cmd.Stdin = strings.NewReader(renderHostRoutingIngress(params))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("kubectl apply ingress: %w: %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+func applyPerEnvIssuerOverride(params TLSCertApplyParams) error {
+	cmd := core.Command("kubectl", kube.KubectlApplyStdinArgs(params.Namespace, params.KubernetesContext)...)
+	cmd.Stdin = strings.NewReader(renderPerEnvIssuer(params))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("kubectl apply per-env issuer: %w: %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+func applyPerEnvCertificateOverride(params TLSCertApplyParams) error {
+	cmd := core.Command("kubectl", kube.KubectlApplyStdinArgs(params.Namespace, params.KubernetesContext)...)
+	cmd.Stdin = strings.NewReader(renderPerEnvCertificate(params))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("kubectl apply per-env certificate: %w: %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+func upsertPowerDNSRecordOverride(params DNSRecordUpsertParams) error {
+	if out, err := core.Command("kubectl", powerDNSUpsertArgs(params)...).CombinedOutput(); err != nil {
+		return fmt.Errorf("kubectl exec pdnsutil replace-rrset: %w: %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+func deletePowerDNSRecordOverride(params DNSRecordDeleteParams) error {
+	if out, err := core.Command("kubectl", powerDNSDeleteArgs(params)...).CombinedOutput(); err != nil {
+		return fmt.Errorf("kubectl exec pdnsutil delete-rrset: %w: %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
 }

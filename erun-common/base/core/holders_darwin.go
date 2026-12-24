@@ -27,6 +27,10 @@ static int ownsListener(int pid, int port) {
  free(fds);
  return found;
 }
+static int holders(char *name) {
+ int pids[16];
+ return proc_listpidspath(PROC_ALL_PIDS, 0, name, 0, pids, sizeof(pids));
+}
 */
 import "C"
 
@@ -53,6 +57,5 @@ func LocalTCPListenerPID(port int) int {
 func FileHeldByProcess(path string) bool {
 	name := C.CString(path)
 	defer C.free(unsafe.Pointer(name))
-	var pids [16]C.int
-	return C.proc_listpidspath(C.PROC_ALL_PIDS, 0, name, 0, unsafe.Pointer(&pids[0]), C.int(unsafe.Sizeof(pids))) > 0
+	return C.holders(name) > 0
 }

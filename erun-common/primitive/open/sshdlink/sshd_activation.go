@@ -51,21 +51,9 @@ func SyncRemoteSSHDKey(ctx core.Context, result config.OpenResult, runRemoteComm
 			return "", fmt.Errorf("sync remote authorized_keys from %s: %w%s", publicKeyPath, err, formatRemoteCommandStderr(output.Stderr))
 		}
 		ctx.Trace("runtime pod/container was not ready while syncing SSH authorized_keys; waiting for deployment and retrying")
-		if ctx.Parent != nil {
-			if err := runtimewait.TraceAndWaitForRuntime(ctx, req); err != nil {
-				return "", err
-			}
-			select {
-			case <-ctx.Parent.Done():
-				return "", ctx.Parent.Err()
-			case <-time.After(sshdRemoteExecRetryDelay):
-			}
-			continue
+		if err := waitForSSHRetry(ctx, req); err != nil {
+			return "", err
 		}
-		if waitErr := waitForSSHDRemoteDeployment(req); waitErr != nil {
-			return "", fmt.Errorf("wait for runtime deployment after SSH authorized_keys sync failed: %w", waitErr)
-		}
-		sleepBeforeSSHDRemoteExecRetry(sshdRemoteExecRetryDelay)
 	}
 	return "", fmt.Errorf("sync remote authorized_keys from %s: exceeded retry attempts", publicKeyPath)
 }
@@ -139,4 +127,23 @@ func Activate(ctx core.Context, result config.OpenResult, runRemoteCommand runti
 		return model.SSHConnectionInfo{}, err
 	}
 	return EnsureSSHDPortForward(ctx, result)
+}
+
+func waitForSSHRetry(ctx core.Context, req config.ShellLaunchParams) error {
+	if ctx.Parent != nil {
+		if err := runtimewait.TraceAndWaitForRuntime(ctx, req); err != nil {
+			return err
+		}
+		select {
+		case <-ctx.Parent.Done():
+			return ctx.Parent.Err()
+		case <-time.After(sshdRemoteExecRetryDelay):
+		}
+		return nil
+	}
+	if waitErr := waitForSSHDRemoteDeployment(req); waitErr != nil {
+		return fmt.Errorf("wait for runtime deployment after SSH authorized_keys sync failed: %w", waitErr)
+	}
+	sleepBeforeSSHDRemoteExecRetry(sshdRemoteExecRetryDelay)
+	return nil
 }

@@ -45,6 +45,6 @@ func nativeDiskMeasurement(path string, limit time.Duration) (DiskHeadroomMeasur
 			return DiskHeadroomMeasurement{}, r.err
 		}
 		size := uint64(r.stat.Bsize)
-		return DiskHeadroomMeasurement{Free: uint64(r.stat.Bavail) * size, Total: uint64(r.stat.Blocks) * size, Path: path}, nil
+		return DiskHeadroomMeasurement{Free: r.stat.Bavail * size, Total: r.stat.Blocks * size, Path: path}, nil
 	}
 }

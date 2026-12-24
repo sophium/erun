@@ -252,8 +252,8 @@ components:
     in: "infra/cloud/shelllaunch"
   infra-codesign:
     in: "infra/codesign"
-  infra-hostopen:
-    in: "infra/hostopen"
+  base-hostopen:
+    in: "base/hostopen"
   infra-gitx:
     in: "infra/gitx"
   infra-helm:
@@ -412,6 +412,8 @@ components:
     in: "primitive/shared/jobexclusive"
   primitive-shared-jobstate:
     in: "primitive/shared/jobstate"
+  primitive-shared-observe:
+    in: "primitive/shared/observe"
   primitive-shared-opentarget:
     in: "primitive/shared/opentarget"
   primitive-shared-projectseam:
@@ -1047,7 +1049,7 @@ deps:
       - github-com-aws-aws-sdk-go-v2
   infra-cloud-clouddefaults:
     mayDependOn:
-      - infra-hostopen
+      - base-hostopen
       - base-config
       - base-config-execmode
       - base-core
@@ -1182,7 +1184,7 @@ deps:
     mayDependOn:
       - base-core
       - base-model
-  infra-hostopen:
+  base-hostopen:
     mayDependOn:
       - base-core
     canUse:
@@ -1628,8 +1630,16 @@ deps:
       - infra-mcpauth
     canUse:
       - k8s-io-apimachinery
+  primitive-shared-observe:
+    mayDependOn:
+      - base-core
+      - infra-kube
+    canUse:
+      - k8s-io-apimachinery
+      - k8s-io-client-go
   primitive-deploy-observe:
     mayDependOn:
+      - primitive-shared-observe
       - base-core
       - infra-kube
     canUse:
@@ -1834,7 +1844,7 @@ deps:
       - base-core
   primitive-open-podwait:
     mayDependOn:
-      - primitive-deploy-observe
+      - primitive-shared-observe
       - base-config
       - base-config-execmode
       - base-config-runtimetarget

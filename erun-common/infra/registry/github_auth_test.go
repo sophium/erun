@@ -29,7 +29,7 @@ func TestGitHubTokenWithoutCLI(t *testing.T) {
     team:
       oauth_token: scoped
     other: {}
-`), 0600); err != nil {
+`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	check("", "primary", true)

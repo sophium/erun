@@ -127,16 +127,7 @@ func checkKubernetesDeploymentWithContext(ctx core.Context, params model.Kuberne
 	if strings.TrimSpace(os.Getenv("ERUN_KUBECTL_BIN")) != "" {
 		return checkDeploymentWithBinary(ctx, params, kubectlContext)
 	}
-	args := make([]string, 0, 8)
-	if strings.TrimSpace(kubectlContext) != "" {
-		args = append(args, "--context", kubectlContext)
-	}
-	if strings.TrimSpace(params.Namespace) != "" {
-		args = append(args, "--namespace", params.Namespace)
-	}
-	args = append(args, "get", "deployment", params.Name, "-o", "json")
-
-	ctx.TraceCommand("", "kubectl", args...)
+	traceDeploymentCheck(ctx, params, kubectlContext)
 	client, err := kube.DynamicClientForContext(kubectlContext)
 	if err != nil {
 		return false, err.Error(), err
@@ -396,4 +387,17 @@ func deploymentMatchesExpectedSettings(ctx core.Context, params model.Kubernetes
 	}
 
 	return deploymentSettingsFromJSON(output, params)
+}
+
+func traceDeploymentCheck(ctx core.Context, params model.KubernetesDeploymentCheckParams, kubectlContext string) {
+	args := make([]string, 0, 8)
+	if strings.TrimSpace(kubectlContext) != "" {
+		args = append(args, "--context", kubectlContext)
+	}
+	if strings.TrimSpace(params.Namespace) != "" {
+		args = append(args, "--namespace", params.Namespace)
+	}
+	args = append(args, "get", "deployment", params.Name, "-o", "json")
+
+	ctx.TraceCommand("", "kubectl", args...)
 }

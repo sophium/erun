@@ -8,7 +8,6 @@ import (
 	"github.com/sophium/erun/erun-common/base/core"
 )
 
-// forwardingLinePattern matches kubectl's "Forwarding from 127.0.0.1:<port>" line.
 func kubectlContextArgs(kubeContext, namespace string) []string {
 	args := make([]string, 0, 4)
 	if strings.TrimSpace(kubeContext) != "" {

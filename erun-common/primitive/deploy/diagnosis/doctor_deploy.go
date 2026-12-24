@@ -2,10 +2,9 @@ package diagnosis
 
 import (
 	"context"
+	"strings"
 
 	"github.com/sophium/erun/erun-common/infra/kube"
-
-	"strings"
 
 	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/config/runtimetarget"

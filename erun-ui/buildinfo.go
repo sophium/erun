@@ -46,20 +46,7 @@ func resolveCurrentBuildInfo(resolveCLIPath func() string) model.BuildInfo {
 
 	commandtrace.Command(cliPath, "version", "--no-registry")
 	if strings.TrimSpace(os.Getenv("ERUN_APP_CLI")) == "" {
-		path, err := exec.LookPath(cliPath)
-		if err != nil {
-			return fallback
-		}
-		info, err := buildinfo.ReadFile(path)
-		if err != nil || info.Path != "github.com/sophium/erun" {
-			return fallback
-		}
-		for _, setting := range info.Settings {
-			if setting.Key == "-ldflags" {
-				return stampedCLIInfo(setting.Value)
-			}
-		}
-		return core.NormalizeBuildInfo(model.BuildInfo{})
+		return installedCLIInfo(cliPath, fallback)
 	}
 	// An explicitly configured CLI may be a wrapper with its own version.
 	versionCmd := exec.Command(cliPath, "version", "--no-registry")
@@ -128,4 +115,21 @@ func stampedCLIInfo(flags string) model.BuildInfo {
 		}
 	}
 	return core.NormalizeBuildInfo(info)
+}
+
+func installedCLIInfo(cliPath string, fallback model.BuildInfo) model.BuildInfo {
+	path, err := exec.LookPath(cliPath)
+	if err != nil {
+		return fallback
+	}
+	info, err := buildinfo.ReadFile(path)
+	if err != nil || info.Path != "github.com/sophium/erun" {
+		return fallback
+	}
+	for _, setting := range info.Settings {
+		if setting.Key == "-ldflags" {
+			return stampedCLIInfo(setting.Value)
+		}
+	}
+	return core.NormalizeBuildInfo(model.BuildInfo{})
 }

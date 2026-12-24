@@ -4,7 +4,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/sophium/erun/erun-common/primitive/deploy/observe"
+	"github.com/sophium/erun/erun-common/primitive/shared/observe"
 
 	configpkg "github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/config/execmode"

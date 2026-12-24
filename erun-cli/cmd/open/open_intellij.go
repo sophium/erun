@@ -15,8 +15,8 @@ import (
 	"github.com/sophium/erun/cmd/shared/textfmt"
 	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/core"
+	"github.com/sophium/erun/erun-common/base/hostopen"
 	"github.com/sophium/erun/erun-common/base/model"
-	"github.com/sophium/erun/erun-common/infra/hostopen"
 	"github.com/sophium/erun/erun-common/primitive/open/sshconn"
 	jetbrainsconfig "github.com/sophium/erun/internal/jetbrainsconfig"
 )

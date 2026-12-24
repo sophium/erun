@@ -9,6 +9,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	gitconfig "github.com/go-git/go-git/v5/config"
+
 	git "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
@@ -179,23 +181,7 @@ func LocalRange(dir, spec string) ([]HistoryEntry, bool) {
 	} else {
 		tip = spec
 	}
-	right := localCommit(repo, tip)
-	if right == nil {
-		return nil, false
-	}
-	var entries []HistoryEntry
-	err := object.NewCommitIterCTime(right, excluded, nil).ForEach(func(c *object.Commit) error {
-		subject, valid := messageSubject(c.Message)
-		if !valid || c.Encoding != "" && !strings.EqualFold(string(c.Encoding), "UTF-8") {
-			return errors.New("unsupported commit encoding")
-		}
-		entries = append(entries, HistoryEntry{c.Hash.String(), c.TreeHash.String(), subject})
-		return nil
-	})
-	if err != nil {
-		return nil, false
-	}
-	return entries, true
+	return collectRange(repo, tip, excluded)
 }
 
 // LocalTrackingBranch handles a configured branch with a single matching
@@ -213,30 +199,14 @@ func LocalTrackingBranch(dir, branch string) (string, bool) {
 	if b == nil || !b.Merge.IsBranch() || b.Remote == "" {
 		return "", false
 	}
-	name := b.Merge
-	if b.Remote != "." {
-		remote := cfg.Remotes[b.Remote]
-		if remote == nil || len(remote.Fetch) != 1 || !remote.Fetch[0].Match(name) {
-			return "", false
-		}
-		name = remote.Fetch[0].Dst(name)
-		if !name.IsRemote() {
-			return "", false
-		}
+	name, ok := trackingName(cfg, b)
+	if !ok {
+		return "", false
 	}
 	if name.Validate() != nil {
 		return "", false
 	}
-	ref, err := repo.Reference(name, true)
-	if err != nil {
-		return "", false
-	}
-	short := name.Short()
-	commit := localCommit(repo, short)
-	if commit == nil || commit.Hash != ref.Hash() {
-		return "", false
-	}
-	return short, true
+	return shortTrackingName(repo, name)
 }
 
 // LocalContainingRemote returns the first direct remote branch containing
@@ -256,20 +226,10 @@ func LocalContainingRemote(dir, sha string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	refs, err := repo.References()
-	if err != nil {
-		return "", false
-	}
-	var branches []*plumbing.Reference
-	if err := refs.ForEach(func(r *plumbing.Reference) error {
-		if r.Name().IsRemote() && r.Type() == plumbing.HashReference && !strings.Contains(r.Name().String(), "->") {
-			branches = append(branches, r)
-		}
-		return nil
-	}); err != nil {
-		return "", false
-	}
-	sort.Slice(branches, func(i, j int) bool { return branches[i].Name() < branches[j].Name() })
+	return remoteBranchesContaining(repo, base)
+}
+
+func containingBranch(repo *git.Repository, branches []*plumbing.Reference, base *object.Commit) (string, bool) {
 	for _, r := range branches {
 		tip, err := repo.CommitObject(r.Hash())
 		if err != nil {
@@ -284,4 +244,70 @@ func LocalContainingRemote(dir, sha string) (string, bool) {
 		}
 	}
 	return "", true
+}
+
+func trackingName(cfg *gitconfig.Config, b *gitconfig.Branch) (plumbing.ReferenceName, bool) {
+	name := b.Merge
+	if b.Remote != "." {
+		remote := cfg.Remotes[b.Remote]
+		if remote == nil || len(remote.Fetch) != 1 || !remote.Fetch[0].Match(name) {
+			return "", false
+		}
+		name = remote.Fetch[0].Dst(name)
+		if !name.IsRemote() {
+			return "", false
+		}
+	}
+	return name, true
+}
+
+func collectRange(repo *git.Repository, tip string, excluded map[plumbing.Hash]bool) ([]HistoryEntry, bool) {
+	right := localCommit(repo, tip)
+	if right == nil {
+		return nil, false
+	}
+	var entries []HistoryEntry
+	err := object.NewCommitIterCTime(right, excluded, nil).ForEach(func(c *object.Commit) error {
+		subject, valid := messageSubject(c.Message)
+		if !valid || c.Encoding != "" && !strings.EqualFold(string(c.Encoding), "UTF-8") {
+			return errors.New("unsupported commit encoding")
+		}
+		entries = append(entries, HistoryEntry{c.Hash.String(), c.TreeHash.String(), subject})
+		return nil
+	})
+	if err != nil {
+		return nil, false
+	}
+	return entries, true
+}
+
+func shortTrackingName(repo *git.Repository, name plumbing.ReferenceName) (string, bool) {
+	ref, err := repo.Reference(name, true)
+	if err != nil {
+		return "", false
+	}
+	short := name.Short()
+	commit := localCommit(repo, short)
+	if commit == nil || commit.Hash != ref.Hash() {
+		return "", false
+	}
+	return short, true
+}
+
+func remoteBranchesContaining(repo *git.Repository, base *object.Commit) (string, bool) {
+	refs, err := repo.References()
+	if err != nil {
+		return "", false
+	}
+	var branches []*plumbing.Reference
+	if err := refs.ForEach(func(r *plumbing.Reference) error {
+		if r.Name().IsRemote() && r.Type() == plumbing.HashReference && !strings.Contains(r.Name().String(), "->") {
+			branches = append(branches, r)
+		}
+		return nil
+	}); err != nil {
+		return "", false
+	}
+	sort.Slice(branches, func(i, j int) bool { return branches[i].Name() < branches[j].Name() })
+	return containingBranch(repo, branches, base)
 }

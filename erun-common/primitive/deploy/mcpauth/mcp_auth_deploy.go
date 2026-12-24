@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -159,17 +160,11 @@ func readLiveMCPAuthPublicKey(ctx core.Context, deployInput helmdeploy.HelmDeplo
 	jsonPath := "jsonpath={.data." + strings.ReplaceAll(mcpauth.DesktopMCPPublicKeyFile, ".", `\.`) + "}"
 	args = append(args, "-n", namespace, "get", "secret", secret, "-o", jsonPath)
 	ctx.TraceCommand("", "kubectl", args...)
-	clientset, err := kube.KubernetesClientsetForContext(deployInput.KubernetesContext)
+	pem, err := loadLivePublicKey(deployInput.KubernetesContext, namespace, secret, args)
 	if err != nil {
 		ctx.Trace("deploy: mcp auth: secret " + secret + " could not be read")
 		return nil, false
 	}
-	secretObject, err := clientset.CoreV1().Secrets(namespace).Get(context.Background(), secret, metav1.GetOptions{})
-	if err != nil {
-		ctx.Trace("deploy: mcp auth: secret " + secret + " could not be read")
-		return nil, false
-	}
-	pem := secretObject.Data[mcpauth.DesktopMCPPublicKeyFile]
 	if len(bytes.TrimSpace(pem)) == 0 {
 		ctx.Trace("deploy: mcp auth: secret " + secret + " holds no readable public key")
 		return nil, false
@@ -317,4 +312,23 @@ func applyMCPAuthDeployMetadata(deployInput *helmdeploy.HelmDeploySpec, publicKe
 	deployInput.MCPAuthIssuer = mcpauth.DesktopMCPIssuer()
 	deployInput.MCPAuthAudience = mcpauth.MCPTokenAudience(deployInput.Tenant, deployInput.Environment)
 	deployInput.MCPAuthSecretName = mcpAuthSecretName(deployInput.ReleaseName)
+}
+
+func loadLivePublicKey(contextName, namespace, secret string, args []string) ([]byte, error) {
+	if core.HasBinaryOverride("kubectl") {
+		output, err := core.Command("kubectl", args...).Output()
+		if err != nil {
+			return nil, err
+		}
+		return base64.StdEncoding.DecodeString(strings.TrimSpace(string(output)))
+	}
+	clientset, err := kube.KubernetesClientsetForContext(contextName)
+	if err != nil {
+		return nil, err
+	}
+	object, err := clientset.CoreV1().Secrets(namespace).Get(context.Background(), secret, metav1.GetOptions{})
+	if err != nil {
+		return nil, err
+	}
+	return object.Data[mcpauth.DesktopMCPPublicKeyFile], nil
 }

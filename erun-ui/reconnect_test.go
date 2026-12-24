@@ -35,29 +35,7 @@ func TestDesktopReconnectWithoutCLI(t *testing.T) {
 	target := stop.RuntimeScaleTargetForResult(result)
 	var replicas atomic.Int32
 	blocked := make(chan struct{}, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "GET" {
-			t.Errorf("unexpected write: %s", r.Method)
-			w.WriteHeader(403)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		count := replicas.Load()
-		if count == -2 {
-			blocked <- struct{}{}
-			select {
-			case <-r.Context().Done():
-			case <-time.After(5 * time.Second):
-			}
-			return
-		}
-		if count < 0 || !strings.HasSuffix(r.URL.Path, "/deployments/"+target.ReleaseName) {
-			w.WriteHeader(404)
-			fmt.Fprint(w, `{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"NotFound","code":404}`)
-			return
-		}
-		fmt.Fprintf(w, `{"kind":"Deployment","apiVersion":"apps/v1","metadata":{"name":%q},"spec":{"replicas":%d}}`, target.ReleaseName, count)
-	}))
+	server := reconnectServer(t, target.ReleaseName, &replicas, blocked)
 	defer server.Close()
 	data := fmt.Sprintf(`apiVersion: v1
 kind: Config
@@ -75,7 +53,7 @@ users:
 - name: local
   user: {}
 `, server.URL)
-	if err := os.WriteFile(os.Getenv("KUBECONFIG"), []byte(data), 0600); err != nil {
+	if err := os.WriteFile(os.Getenv("KUBECONFIG"), []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	app := NewApp(erunUIDeps{store: newOrchestratorStubStore(dir), resolveCLIPath: func() string { t.Fatal("unexpected CLI resolution"); return "" }})
@@ -89,26 +67,7 @@ users:
 			t.Fatalf("expected %q, got %v", tc.want, err)
 		}
 	}
-	if err := config.SaveERunConfig(config.ERunConfig{}); err != nil {
-		t.Fatal(err)
-	}
-	if err := config.SaveTenantConfig(model.TenantConfig{Name: result.Tenant}); err != nil {
-		t.Fatal(err)
-	}
-	if err := config.SaveEnvConfig(result.Tenant, result.EnvConfig); err != nil {
-		t.Fatal(err)
-	}
-	edge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) }))
-	defer edge.Close()
-	port := edge.Listener.Addr().(*net.TCPAddr).Port
-	result.LocalPorts = model.EnvironmentLocalPorts{RangeStart: port, MCP: port}
-	path, err := portfwd.McpPortForwardStatePath(result.Tenant, result.Environment, false)
-	if err != nil || !strings.HasPrefix(path, dir+string(os.PathSeparator)) {
-		t.Fatalf("unexpected state path %q %v", path, err)
-	}
-	if err := portfwd.SaveMCPPortForwardState(path, portfwd.McpPortForwardState{Tenant: result.Tenant, Environment: result.Environment, Namespace: target.Namespace, KubernetesContext: "fixture", LocalPort: port}); err != nil {
-		t.Fatal(err)
-	}
+	result = prepareReconnectEdge(t, dir, result, target.Namespace)
 	replicas.Store(1)
 	var trace strings.Builder
 	if err := app.deps.reconnectMCP(context.Background(), result, func(line string) { trace.WriteString(line) }); err != nil {
@@ -118,6 +77,68 @@ users:
 		t.Fatal(trace.String())
 	}
 	replicas.Store(-2)
+	checkReconnectCancellation(t, app, result, blocked)
+}
+
+func reconnectServer(t *testing.T, release string, replicas *atomic.Int32, blocked chan struct{}) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			t.Errorf("unexpected write: %s", r.Method)
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		count := replicas.Load()
+		if count == -2 {
+			blocked <- struct{}{}
+			select {
+			case <-r.Context().Done():
+			case <-time.After(5 * time.Second):
+			}
+			return
+		}
+		if count < 0 || !strings.HasSuffix(r.URL.Path, "/deployments/"+release) {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = fmt.Fprint(w, `{"kind":"Status","apiVersion":"v1","status":"Failure","reason":"NotFound","code":404}`)
+			return
+		}
+		_, _ = fmt.Fprintf(w, `{"kind":"Deployment","apiVersion":"apps/v1","metadata":{"name":%q},"spec":{"replicas":%d}}`, release, count)
+	}))
+	return server
+}
+
+func prepareReconnectEdge(t *testing.T, dir string, result config.OpenResult, namespace string) config.OpenResult {
+	t.Helper()
+	if err := config.SaveERunConfig(config.ERunConfig{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SaveTenantConfig(model.TenantConfig{Name: result.Tenant}); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.SaveEnvConfig(result.Tenant, result.EnvConfig); err != nil {
+		t.Fatal(err)
+	}
+	edge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }))
+	t.Cleanup(edge.Close)
+	addr, ok := edge.Listener.Addr().(*net.TCPAddr)
+	if !ok {
+		t.Fatal("expected TCP listener")
+	}
+	port := addr.Port
+	result.LocalPorts = model.EnvironmentLocalPorts{RangeStart: port, MCP: port}
+	path, err := portfwd.McpPortForwardStatePath(result.Tenant, result.Environment, false)
+	if err != nil || !strings.HasPrefix(path, dir+string(os.PathSeparator)) {
+		t.Fatalf("unexpected state path %q %v", path, err)
+	}
+	if err := portfwd.SaveMCPPortForwardState(path, portfwd.McpPortForwardState{Tenant: result.Tenant, Environment: result.Environment, Namespace: namespace, KubernetesContext: "fixture", LocalPort: port}); err != nil {
+		t.Fatal(err)
+	}
+	return result
+}
+
+func checkReconnectCancellation(t *testing.T, app *App, result config.OpenResult, blocked chan struct{}) {
+	t.Helper()
 	done := make(chan error, 1)
 	go func() { done <- app.deps.ensureMCP(context.Background(), result) }()
 	select {

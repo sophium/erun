@@ -26,15 +26,7 @@ func TestReattachWithoutExecutableRefusesStopped(t *testing.T) {
 	xdg.Reload()
 	t.Setenv("ERUN_KUBECTL_BIN", "")
 	t.Setenv("KUBECONFIG", filepath.Join(dir, "kube"))
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "GET" || !strings.HasSuffix(r.URL.Path, "/deployments/team-devops") {
-			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
-			w.WriteHeader(404)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `{"kind":"Deployment","apiVersion":"apps/v1","metadata":{"name":"team-devops"},"spec":{"replicas":0}}`)
-	}))
+	server := stoppedDeploymentServer(t)
 	defer server.Close()
 	data := fmt.Sprintf(`apiVersion: v1
 kind: Config
@@ -48,7 +40,7 @@ contexts:
     cluster: local
 current-context: fixture
 `, server.URL)
-	if err := os.WriteFile(os.Getenv("KUBECONFIG"), []byte(data), 0600); err != nil {
+	if err := os.WriteFile(os.Getenv("KUBECONFIG"), []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := config.SaveERunConfig(config.ERunConfig{}); err != nil {
@@ -70,4 +62,17 @@ current-context: fixture
 	if err := ReattachEnvironmentMCPChannel(c, "team", "dev"); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
+}
+
+func stoppedDeploymentServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || !strings.HasSuffix(r.URL.Path, "/deployments/team-devops") {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"kind":"Deployment","apiVersion":"apps/v1","metadata":{"name":"team-devops"},"spec":{"replicas":0}}`)
+	}))
 }

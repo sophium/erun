@@ -92,6 +92,10 @@ func RunDeployRecovery(ctx core.Context, req config.ShellLaunchParams, action mo
 			return "", nil
 		}
 		var out bytes.Buffer
+		if core.HasBinaryOverride("helm") {
+			raw, err := core.Command("helm", args...).CombinedOutput()
+			return strings.TrimSpace(string(raw)), err
+		}
 		err := helm.Rollback(req.KubernetesContext, req.Namespace, runtimetarget.RuntimeReleaseName(req.Tenant), runtimewait.DefaultShellLaunchWaitTimeout, &out)
 		return strings.TrimSpace(out.String()), err
 	default:

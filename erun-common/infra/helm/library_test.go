@@ -14,10 +14,10 @@ func TestPackageWithoutHelmBinary(t *testing.T) {
 	t.Setenv("PATH", dir)
 	t.Setenv("ERUN_HELM_BIN", "")
 	chart := filepath.Join(dir, "example")
-	if err := os.Mkdir(chart, 0700); err != nil {
+	if err := os.Mkdir(chart, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(chart, "Chart.yaml"), []byte("apiVersion: v2\nname: example\nversion: 0.1.0\n"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(chart, "Chart.yaml"), []byte("apiVersion: v2\nname: example\nversion: 0.1.0\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	spec := HelmChartPublishSpec{ChartPath: chart, ChartName: "example", Version: "1.2.3"}

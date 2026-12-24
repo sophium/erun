@@ -90,11 +90,7 @@ func runtimeIdleStopTick(ctx core.Context, boot runtimeBoot, supervisor *runtime
 			exitCode = 0
 		}
 	}
-	checkJSON := strings.TrimSpace(check.String())
-	if !json.Valid([]byte(checkJSON)) {
-		checkJSON = "null"
-	}
-	appendRuntimeLog(monitorLog, fmt.Sprintf("{\"ts\":%q,\"exit\":%d,\"check\":%s}\n", time.Now().UTC().Format("2006-01-02T15:04:05Z"), exitCode, checkJSON))
+	logIdleCheck(monitorLog, exitCode, &check)
 	if exitCode != 0 || supervisor.stopping() {
 		return false
 	}
@@ -223,4 +219,12 @@ func quitRuntimeAIClients(procRoot string, log io.Writer) {
 		time.Sleep(time.Second)
 	}
 	syncRuntimeFilesystems()
+}
+
+func logIdleCheck(monitorLog string, exitCode int, check *bytes.Buffer) {
+	checkJSON := strings.TrimSpace(check.String())
+	if !json.Valid([]byte(checkJSON)) {
+		checkJSON = "null"
+	}
+	appendRuntimeLog(monitorLog, fmt.Sprintf("{\"ts\":%q,\"exit\":%d,\"check\":%s}\n", time.Now().UTC().Format("2006-01-02T15:04:05Z"), exitCode, checkJSON))
 }

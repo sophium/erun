@@ -60,14 +60,15 @@ func readBakedSkillEntries(root string) []os.DirEntry {
 }
 
 func finishRemoteInitSSHKey(ctx core.Context, path string) error {
-	ctx.TraceCommand("", "ssh-keygen", "-t", "ed25519", "-N", "", "-f", path)
+	args := []string{"-t", "ed25519", "-N", "", "-f", path}
+	ctx.TraceCommand("", "ssh-keygen", args...)
 	if ctx.DryRun {
 		return nil
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	if err := remoteinit.GenerateSSHKey(path, false); err != nil {
+	if err := generateInitKey(ctx, path, false, args); err != nil {
 		return err
 	}
 	return ensureRemoteInitSSHKeyPermissions(path)
@@ -75,14 +76,15 @@ func finishRemoteInitSSHKey(ctx core.Context, path string) error {
 
 // finishRemoteInitCodeCommitSSHKey generates the RSA 4096 keypair CodeCommit requires.
 func finishRemoteInitCodeCommitSSHKey(ctx core.Context, path string) error {
-	ctx.TraceCommand("", "ssh-keygen", "-t", "rsa", "-b", "4096", "-N", "", "-f", path)
+	args := []string{"-t", "rsa", "-b", "4096", "-N", "", "-f", path}
+	ctx.TraceCommand("", "ssh-keygen", args...)
 	if ctx.DryRun {
 		return nil
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	if err := remoteinit.GenerateSSHKey(path, true); err != nil {
+	if err := generateInitKey(ctx, path, true, args); err != nil {
 		return err
 	}
 	return ensureRemoteInitSSHKeyPermissions(path)
@@ -226,4 +228,14 @@ func doctorRemoteInitGitSSHCommandFor(repository remoteinit.RemoteRepositorySpec
 		return `ssh -F "$HOME/.ssh/config"`
 	}
 	return "ssh -i " + core.ShellQuote(sshKeyPath) + " -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+}
+
+func generateInitKey(ctx core.Context, path string, rsa bool, args []string) error {
+	if !core.HasBinaryOverride("ssh-keygen") {
+		return remoteinit.GenerateSSHKey(path, rsa)
+	}
+	capture := ctx.ToolCapture()
+	cmd := core.Command("ssh-keygen", args...)
+	cmd.Stdout, cmd.Stderr = capture.Stdout(), capture.Stderr()
+	return capture.Apply(cmd.Run())
 }

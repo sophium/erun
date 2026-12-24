@@ -226,6 +226,7 @@ func StubBinaryFailFirstThenSucceed(t testing.TB, dir, name, stderrFirst string,
 func StubKubectlRuntimeRunState(t testing.TB, dir string, desired, ready int) string {
 	t.Helper()
 	script := "case \"$*\" in\n" +
+		"  *'get deployment '*' -o json') printf '%s' '{}' ; exit 0 ;;\n" +
 		"  *jsonpath=*) printf '%s' " + shellSingleQuote(strconv.Itoa(desired)+"/"+strconv.Itoa(ready)) + "; exit 0 ;;\n" +
 		"esac\n" +
 		"exit 0"

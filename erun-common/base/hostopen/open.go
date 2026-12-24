@@ -32,17 +32,12 @@ func Bundle(path string, args []string) (bool, error) {
 // IDELink handles only erun's generated editor links. Direct IDE binaries
 // and launchers that require their own flags remain explicit workloads.
 func IDELink(executable string, args []string) (bool, error) {
-	var raw string
-	switch {
-	case (executable == "open" || executable == "xdg-open") && len(args) == 1:
-		raw = args[0]
-	case executable == "cmd" && len(args) == 4 && args[0] == "/c" && args[1] == "start" && args[2] == "":
-		raw = args[3]
-	default:
+	raw, ok := editorLinkURL(executable, args)
+	if !ok {
 		return false, nil
 	}
 	u, err := url.Parse(raw)
-	if err != nil || u.User != nil || !(u.Scheme == "vscode" && u.Host == "vscode-remote" || u.Scheme == "jetbrains-gateway" && u.Host == "connect") {
+	if err != nil || u.User != nil || ((u.Scheme != "vscode" || u.Host != "vscode-remote") && (u.Scheme != "jetbrains-gateway" || u.Host != "connect")) {
 		return true, fmt.Errorf("invalid editor link")
 	}
 	if core.HasBinaryOverride(executable) {
@@ -67,4 +62,17 @@ func Editor(executable string, args []string) (bool, error) {
 		return openEditor(args[1], path)
 	}
 	return openEditor(args[1], "")
+}
+
+func editorLinkURL(executable string, args []string) (string, bool) {
+	var raw string
+	switch {
+	case (executable == "open" || executable == "xdg-open") && len(args) == 1:
+		raw = args[0]
+	case executable == "cmd" && len(args) == 4 && args[0] == "/c" && args[1] == "start" && args[2] == "":
+		raw = args[3]
+	default:
+		return "", false
+	}
+	return raw, true
 }

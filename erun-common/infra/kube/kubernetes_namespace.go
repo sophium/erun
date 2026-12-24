@@ -6,6 +6,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sophium/erun/erun-common/base/config/execmode"
+
+	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/kubernetes"
+
 	"github.com/sophium/erun/erun-common/base/core"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -61,11 +66,15 @@ func TraceEnsureKubernetesNamespace(ctx core.Context, contextName, namespace str
 }
 
 func EnsureKubernetesNamespace(contextName, namespace string) error {
+	if core.HasBinaryOverride("kubectl") {
+		return ensureKubernetesNamespaceOverride(contextName, namespace)
+	}
+
 	contextName, namespace = strings.TrimSpace(contextName), strings.TrimSpace(namespace)
 	if namespace == "" {
 		return fmt.Errorf("namespace is required")
 	}
-	exists, err := libraryKubernetesNamespaceExists(contextName, namespace)
+	exists, err := kubernetesNamespaceExists(contextName, namespace)
 	if err != nil {
 		return err
 	}
@@ -104,6 +113,10 @@ func traceRetractACMEChallenges(ctx core.Context, contextName, namespace string)
 const acmeRetractTimeout = 90 * time.Second
 
 func DeleteKubernetesNamespace(contextName, namespace string) error {
+	if core.HasBinaryOverride("kubectl") {
+		return deleteKubernetesNamespaceOverride(contextName, namespace)
+	}
+
 	contextName, namespace = strings.TrimSpace(contextName), strings.TrimSpace(namespace)
 	if namespace == "" {
 		return nil
@@ -122,24 +135,7 @@ func DeleteKubernetesNamespace(contextName, namespace string) error {
 	if err != nil {
 		return fmt.Errorf("failed to delete kubernetes namespace %q in context %q: %w", namespace, contextName, err)
 	}
-	for {
-		_, getErr := clientset.CoreV1().Namespaces().Get(ctx, namespace, metav1.GetOptions{})
-		if apierrors.IsNotFound(getErr) {
-			return nil
-		}
-		if getErr != nil && ctx.Err() == nil {
-			return fmt.Errorf("failed waiting for kubernetes namespace %q in context %q: %w", namespace, contextName, getErr)
-		}
-		select {
-		case <-ctx.Done():
-			conditions := namespaceTerminationConditions(contextName, namespace)
-			if conditions == "" {
-				conditions = retractionNote
-			}
-			return &NamespaceTerminationBlockedError{Namespace: namespace, Detail: conditions}
-		case <-time.After(2 * time.Second):
-		}
-	}
+	return waitNamespaceDeleted(ctx, clientset, contextName, namespace, retractionNote)
 }
 
 func retractACMEChallenges(contextName, namespace string) string {
@@ -160,20 +156,7 @@ func retractACMEChallenges(contextName, namespace string) string {
 	if err := certificates.DeleteCollection(ctx, metav1.DeleteOptions{}, metav1.ListOptions{}); err != nil && !apierrors.IsNotFound(err) {
 		return fmt.Sprintf("deleting this namespace's cert-manager Certificates before teardown did not succeed (%s); a challenge still finalizing will hold the namespace until the delete times out", err)
 	}
-	for {
-		list, err := challenges.List(ctx, metav1.ListOptions{Limit: 1})
-		if apierrors.IsNotFound(err) || err == nil && len(list.Items) == 0 {
-			return ""
-		}
-		if err != nil {
-			return fmt.Sprintf("checking this namespace's ACME challenges after Certificate deletion failed (%s); a challenge still finalizing will hold the namespace until the delete times out", err)
-		}
-		select {
-		case <-ctx.Done():
-			return fmt.Sprintf("this namespace's ACME challenges had not finalized %s after its Certificates were deleted; the namespace delete may wait on their finalizer", acmeRetractTimeout)
-		case <-time.After(2 * time.Second):
-		}
-	}
+	return waitChallenges(ctx, challenges)
 }
 
 func namespaceTerminationConditions(contextName, namespace string) string {
@@ -218,10 +201,241 @@ func formatNamespaceConditions(raw string) string {
 }
 
 func kubernetesNamespaceExists(contextName, namespace string) (bool, error) {
+	if execmode.CurrentExecutionMode("kubectl-namespace-get") == execmode.ExecutionModeSubprocess {
+		return defaultKubernetesNamespaceExists(contextName, namespace)
+	}
 	return libraryKubernetesNamespaceExists(contextName, namespace)
 }
 
 func KubernetesResourceNotFound(message string) bool {
 	message = strings.ToLower(strings.TrimSpace(message))
 	return strings.Contains(message, "notfound") || strings.Contains(message, "not found")
+}
+
+func waitChallenges(ctx context.Context, challenges dynamic.ResourceInterface) string {
+	for {
+		list, err := challenges.List(ctx, metav1.ListOptions{Limit: 1})
+		if apierrors.IsNotFound(err) || err == nil && len(list.Items) == 0 {
+			return ""
+		}
+		if err != nil {
+			return fmt.Sprintf("checking this namespace's ACME challenges after Certificate deletion failed (%s); a challenge still finalizing will hold the namespace until the delete times out", err)
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Sprintf("this namespace's ACME challenges had not finalized %s after its Certificates were deleted; the namespace delete may wait on their finalizer", acmeRetractTimeout)
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
+func waitNamespaceDeleted(ctx context.Context, clientset kubernetes.Interface, contextName, namespace, retractionNote string) error {
+	for {
+		_, getErr := clientset.CoreV1().Namespaces().Get(ctx, namespace, metav1.GetOptions{})
+		if apierrors.IsNotFound(getErr) {
+			return nil
+		}
+		if getErr != nil && ctx.Err() == nil {
+			return fmt.Errorf("failed waiting for kubernetes namespace %q in context %q: %w", namespace, contextName, getErr)
+		}
+		select {
+		case <-ctx.Done():
+			conditions := namespaceTerminationConditions(contextName, namespace)
+			if conditions == "" {
+				conditions = retractionNote
+			}
+			return &NamespaceTerminationBlockedError{Namespace: namespace, Detail: conditions}
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
+func ensureKubernetesNamespaceOverride(contextName, namespace string) error {
+	contextName = strings.TrimSpace(contextName)
+	namespace = strings.TrimSpace(namespace)
+	if exists, err := kubernetesNamespaceExists(contextName, namespace); err != nil {
+		return err
+	} else if exists {
+		return nil
+	}
+
+	args := []string{}
+	if contextName != "" {
+		args = append(args, "--context", contextName)
+	}
+	args = append(args, "create", "namespace", namespace)
+
+	output, err := core.Command("kubectl", args...).CombinedOutput()
+	if err != nil {
+		message := strings.TrimSpace(string(output))
+		if kubernetesNamespaceAlreadyExists(message) {
+			return nil
+		}
+		if message == "" {
+			return fmt.Errorf("failed to ensure kubernetes namespace %q in context %q: %w", namespace, contextName, err)
+		}
+		return fmt.Errorf("failed to ensure kubernetes namespace %q in context %q: %w: %s", namespace, contextName, err, message)
+	}
+
+	return nil
+}
+
+func deleteKubernetesNamespaceOverride(contextName, namespace string) error {
+	contextName = strings.TrimSpace(contextName)
+	namespace = strings.TrimSpace(namespace)
+	if namespace == "" {
+		return nil
+	}
+
+	args := []string{}
+	if contextName != "" {
+		args = append(args, "--context", contextName)
+	}
+	// Retract ACME challenges first: deleting the namespace removes the DNS-01 token
+	// Secret their finalizers need, wedging the namespace in Terminating. Best-effort.
+	retractionNote := retractACMEChallengesOverride(contextName, namespace)
+
+	args = append(args, "delete", "namespace", namespace, "--ignore-not-found", "--timeout", NamespaceDeleteTimeout.String())
+
+	output, err := core.Command("kubectl", args...).CombinedOutput()
+	if err == nil {
+		return nil
+	}
+
+	message := strings.TrimSpace(string(output))
+	if exists, existErr := kubernetesNamespaceExists(contextName, namespace); existErr == nil {
+		if !exists {
+			return nil
+		}
+		if namespaceDeleteWasRefused(message) {
+			// Termination conditions describe a teardown that never started here.
+			return &NamespaceDeleteRefusedError{
+				Namespace: namespace,
+				Detail:    namespaceDeleteRefusalDetail(message),
+			}
+		}
+		return &NamespaceTerminationBlockedError{
+			Namespace: namespace,
+			Detail:    joinTerminationDetail(namespaceTerminationConditionsOverride(contextName, namespace), retractionNote),
+		}
+	}
+	if message == "" {
+		return fmt.Errorf("failed to delete kubernetes namespace %q in context %q: %w", namespace, contextName, err)
+	}
+	return fmt.Errorf("failed to delete kubernetes namespace %q in context %q: %w: %s", namespace, contextName, err, message)
+}
+
+func namespaceDeleteWasRefused(message string) bool {
+	if strings.TrimSpace(message) == "" {
+		return false
+	}
+	lowered := strings.ToLower(message)
+	return !strings.Contains(lowered, "timed out") && !strings.Contains(lowered, "deadline exceeded")
+}
+
+func namespaceDeleteRefusalDetail(message string) string {
+	if !kubernetesRequestForbidden(message) {
+		return message
+	}
+	return message + "\nthis kubeconfig's user is not permitted to delete this namespace; grant it delete on namespaces (RBAC) and retry. The namespace is not terminating, so its finalizers are not the cause."
+}
+
+func kubernetesRequestForbidden(message string) bool {
+	lowered := strings.ToLower(message)
+	return strings.Contains(lowered, "forbidden") || strings.Contains(lowered, "unauthorized")
+}
+
+func acmeCRDsAbsent(message string) bool {
+	lowered := strings.ToLower(message)
+	return strings.Contains(lowered, "the server doesn't have a resource type") ||
+		strings.Contains(lowered, "server could not find the requested resource") ||
+		strings.Contains(lowered, "no matches for kind")
+}
+
+func acmeChallengesPresent(contextName, namespace string) (bool, error) {
+	args := append(kubernetesContextArgs(contextName),
+		"-n", namespace, "get", "challenges.acme.cert-manager.io", "-o", "name")
+	output, err := core.Command("kubectl", args...).CombinedOutput()
+	if err != nil {
+		return false, fmt.Errorf("%w: %s", err, strings.TrimSpace(string(output)))
+	}
+	return strings.TrimSpace(string(output)) != "", nil
+}
+
+func joinTerminationDetail(conditions, note string) string {
+	switch {
+	case note == "":
+		return conditions
+	case conditions == "":
+		return note
+	default:
+		return conditions + "\n" + note
+	}
+}
+
+func defaultKubernetesNamespaceExists(contextName, namespace string) (bool, error) {
+	output, err := core.Command("kubectl", kubectlGetNamespaceArgs(contextName, namespace)...).CombinedOutput()
+	if err == nil {
+		return true, nil
+	}
+
+	message := strings.TrimSpace(string(output))
+	if KubernetesResourceNotFound(message) {
+		return false, nil
+	}
+	if message == "" {
+		return false, fmt.Errorf("failed to check kubernetes namespace %q in context %q: %w", namespace, contextName, err)
+	}
+	return false, fmt.Errorf("failed to check kubernetes namespace %q in context %q: %w: %s", namespace, contextName, err, message)
+}
+
+func kubernetesNamespaceAlreadyExists(message string) bool {
+	message = strings.ToLower(strings.TrimSpace(message))
+	return strings.Contains(message, "alreadyexists") || strings.Contains(message, "already exists")
+}
+
+func retractACMEChallengesOverride(contextName, namespace string) string {
+	present, err := acmeChallengesPresent(contextName, namespace)
+	if err != nil {
+		if acmeCRDsAbsent(err.Error()) {
+			return ""
+		}
+		return fmt.Sprintf("the pre-teardown ACME challenge retraction could not run (%s); if a challenge is still finalizing it will hold this namespace until the namespace delete times out", strings.TrimSpace(err.Error()))
+	}
+	if !present {
+		return ""
+	}
+
+	args := append(kubernetesContextArgs(contextName),
+		"-n", namespace, "delete", "certificates.cert-manager.io", "--all",
+		"--ignore-not-found", "--timeout", acmeRetractTimeout.String())
+	if output, deleteErr := core.Command("kubectl", args...).CombinedOutput(); deleteErr != nil {
+		return fmt.Sprintf("deleting this namespace's cert-manager Certificates before teardown did not succeed (%s: %s); a challenge still finalizing will hold the namespace until the delete times out", deleteErr, strings.TrimSpace(string(output)))
+	}
+
+	// cert-manager removes Challenges asynchronously, and their finalizer is what blocks the namespace.
+	deadline := time.Now().Add(acmeRetractTimeout)
+	for time.Now().Before(deadline) {
+		stillPresent, waitErr := acmeChallengesPresent(contextName, namespace)
+		if waitErr != nil || !stillPresent {
+			return ""
+		}
+		time.Sleep(2 * time.Second)
+	}
+	return fmt.Sprintf("this namespace's ACME challenges had not finalized %s after its Certificates were deleted; the namespace delete may wait on their finalizer", acmeRetractTimeout)
+}
+
+func namespaceTerminationConditionsOverride(contextName, namespace string) string {
+	args := []string{}
+	if contextName != "" {
+		args = append(args, "--context", contextName)
+	}
+	args = append(args, "get", "namespace", namespace, "-o",
+		`jsonpath={range .status.conditions[*]}{.type}={.status}{"\t"}{.message}{"\n"}{end}`)
+
+	output, err := core.Command("kubectl", args...).CombinedOutput()
+	if err != nil {
+		return ""
+	}
+	return formatNamespaceConditions(string(output))
 }

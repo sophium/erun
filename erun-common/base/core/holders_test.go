@@ -14,15 +14,19 @@ func TestNativeHoldersWithoutTools(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer listener.Close()
-	if pid := LocalTCPListenerPID(listener.Addr().(*net.TCPAddr).Port); pid != os.Getpid() {
+	defer func() { _ = listener.Close() }()
+	addr, ok := listener.Addr().(*net.TCPAddr)
+	if !ok {
+		t.Fatal("expected TCP listener")
+	}
+	if pid := LocalTCPListenerPID(addr.Port); pid != os.Getpid() {
 		t.Errorf("listener pid %d, want %d", pid, os.Getpid())
 	}
 	f, err := os.CreateTemp(t.TempDir(), "log")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	if !FileHeldByProcess(f.Name()) {
 		t.Error("could not find open log")
 	}

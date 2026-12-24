@@ -14,8 +14,8 @@ import (
 	"github.com/sophium/erun/cmd/shared/clicmd"
 	"github.com/sophium/erun/cmd/shared/desktop"
 	"github.com/sophium/erun/erun-common/base/core"
+	"github.com/sophium/erun/erun-common/base/hostopen"
 	"github.com/sophium/erun/erun-common/base/model"
-	"github.com/sophium/erun/erun-common/infra/hostopen"
 	"github.com/sophium/erun/erun-common/primitive/shared/jobstate"
 	"github.com/spf13/cobra"
 )

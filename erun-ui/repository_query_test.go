@@ -21,12 +21,12 @@ func TestDesktopRepositoryWithoutTools(t *testing.T) {
 		t.Setenv(key, "")
 	}
 	for _, sub := range []string{"objects", "refs/heads"} {
-		if err := os.MkdirAll(filepath.Join(dir, ".git", sub), 0700); err != nil {
+		if err := os.MkdirAll(filepath.Join(dir, ".git", sub), 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for name, data := range map[string]string{"HEAD": "ref: refs/heads/feature-2795\n", "refs/heads/feature-2795": "1234567890123456789012345678901234567890\n"} {
-		if err := os.WriteFile(filepath.Join(dir, ".git", name), []byte(data), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, ".git", name), []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -34,15 +34,27 @@ func TestDesktopRepositoryWithoutTools(t *testing.T) {
 	if err != nil || branch != "feature-2795" {
 		t.Fatalf("branch %q: %v", branch, err)
 	}
+	checkDesktopGitHub(t, dir)
+}
+
+func TestDesktopVersionMetadata(t *testing.T) {
+	info := stampedCLIInfo("-s -w -X github.com/sophium/erun/cmd/shared.buildVersion=1.2.3 -X=github.com/sophium/erun/cmd/shared.buildCommit=abc -X github.com/sophium/erun/cmd/shared.buildDate=2026-01-02T03:04:05Z")
+	if info.Version != "1.2.3" || info.Commit != "abc" || info.Date != "2026-01-02T03:04:05Z" {
+		t.Fatal(info)
+	}
+}
+
+func checkDesktopGitHub(t *testing.T, dir string) {
+	t.Helper()
 	t.Setenv("GH_REPO", "owner/example")
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /repos/owner/example/issues/2795":
-			fmt.Fprint(w, "{\"title\":\"Example\"}")
+			_, _ = fmt.Fprint(w, "{\"title\":\"Example\"}")
 		case "GET /repos/sophium/erun/labels":
-			fmt.Fprint(w, "[{\"name\":\"wip:a\"}]")
+			_, _ = fmt.Fprint(w, "[{\"name\":\"wip:a\"}]")
 		case "POST /repos/sophium/erun/labels":
-			w.WriteHeader(403)
+			w.WriteHeader(http.StatusForbidden)
 		default:
 			t.Errorf("unexpected request %s", r.URL)
 			http.NotFound(w, r)
@@ -64,12 +76,5 @@ func TestDesktopRepositoryWithoutTools(t *testing.T) {
 		if !handled || got != tt.want || (err != nil) != tt.denied {
 			t.Errorf("%v = %q handled %t error %v", tt.args, got, handled, err)
 		}
-	}
-}
-
-func TestDesktopVersionMetadata(t *testing.T) {
-	info := stampedCLIInfo("-s -w -X github.com/sophium/erun/cmd/shared.buildVersion=1.2.3 -X=github.com/sophium/erun/cmd/shared.buildCommit=abc -X github.com/sophium/erun/cmd/shared.buildDate=2026-01-02T03:04:05Z")
-	if info.Version != "1.2.3" || info.Commit != "abc" || info.Date != "2026-01-02T03:04:05Z" {
-		t.Fatal(info)
 	}
 }

@@ -46,42 +46,51 @@ func openWorktreeConfig(dir string) (*git.Repository, error) {
 		if err != nil {
 			return nil, err
 		}
-		if info.Mode().IsRegular() {
-			data, err := os.ReadFile(meta)
-			if err != nil {
-				return nil, err
-			}
-			target, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir: ")
-			if !ok || target == "" {
-				return nil, git.ErrRepositoryNotExists
-			}
-			meta = target
-			if !filepath.IsAbs(meta) {
-				meta = filepath.Join(root, meta)
-			}
-		} else if !info.IsDir() {
-			return nil, git.ErrRepositoryNotExists
-		}
-		dot := osfs.New(meta)
-		data, err := os.ReadFile(filepath.Join(meta, "commondir"))
-		if err == nil {
-			common := strings.TrimSpace(string(data))
-			if common == "" {
-				return nil, git.ErrRepositoryNotExists
-			}
-			if !filepath.IsAbs(common) {
-				common = filepath.Join(meta, common)
-			}
-			dot = dotgit.NewRepositoryFilesystem(dot, osfs.New(common))
-		} else if !os.IsNotExist(err) {
-			return nil, err
-		}
-		store := filesystem.NewStorage(dot, cache.NewObjectLRUDefault())
-		repo, err := git.Open(worktreeValidation{store}, osfs.New(root))
+		return openWorktreeMetadata(root, meta, info)
+
+	}
+}
+
+func openWorktreeMetadata(root, meta string, info os.FileInfo) (*git.Repository, error) {
+	if info.Mode().IsRegular() {
+		data, err := os.ReadFile(meta)
 		if err != nil {
 			return nil, err
 		}
-		repo.Storer = store
-		return repo, nil
+		target, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir: ")
+		if !ok || target == "" {
+			return nil, git.ErrRepositoryNotExists
+		}
+		meta = target
+		if !filepath.IsAbs(meta) {
+			meta = filepath.Join(root, meta)
+		}
+	} else if !info.IsDir() {
+		return nil, git.ErrRepositoryNotExists
 	}
+	return openWorktreeStorage(root, meta)
+}
+
+func openWorktreeStorage(root, meta string) (*git.Repository, error) {
+	dot := osfs.New(meta)
+	data, err := os.ReadFile(filepath.Join(meta, "commondir"))
+	if err == nil {
+		common := strings.TrimSpace(string(data))
+		if common == "" {
+			return nil, git.ErrRepositoryNotExists
+		}
+		if !filepath.IsAbs(common) {
+			common = filepath.Join(meta, common)
+		}
+		dot = dotgit.NewRepositoryFilesystem(dot, osfs.New(common))
+	} else if !os.IsNotExist(err) {
+		return nil, err
+	}
+	store := filesystem.NewStorage(dot, cache.NewObjectLRUDefault())
+	repo, err := git.Open(worktreeValidation{store}, osfs.New(root))
+	if err != nil {
+		return nil, err
+	}
+	repo.Storer = store
+	return repo, nil
 }

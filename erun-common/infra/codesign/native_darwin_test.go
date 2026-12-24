@@ -16,7 +16,7 @@ func TestNativeSignatureMatchesDisplay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(path, data, 0700); err != nil {
+	if err = os.WriteFile(path, data, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("ERUN_CODESIGN_BIN", "")
@@ -31,7 +31,7 @@ func TestNativeSignatureMatchesDisplay(t *testing.T) {
 		}
 		t.Run(map[bool]string{true: "signed", false: "unsigned"}[want], func(t *testing.T) {
 			t.Setenv("PATH", dir)
-			if got, _, err := hostArtifactIsSigned(path); err != nil || got != want {
+			if got, _, err := hostArtifactIsSigned(path, func(string, string, ...string) {}); err != nil || got != want {
 				t.Fatal(got, err)
 			}
 		})

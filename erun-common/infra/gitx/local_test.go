@@ -34,6 +34,28 @@ func TestLocalRevisionWithoutGitBinary(t *testing.T) {
 	if err := r.Storer.SetReference(plumbing.NewHashReference("refs/remotes/origin/main", first)); err != nil {
 		t.Fatal(err)
 	}
+	assertLocalAhead(t, dir)
+	assertGitDir(t, dir)
+	for ref, want := range map[string]string{"HEAD": second.String(), "HEAD^": first.String(), "refs/heads/master": second.String()} {
+		if got, found, handled := LocalRevision(dir, ref); !handled || !found || got != want {
+			t.Errorf("%s = %s, found %t handled %t", ref, got, found, handled)
+		}
+	}
+}
+
+func assertGitDir(t *testing.T, dir string) {
+	t.Helper()
+	wantPath, err := filepath.EvalSymlinks(filepath.Join(dir, ".git"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if path, ok := LocalGitDir(dir); !ok || path != wantPath {
+		t.Fatalf("git dir: %q", path)
+	}
+}
+
+func assertLocalAhead(t *testing.T, dir string) {
+	t.Helper()
 	if count, ok := LocalAhead(dir, "origin/main", "HEAD"); !ok || count != 1 {
 		t.Fatal(count, ok)
 	}
@@ -42,17 +64,5 @@ func TestLocalRevisionWithoutGitBinary(t *testing.T) {
 	}
 	if _, ok := LocalAhead(dir, "missing", "HEAD"); ok {
 		t.Fatal("missing reference accepted")
-	}
-	wantPath, err := filepath.EvalSymlinks(filepath.Join(dir, ".git"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if path, ok := LocalGitDir(dir); !ok || path != wantPath {
-		t.Fatalf("git dir: %q", path)
-	}
-	for ref, want := range map[string]string{"HEAD": second.String(), "HEAD^": first.String(), "refs/heads/master": second.String()} {
-		if got, found, handled := LocalRevision(dir, ref); !handled || !found || got != want {
-			t.Errorf("%s = %s, found %t handled %t", ref, got, found, handled)
-		}
 	}
 }

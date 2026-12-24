@@ -63,7 +63,7 @@ import (
 )
 
 func File(executable string, args []string) (bool, error) {
-	if executable != "open" || !(len(args) == 1 || len(args) == 2 && args[0] == "-R") {
+	if executable != "open" || len(args) != 1 && (len(args) != 2 || args[0] != "-R") {
 		return false, nil
 	}
 	target := args[len(args)-1]

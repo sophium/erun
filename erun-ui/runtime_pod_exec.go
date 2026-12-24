@@ -35,8 +35,10 @@ func execInRuntimePodViaKubectl(ctx context.Context, selection uimodel.Selection
 	}
 	namespace := runtimetarget.KubernetesNamespaceName(selection.Tenant, selection.Environment)
 	deployment := runtimetarget.RuntimeReleaseName(selection.Tenant)
-	args := []string{"--context", kubernetesContext, "--namespace", namespace,
-		"exec", "deployment/" + deployment, "--", "/bin/sh", "-c", script}
+	args := []string{
+		"--context", kubernetesContext, "--namespace", namespace,
+		"exec", "deployment/" + deployment, "--", "/bin/sh", "-c", script,
+	}
 	commandtrace.Command("kubectl", args...)
 	if core.HasBinaryOverride("kubectl") {
 		raw, e := core.CommandContext(ctx, "kubectl", args...).Output()

@@ -86,6 +86,11 @@ func TestMonitorFireRetainsArmedState(t *testing.T) {
 	if decision.Action != idlestop.IdleStopActionFire || decision.PendingState == nil || !decision.PendingState.Since.Equal(state.Since) || !state.Since.Equal(armed.Since) {
 		t.Fatalf("lost armed state %s", buf.String())
 	}
+	assertPendingRemoved(t)
+}
+
+func assertPendingRemoved(t *testing.T) {
+	t.Helper()
 	if _, ok, err := idlestop.LoadEnvironmentStopPending("demo", "test"); ok || err != nil {
 		t.Fatal("pending file survived fire", err)
 	}

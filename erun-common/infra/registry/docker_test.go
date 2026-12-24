@@ -53,7 +53,7 @@ func TestDockerDoctorPrunesOnlyRequestedStore(t *testing.T) {
 				if r.URL.Path == "/_ping" {
 					return
 				}
-				if r.Method != "POST" || !strings.HasSuffix(r.URL.Path, tc.path) {
+				if r.Method != http.MethodPost || !strings.HasSuffix(r.URL.Path, tc.path) {
 					t.Errorf("unexpected %s %s", r.Method, r.URL)
 					http.NotFound(w, r)
 					return

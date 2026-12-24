@@ -32,6 +32,10 @@ func GitHubRepository(dir string) (string, string, bool) {
 			}
 		}
 	}
+	return splitGitHubRepo(name)
+}
+
+func splitGitHubRepo(name string) (string, string, bool) {
 	m := githubRepoName.FindStringSubmatch(name)
 	if len(m) != 3 || m[1] == "." || m[1] == ".." || m[2] == "." || m[2] == ".." {
 		return "", "", false

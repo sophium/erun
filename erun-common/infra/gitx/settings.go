@@ -25,75 +25,16 @@ func localSettings(dir string) ([]*format.Config, bool) {
 	if err != nil {
 		return nil, false
 	}
-	var paths []string
-	if os.Getenv("GIT_CONFIG_NOSYSTEM") != "1" {
-		system := os.Getenv("GIT_CONFIG_SYSTEM")
-		if system == "" {
-			if runtime.GOOS == "windows" {
-				return nil, false
-			}
-			system = "/etc/gitconfig"
-		}
-		paths = append(paths, system)
+	paths, ok := userConfigPaths()
+	if !ok {
+		return nil, false
 	}
-	if global := os.Getenv("GIT_CONFIG_GLOBAL"); global != "" {
-		paths = append(paths, global)
-	} else {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return nil, false
-		}
-		xdg := os.Getenv("XDG_CONFIG_HOME")
-		if xdg == "" {
-			xdg = filepath.Join(home, ".config")
-		}
-		paths = append(paths, filepath.Join(xdg, "git", "config"), filepath.Join(home, ".gitconfig"))
+
+	paths, ok = worktreeConfigPaths(dir, paths, local)
+	if !ok {
+		return nil, false
 	}
-	var sources []*format.Config
-	// An empty slot represents the already parsed repository config.
-	paths = append(paths, "")
-	ext := local.Raw.Section("extensions")
-	if ext.HasOption("worktreeConfig") {
-		switch strings.ToLower(ext.Option("worktreeConfig")) {
-		case "true", "1", "on", "yes":
-			gitDir, ok := LocalGitDir(dir)
-			if !ok {
-				return nil, false
-			}
-			paths = append(paths, filepath.Join(gitDir, "config.worktree"))
-		case "false", "0", "off", "no":
-		default:
-			return nil, false
-		}
-	}
-	for _, path := range paths {
-		if path == "" {
-			sources = append(sources, local.Raw)
-			continue
-		}
-		if !filepath.IsAbs(path) {
-			return nil, false
-		}
-		f, err := os.Open(path)
-		if os.IsNotExist(err) {
-			continue
-		}
-		if err != nil {
-			return nil, false
-		}
-		cfg, err := gitconfig.ReadConfig(f)
-		f.Close()
-		if err != nil {
-			return nil, false
-		}
-		sources = append(sources, cfg.Raw)
-	}
-	for _, src := range sources {
-		if src.HasSection("include") || src.HasSection("includeIf") {
-			return nil, false
-		}
-	}
-	return sources, true
+	return readConfigPaths(paths, local)
 }
 
 func localOption(dir, section, key string) (string, bool) {
@@ -136,4 +77,84 @@ func LocalOrigin(dir string) (string, bool) {
 		}
 	}
 	return out, true
+}
+
+func userConfigPaths() ([]string, bool) {
+	var paths []string
+	if os.Getenv("GIT_CONFIG_NOSYSTEM") != "1" {
+		system := os.Getenv("GIT_CONFIG_SYSTEM")
+		if system == "" {
+			if runtime.GOOS == "windows" {
+				return nil, false
+			}
+			system = "/etc/gitconfig"
+		}
+		paths = append(paths, system)
+	}
+	if global := os.Getenv("GIT_CONFIG_GLOBAL"); global != "" {
+		paths = append(paths, global)
+	} else {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil, false
+		}
+		xdg := os.Getenv("XDG_CONFIG_HOME")
+		if xdg == "" {
+			xdg = filepath.Join(home, ".config")
+		}
+		paths = append(paths, filepath.Join(xdg, "git", "config"), filepath.Join(home, ".gitconfig"))
+	}
+	return paths, true
+}
+
+func worktreeConfigPaths(dir string, paths []string, local *gitconfig.Config) ([]string, bool) {
+	// An empty slot represents the already parsed repository config.
+	paths = append(paths, "")
+	ext := local.Raw.Section("extensions")
+	if ext.HasOption("worktreeConfig") {
+		switch strings.ToLower(ext.Option("worktreeConfig")) {
+		case "true", "1", "on", "yes":
+			gitDir, ok := LocalGitDir(dir)
+			if !ok {
+				return nil, false
+			}
+			paths = append(paths, filepath.Join(gitDir, "config.worktree"))
+		case "false", "0", "off", "no":
+		default:
+			return nil, false
+		}
+	}
+	return paths, true
+}
+
+func readConfigPaths(paths []string, local *gitconfig.Config) ([]*format.Config, bool) {
+	var sources []*format.Config
+	for _, path := range paths {
+		if path == "" {
+			sources = append(sources, local.Raw)
+			continue
+		}
+		if !filepath.IsAbs(path) {
+			return nil, false
+		}
+		f, err := os.Open(path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return nil, false
+		}
+		cfg, err := gitconfig.ReadConfig(f)
+		_ = f.Close()
+		if err != nil {
+			return nil, false
+		}
+		sources = append(sources, cfg.Raw)
+	}
+	for _, src := range sources {
+		if src.HasSection("include") || src.HasSection("includeIf") {
+			return nil, false
+		}
+	}
+	return sources, true
 }

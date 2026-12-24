@@ -26,7 +26,7 @@ func TestReleaseWithoutGHBinary(t *testing.T) {
 			t.Setenv("GH_HOST", "")
 			t.Setenv("ERUN_GH_BIN", "")
 			file := filepath.Join(dir, "pkg.deb")
-			if err := os.WriteFile(file, []byte("package"), 0600); err != nil {
+			if err := os.WriteFile(file, []byte("package"), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			var mu sync.Mutex
@@ -40,35 +40,7 @@ func TestReleaseWithoutGHBinary(t *testing.T) {
 					t.Error("missing authorization")
 				}
 				w.Header().Set("Content-Type", "application/json")
-				switch r.Method + path {
-				case "GET/tags/v1.2.3":
-					if mode == "denied" {
-						w.WriteHeader(403)
-						return
-					}
-					if mode == "create" {
-						w.WriteHeader(404)
-						return
-					}
-					fmt.Fprint(w, "{\"id\":1,\"assets\":[{\"id\":2,\"name\":\"pkg.deb\"}]}")
-				case "DELETE/assets/2":
-					w.WriteHeader(204)
-				case "POST/1/assets":
-					body, _ := io.ReadAll(r.Body)
-					if string(body) != "package" || r.URL.Query().Get("name") != "pkg.deb" {
-						t.Error("wrong asset")
-					}
-					fmt.Fprint(w, "{}")
-				case "POST", "PATCH/1":
-					body, _ := io.ReadAll(r.Body)
-					if !strings.Contains(string(body), fmt.Sprintf("\"draft\":%t", r.Method == "POST")) {
-						t.Errorf("draft state %s", body)
-					}
-					fmt.Fprint(w, "{\"id\":1}")
-				default:
-					t.Errorf("unexpected call %s", r.URL)
-					w.WriteHeader(400)
-				}
+				respondToRelease(t, mode, path, w, r)
 			}))
 			defer server.Close()
 			c, owner, repo, ok := releaseClient(dir)
@@ -89,4 +61,41 @@ func TestReleaseWithoutGHBinary(t *testing.T) {
 			}
 		})
 	}
+}
+
+func respondToRelease(t *testing.T, mode, path string, w http.ResponseWriter, r *http.Request) {
+	t.Helper()
+	switch r.Method + path {
+	case "GET/tags/v1.2.3":
+		respondToTag(mode, w)
+	case "DELETE/assets/2":
+		w.WriteHeader(http.StatusNoContent)
+	case "POST/1/assets":
+		body, _ := io.ReadAll(r.Body)
+		if string(body) != "package" || r.URL.Query().Get("name") != "pkg.deb" {
+			t.Error("wrong asset")
+		}
+		_, _ = fmt.Fprint(w, "{}")
+	case "POST", "PATCH/1":
+		body, _ := io.ReadAll(r.Body)
+		if !strings.Contains(string(body), fmt.Sprintf("\"draft\":%t", r.Method == http.MethodPost)) {
+			t.Errorf("draft state %s", body)
+		}
+		_, _ = fmt.Fprint(w, "{\"id\":1}")
+	default:
+		t.Errorf("unexpected call %s", r.URL)
+		w.WriteHeader(http.StatusBadRequest)
+	}
+}
+
+func respondToTag(mode string, w http.ResponseWriter) {
+	if mode == "denied" {
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
+	if mode == "create" {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	_, _ = fmt.Fprint(w, "{\"id\":1,\"assets\":[{\"id\":2,\"name\":\"pkg.deb\"}]}")
 }

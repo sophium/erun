@@ -30,12 +30,16 @@ func TestEditorHandlers(t *testing.T) {
 			t.Fatal(ok, err)
 		}
 	}
+
+	if ok, err := IDELink("/Applications/IDE", []string{"--flags"}); ok || err != nil {
+		t.Fatal(ok, err)
+	}
+}
+
+func TestRejectInvalidEditorLinks(t *testing.T) {
 	for _, raw := range []string{"file:///tmp/test", "vscode://other/#private", "jetbrains-gateway://user@connect#private"} {
 		if ok, err := IDELink("open", []string{raw}); !ok || err == nil || strings.Contains(err.Error(), "private") {
 			t.Fatal(ok, err)
 		}
-	}
-	if ok, err := IDELink("/Applications/IDE", []string{"--flags"}); ok || err != nil {
-		t.Fatal(ok, err)
 	}
 }

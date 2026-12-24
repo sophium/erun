@@ -263,6 +263,27 @@ func isShellSafe(value string) bool {
 // identify them. Keep the executable and flags, never the script or its data.
 func CommandPreview(dir, name string, args []string) string {
 	redacted := RedactRawCommandArgs(args)
+	redactPreviewURLs(redacted)
+	for i, arg := range args {
+		if arg != "-c" && arg != "-lc" && arg != "-ilc" {
+			continue
+		}
+		shell := name
+		if i > 0 {
+			shell = args[i-1]
+		}
+		switch filepath.Base(shell) {
+		case "sh", "bash", "zsh", "fish", "dash", "ksh":
+			if i+1 < len(args) && !scriptPlaceholder(args[i+1:]) {
+				redacted = append(redacted[:i+1], "<redacted>")
+			}
+			return FormatShellCommand(dir, name, redacted...)
+		}
+	}
+	return FormatShellCommand(dir, name, redacted...)
+}
+
+func redactPreviewURLs(redacted []string) {
 	for i, arg := range redacted {
 		if start := strings.Index(arg, "://"); start >= 0 {
 			rest := arg[start+3:]
@@ -280,21 +301,8 @@ func CommandPreview(dir, name string, args []string) string {
 			redacted[i] = "<redacted>"
 		}
 	}
-	for i, arg := range args {
-		if arg != "-c" && arg != "-lc" && arg != "-ilc" {
-			continue
-		}
-		shell := name
-		if i > 0 {
-			shell = args[i-1]
-		}
-		switch filepath.Base(shell) {
-		case "sh", "bash", "zsh", "fish", "dash", "ksh":
-			if i+1 < len(args) {
-				redacted = append(redacted[:i+1], "<redacted>")
-			}
-			return FormatShellCommand(dir, name, redacted...)
-		}
-	}
-	return FormatShellCommand(dir, name, redacted...)
+}
+
+func scriptPlaceholder(args []string) bool {
+	return len(args) == 1 && (args[0] == "<bootstrap-script>" || args[0] == "<remote-script>")
 }

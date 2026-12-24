@@ -77,29 +77,7 @@ func parseKubectlPortForwardArgv(argv []string) (kubectlPortForwardArgv, bool) {
 	if len(argv) == 0 || !strings.HasPrefix(filepath.Base(argv[0]), "kubectl") {
 		return kubectlPortForwardArgv{}, false
 	}
-	out := kubectlPortForwardArgv{Binary: argv[0]}
-	sawPortForward := false
-	positionals := make([]string, 0, 4)
-	for i := 1; i < len(argv); i++ {
-		token := argv[i]
-		if token == "port-forward" {
-			sawPortForward = true
-			continue
-		}
-		if consumed := consumeKubectlPortForwardFlag(argv, &i, &out); consumed {
-			continue
-		}
-		if strings.HasPrefix(token, "-") {
-			continue
-		}
-		positionals = append(positionals, token)
-	}
-	if !sawPortForward || len(positionals) < 2 {
-		return kubectlPortForwardArgv{}, false
-	}
-	out.Target = positionals[0]
-	out.PortPair = positionals[1]
-	return out, true
+	return parseForwardFlags(argv)
 }
 
 func consumeKubectlPortForwardFlag(argv []string, i *int, out *kubectlPortForwardArgv) bool {
@@ -219,6 +197,9 @@ func PreviewSweepDeadPortForwardsMatching(ctx core.Context, kind string, expecte
 // FindLocalPortHolder identifies the process holding an already-held port. false means
 // undetermined, which does not establish that the port is free.
 func FindLocalPortHolder(port int) (int, []string, bool) {
+	if core.HasBinaryOverride("lsof") {
+		return findLocalPortHolderOverride(port)
+	}
 	if port <= 0 || port > 65535 || core.DetectHost().OS == model.HostOSWindows {
 		return 0, nil, false
 	}
@@ -234,10 +215,81 @@ func FindLocalPortHolder(port int) (int, []string, bool) {
 }
 
 func readProcessArgv(pid int) ([]string, bool) {
+	if core.HasBinaryOverride("ps") {
+		return readProcessArgvOverride(pid)
+	}
 	if pid <= 0 {
 		return nil, false
 	}
 	p := process.Process{Pid: int32(pid)}
 	args, err := p.CmdlineSlice()
 	return args, err == nil && len(args) > 0
+}
+
+func parseForwardFlags(argv []string) (kubectlPortForwardArgv, bool) {
+	out := kubectlPortForwardArgv{Binary: argv[0]}
+	sawPortForward := false
+	positionals := make([]string, 0, 4)
+	for i := 1; i < len(argv); i++ {
+		token := argv[i]
+		if token == "port-forward" {
+			sawPortForward = true
+			continue
+		}
+		if consumed := consumeKubectlPortForwardFlag(argv, &i, &out); consumed {
+			continue
+		}
+		if strings.HasPrefix(token, "-") {
+			continue
+		}
+		positionals = append(positionals, token)
+	}
+	if !sawPortForward || len(positionals) < 2 {
+		return kubectlPortForwardArgv{}, false
+	}
+	out.Target = positionals[0]
+	out.PortPair = positionals[1]
+	return out, true
+}
+
+func findLocalPortHolderOverride(port int) (int, []string, bool) {
+	if port <= 0 || core.DetectHost().OS == model.HostOSWindows {
+		return 0, nil, false
+	}
+	out, err := core.Command("lsof", "-nP", "-iTCP:"+strconv.Itoa(port), "-sTCP:LISTEN", "-t").Output()
+	if err != nil {
+		return 0, nil, false
+	}
+	pidStr := strings.TrimSpace(string(out))
+	if pidStr == "" {
+		return 0, nil, false
+	}
+	if newline := strings.IndexAny(pidStr, "\n\r"); newline > 0 {
+		pidStr = pidStr[:newline]
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(pidStr))
+	if err != nil || pid <= 0 {
+		return 0, nil, false
+	}
+	argv, ok := readProcessArgv(pid)
+	if !ok {
+		return 0, nil, false
+	}
+	return pid, argv, true
+}
+
+func readProcessArgvOverride(pid int) ([]string, bool) {
+	if pid <= 0 {
+		return nil, false
+	}
+	out, err := core.Command("ps", "-ww", "-o", "command=", "-p", strconv.Itoa(pid)).Output()
+	if err != nil {
+		return nil, false
+	}
+	command := strings.TrimSpace(string(out))
+	if command == "" {
+		return nil, false
+	}
+	// kubectl port-forward args never contain spaces, so a whitespace split is safe.
+	return strings.Fields(command), true
 }

@@ -114,7 +114,7 @@ func startRuntimeSSHProxy(boot runtimeBoot, sshdDir string, supervisor *runtimeS
 	// A legacy PID file can identify a surviving external proxy. Never write
 	// the init PID there, since a caller signalling it would kill the pod.
 	supervisor.goLoop(func() bool {
-		defer log.Close()
+		defer func() { _ = log.Close() }()
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		go func() {

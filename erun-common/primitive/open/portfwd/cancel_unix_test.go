@@ -19,17 +19,12 @@ import (
 func TestCancelStartingForwardReapsChild(t *testing.T) {
 	dir := t.TempDir()
 	stub := filepath.Join(dir, "kubectl")
-	if err := os.WriteFile(stub, []byte("#!/bin/sh\nexec /bin/sleep 15\n"), 0700); err != nil {
+	if err := os.WriteFile(stub, []byte("#!/bin/sh\nexec /bin/sleep 15\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("__CFBundleIdentifier", "")
 	t.Setenv("ERUN_KUBECTL_BIN", stub)
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := l.Addr().(*net.TCPAddr).Port
-	l.Close()
+	port := freeForwardPort(t)
 	path := filepath.Join(dir, "state.json")
 	parent, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -63,4 +58,19 @@ func TestCancelStartingForwardReapsChild(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+}
+
+func freeForwardPort(t *testing.T) int {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr, ok := l.Addr().(*net.TCPAddr)
+	if !ok {
+		t.Fatal("expected TCP listener")
+	}
+	port := addr.Port
+	_ = l.Close()
+	return port
 }

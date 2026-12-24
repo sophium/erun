@@ -59,10 +59,10 @@ func hasLibraryImplementation(operation string) bool {
 // operations default to library even when the config cannot be read.
 func CurrentExecutionMode(operation string) string {
 	tool, _, _ := strings.Cut(operation, "-")
-	if hasLibraryImplementation(operation) && core.HasBinaryOverride(tool) {
+	config, _, err := configpkg.LoadERunConfig()
+	if _, explicit := config.Execution.Modes[operation]; !explicit && hasLibraryImplementation(operation) && core.HasBinaryOverride(tool) {
 		return ExecutionModeSubprocess
 	}
-	config, _, err := configpkg.LoadERunConfig()
 	if err != nil {
 		if hasLibraryImplementation(operation) {
 			return ExecutionModeLibrary

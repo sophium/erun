@@ -170,8 +170,7 @@ func LibraryExecInDeployment(ctx context.Context, contextName, namespace, deploy
 	return stdout.String(), stderr.String(), err
 }
 
-// LibraryExecInDeploymentStreams runs a process through the Kubernetes exec API.
-func LibraryExecInDeploymentStreams(ctx context.Context, contextName, namespace, deployment, container string, command []string, stdin io.Reader, stdout, stderr io.Writer, tty bool) error {
+func execDeploymentLibrary(ctx context.Context, contextName, namespace, deployment, container string, command []string, stdin io.Reader, stdout, stderr io.Writer, tty bool) error {
 	config, err := kubernetesClientConfigLoader(contextName).ClientConfig()
 	if err != nil {
 		return err
@@ -192,17 +191,7 @@ func LibraryExecInDeploymentStreams(ctx context.Context, contextName, namespace,
 	if err != nil {
 		return err
 	}
-	sort.Slice(pods.Items, func(i, j int) bool { return pods.Items[i].Name < pods.Items[j].Name })
-	var selected *corev1.Pod
-	for i := range pods.Items {
-		if pods.Items[i].Status.Phase == corev1.PodRunning {
-			selected = &pods.Items[i]
-			break
-		}
-	}
-	if selected == nil && len(pods.Items) > 0 {
-		selected = &pods.Items[0]
-	}
+	selected := preferredPod(pods)
 	if selected == nil {
 		return fmt.Errorf("deployment %q has no Pods", deployment)
 	}
@@ -212,24 +201,7 @@ func LibraryExecInDeploymentStreams(ctx context.Context, contextName, namespace,
 			container = selected.Spec.Containers[0].Name
 		}
 	}
-	request := clientset.CoreV1().RESTClient().Post().Resource("pods").Name(selected.Name).Namespace(selected.Namespace).SubResource("exec")
-	terminal := term.TTY{In: stdin, Out: stdout}
-	tty = tty && terminal.IsTerminalIn()
-	request.VersionedParams(&corev1.PodExecOptions{Container: strings.TrimSpace(container), Command: command, Stdin: stdin != nil, Stdout: stdout != nil, Stderr: stderr != nil && !tty, TTY: tty}, scheme.ParameterCodec)
-	executor, err := remotecommand.NewSPDYExecutor(config, "POST", request.URL())
-	if err != nil {
-		return err
-	}
-	opts := remotecommand.StreamOptions{Stdin: stdin, Stdout: stdout, Stderr: stderr, Tty: tty}
-	if !tty {
-		return executor.StreamWithContext(ctx, opts)
-	}
-	terminal.Raw = true
-	opts.Stderr = nil
-	if q := terminal.MonitorSize(terminal.GetSize()); q != nil {
-		opts.TerminalSizeQueue = remoteSizes{q}
-	}
-	return terminal.Safe(func() error { return executor.StreamWithContext(ctx, opts) })
+	return streamPodCommand(ctx, config, clientset, selected, container, command, stdin, stdout, stderr, tty)
 }
 
 // LibraryStartServicePortForward opens a localhost-only port-forward to a Pod
@@ -260,42 +232,9 @@ func LibraryStartServiceForward(ctx context.Context, contextName, namespace, ser
 	if len(service.Spec.Selector) == 0 {
 		return nil, fmt.Errorf("service %s has no selector", serviceName)
 	}
-	var targetPort int
-	for _, port := range service.Spec.Ports {
-		if int(port.Port) != remotePort {
-			continue
-		}
-		if port.TargetPort.IntValue() > 0 {
-			targetPort = port.TargetPort.IntValue()
-		} else if port.TargetPort.String() != "" {
-			selected, listErr := clientset.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{LabelSelector: labels.Set(service.Spec.Selector).AsSelector().String()})
-			if listErr != nil {
-				return nil, listErr
-			}
-			for _, pod := range selected.Items {
-				for _, container := range pod.Spec.Containers {
-					for _, podPort := range container.Ports {
-						if podPort.Name == port.TargetPort.String() {
-							targetPort = int(podPort.ContainerPort)
-							break
-						}
-					}
-					if targetPort > 0 {
-						break
-					}
-				}
-				if targetPort > 0 {
-					break
-				}
-			}
-		}
-		if targetPort == 0 {
-			targetPort = int(port.Port)
-		}
-		break
-	}
-	if targetPort <= 0 {
-		return nil, fmt.Errorf("service %s/%s has no port %d", namespace, serviceName, remotePort)
+	targetPort, err := serviceForwardPort(ctx, clientset, namespace, serviceName, service, remotePort)
+	if err != nil {
+		return nil, err
 	}
 	return libraryStartPodPortForward(ctx, config, clientset, namespace, labels.Set(service.Spec.Selector).AsSelector().String(), localPort, targetPort)
 }
@@ -337,34 +276,7 @@ func libraryStartPodPortForward(ctx context.Context, config *rest.Config, client
 	if err != nil {
 		return nil, err
 	}
-	forwardErr := make(chan error, 1)
-	go func() { forwardErr <- forwarder.ForwardPorts() }()
-	stopFn := sync.OnceFunc(func() { close(stop) })
-	select {
-	case <-ready:
-		ports, err := forwarder.GetPorts()
-		if err != nil {
-			stopFn()
-			return nil, err
-		}
-		go func() {
-			select {
-			case <-ctx.Done():
-				stopFn()
-			case <-stop:
-			}
-		}()
-		return &LibraryPortForwardSession{LocalPort: int(ports[0].Local), Stop: stopFn, Done: forwardErr}, nil
-	case err := <-forwardErr:
-		stopFn()
-		if err == nil {
-			err = fmt.Errorf("port-forward exited before becoming ready")
-		}
-		return nil, err
-	case <-ctx.Done():
-		stopFn()
-		return nil, ctx.Err()
-	}
+	return awaitForward(ctx, forwarder, stop, ready)
 }
 
 // LibraryStartDeploymentPortForward forwards to a selected Pod owned by a Deployment.
@@ -467,7 +379,7 @@ func LibraryApplyManifest(ctx context.Context, contextName, defaultNamespace, fi
 	}
 	gv, err := schema.ParseGroupVersion(object.GetAPIVersion())
 	if err != nil || object.GetKind() == "" || object.GetName() == "" {
-		return fmt.Errorf("Kubernetes manifest requires valid apiVersion, kind, and metadata.name")
+		return fmt.Errorf("kubernetes manifest requires valid apiVersion, kind, and metadata.name")
 	}
 	config, err := kubernetesClientConfigLoader(contextName).ClientConfig()
 	if err != nil {
@@ -486,22 +398,7 @@ func LibraryApplyManifest(ctx context.Context, contextName, defaultNamespace, fi
 	if err != nil {
 		return fmt.Errorf("map %s %s to Kubernetes resource: %w", object.GetKind(), object.GetName(), err)
 	}
-	resource := client.Resource(mapping.Resource)
-	var target dynamic.ResourceInterface = resource
-	if mapping.Scope.Name() == meta.RESTScopeNameNamespace {
-		if object.GetNamespace() == "" {
-			object.SetNamespace(strings.TrimSpace(defaultNamespace))
-		}
-		target = resource.Namespace(object.GetNamespace())
-	}
-
-	raw, err = json.Marshal(object.Object)
-	if err != nil {
-		return err
-	}
-	_, err = target.Patch(ctx, object.GetName(), types.ApplyPatchType, raw,
-		metav1.PatchOptions{FieldManager: strings.TrimSpace(fieldManager)})
-	return err
+	return applyResource(ctx, client, mapping, object, defaultNamespace, fieldManager)
 }
 
 type remoteSizes struct{ term.TerminalSizeQueue }
@@ -512,4 +409,129 @@ func (q remoteSizes) Next() *remotecommand.TerminalSize {
 		return nil
 	}
 	return &remotecommand.TerminalSize{Width: v.Width, Height: v.Height}
+}
+
+func applyResource(ctx context.Context, client dynamic.Interface, mapping *meta.RESTMapping, object *unstructured.Unstructured, defaultNamespace, fieldManager string) error {
+	resource := client.Resource(mapping.Resource)
+	var target dynamic.ResourceInterface = resource
+	if mapping.Scope.Name() == meta.RESTScopeNameNamespace {
+		if object.GetNamespace() == "" {
+			object.SetNamespace(strings.TrimSpace(defaultNamespace))
+		}
+		target = resource.Namespace(object.GetNamespace())
+	}
+
+	raw, err := json.Marshal(object.Object)
+	if err != nil {
+		return err
+	}
+	_, err = target.Patch(ctx, object.GetName(), types.ApplyPatchType, raw,
+		metav1.PatchOptions{FieldManager: strings.TrimSpace(fieldManager)})
+	return err
+}
+
+func awaitForward(ctx context.Context, forwarder *portforward.PortForwarder, stop, ready chan struct{}) (*LibraryPortForwardSession, error) {
+	forwardErr := make(chan error, 1)
+	go func() { forwardErr <- forwarder.ForwardPorts() }()
+	stopFn := sync.OnceFunc(func() { close(stop) })
+	select {
+	case <-ready:
+		ports, err := forwarder.GetPorts()
+		if err != nil {
+			stopFn()
+			return nil, err
+		}
+		go func() {
+			select {
+			case <-ctx.Done():
+				stopFn()
+			case <-stop:
+			}
+		}()
+		return &LibraryPortForwardSession{LocalPort: int(ports[0].Local), Stop: stopFn, Done: forwardErr}, nil
+	case err := <-forwardErr:
+		stopFn()
+		if err == nil {
+			err = fmt.Errorf("port-forward exited before becoming ready")
+		}
+		return nil, err
+	case <-ctx.Done():
+		stopFn()
+		return nil, ctx.Err()
+	}
+}
+
+func serviceForwardPort(ctx context.Context, clientset *kubernetes.Clientset, namespace, serviceName string, service *corev1.Service, remotePort int) (int, error) {
+	var targetPort int
+	for _, port := range service.Spec.Ports {
+		if int(port.Port) != remotePort {
+			continue
+		}
+		if port.TargetPort.IntValue() > 0 {
+			targetPort = port.TargetPort.IntValue()
+		} else if port.TargetPort.String() != "" {
+			selected, listErr := clientset.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{LabelSelector: labels.Set(service.Spec.Selector).AsSelector().String()})
+			if listErr != nil {
+				return 0, listErr
+			}
+			targetPort = namedServicePort(selected, port.TargetPort.String())
+		}
+		if targetPort == 0 {
+			targetPort = int(port.Port)
+		}
+		break
+	}
+	if targetPort <= 0 {
+		return 0, fmt.Errorf("service %s/%s has no port %d", namespace, serviceName, remotePort)
+	}
+	return targetPort, nil
+}
+
+func streamPodCommand(ctx context.Context, config *rest.Config, clientset *kubernetes.Clientset, selected *corev1.Pod, container string, command []string, stdin io.Reader, stdout, stderr io.Writer, tty bool) error {
+	request := clientset.CoreV1().RESTClient().Post().Resource("pods").Name(selected.Name).Namespace(selected.Namespace).SubResource("exec")
+	terminal := term.TTY{In: stdin, Out: stdout}
+	tty = tty && terminal.IsTerminalIn()
+	request.VersionedParams(&corev1.PodExecOptions{Container: strings.TrimSpace(container), Command: command, Stdin: stdin != nil, Stdout: stdout != nil, Stderr: stderr != nil && !tty, TTY: tty}, scheme.ParameterCodec)
+	executor, err := remotecommand.NewSPDYExecutor(config, "POST", request.URL())
+	if err != nil {
+		return err
+	}
+	opts := remotecommand.StreamOptions{Stdin: stdin, Stdout: stdout, Stderr: stderr, Tty: tty}
+	if !tty {
+		return executor.StreamWithContext(ctx, opts)
+	}
+	terminal.Raw = true
+	opts.Stderr = nil
+	if q := terminal.MonitorSize(terminal.GetSize()); q != nil {
+		opts.TerminalSizeQueue = remoteSizes{q}
+	}
+	return terminal.Safe(func() error { return executor.StreamWithContext(ctx, opts) })
+}
+
+func preferredPod(pods *corev1.PodList) *corev1.Pod {
+	sort.Slice(pods.Items, func(i, j int) bool { return pods.Items[i].Name < pods.Items[j].Name })
+	var selected *corev1.Pod
+	for i := range pods.Items {
+		if pods.Items[i].Status.Phase == corev1.PodRunning {
+			selected = &pods.Items[i]
+			break
+		}
+	}
+	if selected == nil && len(pods.Items) > 0 {
+		selected = &pods.Items[0]
+	}
+	return selected
+}
+
+func namedServicePort(pods *corev1.PodList, name string) int {
+	for _, pod := range pods.Items {
+		for _, container := range pod.Spec.Containers {
+			for _, p := range container.Ports {
+				if p.Name == name && p.ContainerPort > 0 {
+					return int(p.ContainerPort)
+				}
+			}
+		}
+	}
+	return 0
 }

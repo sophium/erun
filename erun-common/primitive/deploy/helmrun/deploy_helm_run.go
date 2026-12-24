@@ -274,7 +274,13 @@ func recreateDeploymentAndRetry(ctx core.Context, deployInput helmdeploy.HelmDep
 	ctx.Trace("deploy: Deployment " + deployment + " selector is immutable and changed; deleting it (PVCs preserved) and retrying the upgrade")
 	command := deleteDeploymentCommand(deployment, deployInput.Namespace, deployInput.KubernetesContext)
 	ctx.TraceCommand(command.Dir, command.Name, command.Args...)
-	if err := deleteDeployment(deployInput.KubernetesContext, deployInput.Namespace, deployment); err != nil {
+	var deletionErr error
+	if core.HasBinaryOverride("kubectl") {
+		deletionErr = runDeleteDeploymentCommand(command, ctx.Verbosity, ctx.Stdout, ctx.Stderr)
+	} else {
+		deletionErr = deleteDeployment(deployInput.KubernetesContext, deployInput.Namespace, deployment)
+	}
+	if err := deletionErr; err != nil {
 		return fmt.Errorf("recreate deployment %s: %w", deployment, err)
 	}
 	spinner := core.StartSpinner(ctx.Stderr, "redeploying "+deployInput.ReleaseName)
@@ -340,4 +346,26 @@ func immutableSelectorConflictDeployment(message string) string {
 		return ""
 	}
 	return strings.TrimSpace(match[1])
+}
+
+func runDeleteDeploymentCommand(command helm.CommandSpec, verbosity int, stdout, stderr io.Writer) error {
+	cmd := core.Command(command.Name, command.Args...)
+	cmd.Dir = command.Dir
+	capture := new(bytes.Buffer)
+	if verbosity >= core.VerbosityDebug {
+		cmd.Stdout = core.TeeWriter(stdout, capture)
+		cmd.Stderr = core.TeeWriter(stderr, capture)
+	} else {
+		cmd.Stdout = capture
+		cmd.Stderr = capture
+	}
+	if err := cmd.Run(); err != nil {
+		if verbosity < core.VerbosityDebug {
+			if output := strings.TrimSpace(capture.String()); output != "" {
+				return fmt.Errorf("%w\n%s", err, output)
+			}
+		}
+		return err
+	}
+	return nil
 }

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -121,9 +122,15 @@ func RawCommandRunner(dir, name string, args []string, stdin io.Reader, stdout, 
 func RedactRawCommandArgs(args []string) []string {
 	redacted := make([]string, 0, len(args))
 	redactNext := false
+	dockerSecret := false
 	for _, arg := range args {
 		if redactNext {
-			redacted = append(redacted, "<redacted>")
+			if dockerSecret && dockerSecretReference.MatchString(arg) {
+				redacted = append(redacted, arg)
+			} else {
+				redacted = append(redacted, "<redacted>")
+			}
+			dockerSecret = false
 			redactNext = false
 			continue
 		}
@@ -132,14 +139,33 @@ func RedactRawCommandArgs(args []string) []string {
 			continue
 		}
 		redacted = append(redacted, arg)
-		if isRawCommandSensitiveName(arg) {
+		if takesSensitiveValue(arg) {
 			redactNext = true
+			dockerSecret = arg == "--secret"
 		}
 	}
 	return redacted
 }
 
+func takesSensitiveValue(arg string) bool {
+	switch arg {
+	case "secret", "secrets", "secrets,configmaps", "mint-token", "--secret-name", "get-web-identity-token", "WebIdentityToken":
+		return false
+	}
+	return !strings.ContainsAny(arg, "=/\\") && isRawCommandSensitiveName(arg)
+}
+
+// BuildKit exposes file paths and environment variable names here, never their contents.
+var dockerSecretReference = regexp.MustCompile("^id=[a-zA-Z0-9._-]+,(env=[a-zA-Z_][a-zA-Z0-9_]*|src=[^,=]+)$")
+
 func isRawCommandSensitiveName(value string) bool {
+	switch value {
+	case "registryCredentialSecretName", "claude.openRouterAuthTokenKey", "mcpAuth.secretName", "platformAliasSecretName", "claude.maxOutputTokens", "claude.openRouterAuthTokenSecret", "CLAUDE_CODE_MAX_OUTPUT_TOKENS":
+		return false
+	}
+	if strings.Contains(value, "imagePullSecrets[") && strings.HasSuffix(value, "].name") {
+		return false
+	}
 	normalized := strings.ToLower(strings.TrimLeft(value, "-"))
 	for _, token := range []string{"password", "passwd", "secret", "token", "apikey", "api-key", "access-key", "private-key"} {
 		if strings.Contains(normalized, token) {

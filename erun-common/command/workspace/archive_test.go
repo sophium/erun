@@ -20,7 +20,7 @@ func TestUnpackWorkspaceArchive(t *testing.T) {
 	w := tar.NewWriter(&b)
 	stamp := time.Unix(1700000000, 0)
 	for _, h := range []*tar.Header{
-		{Name: "bin/tool", Typeflag: tar.TypeReg, Mode: 0755, Size: 2, ModTime: stamp},
+		{Name: "bin/tool", Typeflag: tar.TypeReg, Mode: 0o755, Size: 2, ModTime: stamp},
 		{Name: "alias", Typeflag: tar.TypeSymlink, Linkname: "bin/tool"},
 		{Name: "link", Typeflag: tar.TypeLink, Linkname: "bin/tool"},
 	} {
@@ -39,18 +39,9 @@ func TestUnpackWorkspaceArchive(t *testing.T) {
 	if err := unpackWorkspaceArchive(&b, dir); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"bin/tool", "alias", "link"} {
-		file := filepath.Join(dir, name)
-		data, err := os.ReadFile(file)
-		if err != nil || string(data) != "ok" {
-			t.Fatal(name, err)
-		}
-		info, err := os.Stat(file)
-		if err != nil || info.Mode().Perm() != 0755 || !info.ModTime().Equal(stamp) {
-			t.Fatal(name, info, err)
-		}
-	}
+	checkArchiveFiles(t, dir, stamp)
 }
+
 func TestArchiveRejectsEscape(t *testing.T) {
 	for _, name := range []string{"../outside", "/outside", ".git/config"} {
 		var b bytes.Buffer
@@ -63,6 +54,21 @@ func TestArchiveRejectsEscape(t *testing.T) {
 		}
 		if err := unpackWorkspaceArchive(&b, t.TempDir()); err == nil {
 			t.Fatal(name)
+		}
+	}
+}
+
+func checkArchiveFiles(t *testing.T, dir string, stamp time.Time) {
+	t.Helper()
+	for _, name := range []string{"bin/tool", "alias", "link"} {
+		file := filepath.Join(dir, name)
+		data, err := os.ReadFile(file)
+		if err != nil || string(data) != "ok" {
+			t.Fatal(name, err)
+		}
+		info, err := os.Stat(file)
+		if err != nil || info.Mode().Perm() != 0o755 || !info.ModTime().Equal(stamp) {
+			t.Fatal(name, info, err)
 		}
 	}
 }

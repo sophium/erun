@@ -33,7 +33,8 @@ func DockerImageExists(tag string) (bool, error) {
 		return false, nil
 	}
 	err := registrypkg.Docker(context.Background(), []string{"image", "inspect", tag}, nil, nil, nil)
-	if err != nil && strings.Contains(strings.ToLower(err.Error()), "no such") {
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) || err != nil && strings.Contains(strings.ToLower(err.Error()), "no such") {
 		return false, nil
 	}
 	return err == nil, err
@@ -46,7 +47,8 @@ func DockerManifestExists(tag string, insecure bool) (bool, error) {
 	}
 	args := append(dockerspec.DockerManifestArgs("inspect", insecure), tag)
 	err := registrypkg.Docker(context.Background(), args, nil, nil, nil)
-	if err != nil && (strings.Contains(err.Error(), "no such manifest") || strings.Contains(err.Error(), "manifest unknown")) {
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) || err != nil && (strings.Contains(err.Error(), "no such manifest") || strings.Contains(err.Error(), "manifest unknown")) {
 		return false, nil
 	}
 	return err == nil, err
@@ -101,7 +103,10 @@ func RunDockerPushOnce(tag string, verbosity int, stdout, stderr io.Writer) erro
 		return nil
 	}
 
-	message := capture.Combined() + " " + err.Error()
+	message := capture.Combined()
+	if !core.HasBinaryOverride("docker") {
+		message = strings.TrimSpace(message + " " + err.Error())
+	}
 	if IsDockerPushAuthorizationError(message) {
 		return model.DockerRegistryAuthError{
 			Tag:      tag,

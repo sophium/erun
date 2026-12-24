@@ -31,6 +31,7 @@ func (a cloudArgs) value(key string) string {
 	}
 	return ""
 }
+
 func (a cloudArgs) filters() []t.Filter {
 	var result []t.Filter
 	for _, arg := range a {
@@ -40,6 +41,7 @@ func (a cloudArgs) filters() []t.Filter {
 	}
 	return result
 }
+
 func (a cloudArgs) profile() *t.IamInstanceProfileSpecification {
 	v := a.value("--iam-instance-profile")
 	if strings.HasPrefix(v, "Arn=") {
@@ -50,6 +52,7 @@ func (a cloudArgs) profile() *t.IamInstanceProfileSpecification {
 	}
 	return nil
 }
+
 func (a cloudArgs) file(key string) ([]byte, error) {
 	path, ok := strings.CutPrefix(a.value(key), "file://")
 	if !ok {
@@ -57,19 +60,14 @@ func (a cloudArgs) file(key string) ([]byte, error) {
 	}
 	return os.ReadFile(path)
 }
+
 func runCloudAPI(a cloudArgs) (string, error) {
 	if len(a) < 2 {
 		return "", fmt.Errorf("missing cloud operation")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
-	var opts []func(*config.LoadOptions) error
-	if v := a.value("--profile"); v != "" {
-		opts = append(opts, config.WithSharedConfigProfile(v))
-	}
-	if v := a.value("--region"); v != "" {
-		opts = append(opts, config.WithRegion(v))
-	}
+	opts := a.configOptions()
 	cfg, err := config.LoadDefaultConfig(ctx, opts...)
 	if err != nil {
 		return "", err
@@ -91,27 +89,9 @@ func runCloudAPI(a cloudArgs) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("aws %s %s: %w", a[0], a[1], err)
 	}
-	if a.value("--output") == "" {
-		return "", nil
-	}
-	raw, err := json.Marshal(result)
-	if err != nil {
-		return "", err
-	}
-	query := a.value("--query")
-	if query == "" {
-		return string(raw), nil
-	}
-	var data any
-	if err = json.Unmarshal(raw, &data); err != nil {
-		return "", err
-	}
-	v, err := jmespath.Search(query, data)
-	if err != nil {
-		return "", err
-	}
-	return cloudText(v), nil
+	return a.output(result)
 }
+
 func cloudText(v any) string {
 	switch x := v.(type) {
 	case nil:
@@ -135,6 +115,7 @@ func cloudText(v any) string {
 		return fmt.Sprint(v)
 	}
 }
+
 func (a cloudArgs) identity(ctx context.Context, c *iam.Client) (any, error) {
 	role := aws.String(a.value("--role-name"))
 	profile := aws.String(a.value("--instance-profile-name"))
@@ -162,6 +143,7 @@ func (a cloudArgs) identity(ctx context.Context, c *iam.Client) (any, error) {
 	}
 	return nil, fmt.Errorf("unknown IAM operation %s", a[1])
 }
+
 func (a cloudArgs) compute(ctx context.Context, c *ec2.Client) (any, error) {
 	id := aws.String(a.value("--instance-id"))
 	var ids []string
@@ -174,34 +156,69 @@ func (a cloudArgs) compute(ctx context.Context, c *ec2.Client) (any, error) {
 	case "stop-instances":
 		return c.StopInstances(ctx, &ec2.StopInstancesInput{InstanceIds: ids})
 	case "wait":
-		input := &ec2.DescribeInstancesInput{InstanceIds: ids}
-		if a[2] == "instance-running" {
-			return nil, ec2.NewInstanceRunningWaiter(c).Wait(ctx, input, 10*time.Minute)
-		}
-		if a[2] == "instance-stopped" {
-			return nil, ec2.NewInstanceStoppedWaiter(c).Wait(ctx, input, 10*time.Minute)
-		}
+		return a.waitForInstance(ctx, c, ids)
 	case "describe-instances":
-		pages := ec2.NewDescribeInstancesPaginator(c, &ec2.DescribeInstancesInput{InstanceIds: ids, Filters: a.filters()})
-		out := &ec2.DescribeInstancesOutput{}
-		for pages.HasMorePages() {
-			page, e := pages.NextPage(ctx)
-			if e != nil {
-				return nil, e
-			}
-			out.Reservations = append(out.Reservations, page.Reservations...)
-		}
-		return out, nil
-	case "describe-volumes":
-		return c.DescribeVolumes(ctx, &ec2.DescribeVolumesInput{VolumeIds: []string{a.value("--volume-ids")}})
-	case "describe-instance-attribute":
-		return c.DescribeInstanceAttribute(ctx, &ec2.DescribeInstanceAttributeInput{InstanceId: id, Attribute: t.InstanceAttributeName(a.value("--attribute"))})
-	case "modify-instance-attribute":
-		for _, flag := range a {
-			if flag == "--disable-api-stop" || flag == "--no-disable-api-stop" {
-				return c.ModifyInstanceAttribute(ctx, &ec2.ModifyInstanceAttributeInput{InstanceId: id, DisableApiStop: &t.AttributeBooleanValue{Value: aws.Bool(flag == "--disable-api-stop")}})
-			}
-		}
+		return a.describeInstances(ctx, c, ids)
+	case "describe-volumes", "describe-instance-attribute", "modify-instance-attribute":
+		return a.attributes(ctx, c, id)
+	default:
+		return a.provision(ctx, c, id)
+	}
+}
+
+func (a cloudArgs) waitForInstance(ctx context.Context, c *ec2.Client, ids []string) (any, error) {
+	if len(a) < 3 {
+		return nil, fmt.Errorf("missing wait condition")
+	}
+	input := &ec2.DescribeInstancesInput{InstanceIds: ids}
+	if a[2] == "instance-running" {
+		return nil, ec2.NewInstanceRunningWaiter(c).Wait(ctx, input, 10*time.Minute)
+	}
+	if a[2] == "instance-stopped" {
+		return nil, ec2.NewInstanceStoppedWaiter(c).Wait(ctx, input, 10*time.Minute)
+	}
+
+	return nil, fmt.Errorf("unknown EC2 operation %s", a[1])
+}
+
+func (a cloudArgs) launch(ctx context.Context, c *ec2.Client) (any, error) {
+	b, e := a.file("--user-data")
+	if e != nil {
+		return nil, e
+	}
+	disk := regexp.MustCompile("VolumeSize=([0-9]+),VolumeType=([^,]+),DeleteOnTermination=true").FindStringSubmatch(a.value("--block-device-mappings"))
+	tags := regexp.MustCompile("Key=([^,]+),Value=([^}]+)").FindAllStringSubmatch(a.value("--tag-specifications"), -1)
+	if len(disk) != 3 || len(tags) != 2 {
+		return nil, fmt.Errorf("invalid cloud instance disk or tags")
+	}
+	size, e := strconv.ParseInt(disk[1], 10, 32)
+	if e != nil {
+		return nil, e
+	}
+	input := &ec2.RunInstancesInput{
+		ImageId: aws.String(a.value("--image-id")), InstanceType: t.InstanceType(a.value("--instance-type")), MinCount: aws.Int32(1), MaxCount: aws.Int32(1),
+		UserData: aws.String(base64.StdEncoding.EncodeToString(b)), IamInstanceProfile: a.profile(),
+		BlockDeviceMappings: []t.BlockDeviceMapping{{DeviceName: aws.String("/dev/sda1"), Ebs: &t.EbsBlockDevice{VolumeSize: aws.Int32(int32(size)), VolumeType: t.VolumeType(disk[2]), DeleteOnTermination: aws.Bool(true)}}},
+		MetadataOptions:     &t.InstanceMetadataOptionsRequest{HttpEndpoint: "enabled", HttpTokens: "required", HttpPutResponseHopLimit: aws.Int32(2)},
+		TagSpecifications:   []t.TagSpecification{{ResourceType: "instance"}},
+	}
+	for _, tag := range tags {
+		input.TagSpecifications[0].Tags = append(input.TagSpecifications[0].Tags, t.Tag{Key: aws.String(tag[1]), Value: aws.String(tag[2])})
+	}
+	if v := a.value("--security-group-ids"); v != "" {
+		input.SecurityGroupIds = []string{v}
+	}
+	if v := a.value("--subnet-id"); v != "" {
+		input.SubnetId = aws.String(v)
+	}
+	if v := a.value("--key-name"); v != "" {
+		input.KeyName = aws.String(v)
+	}
+	return c.RunInstances(ctx, input)
+}
+
+func (a cloudArgs) provision(ctx context.Context, c *ec2.Client, id *string) (any, error) {
+	switch a[1] {
 	case "describe-iam-instance-profile-associations":
 		return c.DescribeIamInstanceProfileAssociations(ctx, &ec2.DescribeIamInstanceProfileAssociationsInput{Filters: a.filters()})
 	case "associate-iam-instance-profile":
@@ -223,36 +240,66 @@ func (a cloudArgs) compute(ctx context.Context, c *ec2.Client) (any, error) {
 	}
 	return nil, fmt.Errorf("unknown EC2 operation %s", a[1])
 }
-func (a cloudArgs) launch(ctx context.Context, c *ec2.Client) (any, error) {
-	b, e := a.file("--user-data")
-	if e != nil {
-		return nil, e
+
+func (a cloudArgs) attributes(ctx context.Context, c *ec2.Client, id *string) (any, error) {
+	switch a[1] {
+	case "describe-volumes":
+		return c.DescribeVolumes(ctx, &ec2.DescribeVolumesInput{VolumeIds: []string{a.value("--volume-ids")}})
+	case "describe-instance-attribute":
+		return c.DescribeInstanceAttribute(ctx, &ec2.DescribeInstanceAttributeInput{InstanceId: id, Attribute: t.InstanceAttributeName(a.value("--attribute"))})
+	case "modify-instance-attribute":
+		for _, flag := range a {
+			if flag == "--disable-api-stop" || flag == "--no-disable-api-stop" {
+				return c.ModifyInstanceAttribute(ctx, &ec2.ModifyInstanceAttributeInput{InstanceId: id, DisableApiStop: &t.AttributeBooleanValue{Value: aws.Bool(flag == "--disable-api-stop")}})
+			}
+		}
 	}
-	disk := regexp.MustCompile("VolumeSize=([0-9]+),VolumeType=([^,]+),DeleteOnTermination=true").FindStringSubmatch(a.value("--block-device-mappings"))
-	tags := regexp.MustCompile("Key=([^,]+),Value=([^}]+)").FindAllStringSubmatch(a.value("--tag-specifications"), -1)
-	if len(disk) != 3 || len(tags) != 2 {
-		return nil, fmt.Errorf("invalid cloud instance disk or tags")
+	return nil, fmt.Errorf("unknown attribute operation %s", a[1])
+}
+
+func (a cloudArgs) describeInstances(ctx context.Context, c *ec2.Client, ids []string) (any, error) {
+	pages := ec2.NewDescribeInstancesPaginator(c, &ec2.DescribeInstancesInput{InstanceIds: ids, Filters: a.filters()})
+	out := &ec2.DescribeInstancesOutput{}
+	for pages.HasMorePages() {
+		page, e := pages.NextPage(ctx)
+		if e != nil {
+			return nil, e
+		}
+		out.Reservations = append(out.Reservations, page.Reservations...)
 	}
-	size, e := strconv.ParseInt(disk[1], 10, 32)
-	if e != nil {
-		return nil, e
+	return out, nil
+}
+
+func (a cloudArgs) output(result any) (string, error) {
+	if a.value("--output") == "" {
+		return "", nil
 	}
-	input := &ec2.RunInstancesInput{ImageId: aws.String(a.value("--image-id")), InstanceType: t.InstanceType(a.value("--instance-type")), MinCount: aws.Int32(1), MaxCount: aws.Int32(1),
-		UserData: aws.String(base64.StdEncoding.EncodeToString(b)), IamInstanceProfile: a.profile(),
-		BlockDeviceMappings: []t.BlockDeviceMapping{{DeviceName: aws.String("/dev/sda1"), Ebs: &t.EbsBlockDevice{VolumeSize: aws.Int32(int32(size)), VolumeType: t.VolumeType(disk[2]), DeleteOnTermination: aws.Bool(true)}}},
-		MetadataOptions:     &t.InstanceMetadataOptionsRequest{HttpEndpoint: "enabled", HttpTokens: "required", HttpPutResponseHopLimit: aws.Int32(2)},
-		TagSpecifications:   []t.TagSpecification{{ResourceType: "instance"}}}
-	for _, tag := range tags {
-		input.TagSpecifications[0].Tags = append(input.TagSpecifications[0].Tags, t.Tag{Key: aws.String(tag[1]), Value: aws.String(tag[2])})
+	raw, err := json.Marshal(result)
+	if err != nil {
+		return "", err
 	}
-	if v := a.value("--security-group-ids"); v != "" {
-		input.SecurityGroupIds = []string{v}
+	query := a.value("--query")
+	if query == "" {
+		return string(raw), nil
 	}
-	if v := a.value("--subnet-id"); v != "" {
-		input.SubnetId = aws.String(v)
+	var data any
+	if err = json.Unmarshal(raw, &data); err != nil {
+		return "", err
 	}
-	if v := a.value("--key-name"); v != "" {
-		input.KeyName = aws.String(v)
+	v, err := jmespath.Search(query, data)
+	if err != nil {
+		return "", err
 	}
-	return c.RunInstances(ctx, input)
+	return cloudText(v), nil
+}
+
+func (a cloudArgs) configOptions() []func(*config.LoadOptions) error {
+	var opts []func(*config.LoadOptions) error
+	if v := a.value("--profile"); v != "" {
+		opts = append(opts, config.WithSharedConfigProfile(v))
+	}
+	if v := a.value("--region"); v != "" {
+		opts = append(opts, config.WithRegion(v))
+	}
+	return opts
 }

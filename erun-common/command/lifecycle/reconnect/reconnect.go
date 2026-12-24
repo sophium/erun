@@ -26,30 +26,24 @@ func Run(trace core.Context, result config.OpenResult) error {
 		return fmt.Errorf("reconnect requires a pod-backed environment")
 	}
 	target := stop.RuntimeScaleTargetForResult(result)
-	state, err := stop.ReadRuntimeRunStateContext(ctx, trace, target)
-	if err != nil {
+	if err := requireRunning(trace, result, target); err != nil {
 		return err
-	}
-	if !state.Present {
-		return fmt.Errorf("runtime for %s/%s "+kubecheck.KubernetesDeploymentAbsentMessageMarker+" %q not found in namespace %q); run `erun deploy %s %s` first", target.Tenant, target.Environment, target.ReleaseName, target.Namespace, target.Tenant, target.Environment)
-	}
-	if stop.DecideRuntimeWake(state, result.EnvConfig.Stopped, true).RefuseStopped {
-		return fmt.Errorf("%s/%s is stopped, and a session reconnect does not start it; run `erun open %s %s` to start it again", target.Tenant, target.Environment, target.Tenant, target.Environment)
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if result.EnvConfig.HasAWSCloudAlias() {
-		if _, err := hostcreds.RefreshHostAWSCredentials(trace, config.ConfigStore{}, result, cloud.DefaultCloudDependencies()); err != nil {
-			trace.Trace("open: host AWS credential refresh failed: " + err.Error())
-		}
-	}
+	refreshCredentials(trace, result)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if err := kube.ReclaimOrphanedPortForwardRecords(trace); err != nil {
 		trace.Trace("portforward: orphan reclaim skipped: " + err.Error())
 	}
+	return activateChannels(trace, result, target)
+}
+
+func activateChannels(trace core.Context, result config.OpenResult, target stop.RuntimeScaleTarget) error {
+	ctx := trace.OperationContext()
 	var failures []string
 	activate := func(kind string, run func(core.Context, config.OpenResult) error) {
 		if ctx.Err() != nil {
@@ -78,4 +72,27 @@ func Run(trace core.Context, result config.OpenResult) error {
 		return fmt.Errorf("open: port-forward setup failed, so there is no local channel to wait on: %s", strings.Join(failures, "; "))
 	}
 	return nil
+}
+
+func requireRunning(trace core.Context, result config.OpenResult, target stop.RuntimeScaleTarget) error {
+	ctx := trace.OperationContext()
+	state, err := stop.ReadRuntimeRunStateContext(ctx, trace, target)
+	if err != nil {
+		return err
+	}
+	if !state.Present {
+		return fmt.Errorf("runtime for %s/%s "+kubecheck.KubernetesDeploymentAbsentMessageMarker+" %q not found in namespace %q); run `erun deploy %s %s` first", target.Tenant, target.Environment, target.ReleaseName, target.Namespace, target.Tenant, target.Environment)
+	}
+	if stop.DecideRuntimeWake(state, result.EnvConfig.Stopped, true).RefuseStopped {
+		return fmt.Errorf("%s/%s is stopped, and a session reconnect does not start it; run `erun open %s %s` to start it again", target.Tenant, target.Environment, target.Tenant, target.Environment)
+	}
+	return nil
+}
+
+func refreshCredentials(trace core.Context, result config.OpenResult) {
+	if result.EnvConfig.HasAWSCloudAlias() {
+		if _, err := hostcreds.RefreshHostAWSCredentials(trace, config.ConfigStore{}, result, cloud.DefaultCloudDependencies()); err != nil {
+			trace.Trace("open: host AWS credential refresh failed: " + err.Error())
+		}
+	}
 }

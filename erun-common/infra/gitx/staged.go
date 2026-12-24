@@ -23,14 +23,8 @@ func localStagedFiles(dir string) ([]string, bool) {
 	if !ok {
 		return nil, false
 	}
-	cfgs, ok := localSettings(dir)
-	if !ok {
+	if !simpleStaging(dir) {
 		return nil, false
-	}
-	for _, cfg := range cfgs {
-		if cfg.Section("diff").HasOption("orderFile") || cfg.Section("core").HasOption("worktree") || cfg.Section("core").HasOption("sparsecheckout") {
-			return nil, false
-		}
 	}
 	wt, err := repo.Worktree()
 	if err != nil {
@@ -40,44 +34,33 @@ func localStagedFiles(dir string) ([]string, bool) {
 	if !ok {
 		return nil, false
 	}
-	head, err := repo.Head()
-	if err != nil {
+	tree, idx, ok := headAndIndex(repo)
+	if !ok {
 		return nil, false
 	}
-	commit, err := repo.CommitObject(head.Hash())
-	if err != nil {
-		return nil, false
+	return stagedPaths(tree, idx, prefix)
+}
+
+func simpleStaging(dir string) bool {
+	cfgs, ok := localSettings(dir)
+	if !ok {
+		return false
 	}
-	tree, err := commit.Tree()
-	if err != nil {
-		return nil, false
+	for _, cfg := range cfgs {
+		if cfg.Section("diff").HasOption("orderFile") || cfg.Section("core").HasOption("worktree") || cfg.Section("core").HasOption("sparsecheckout") {
+			return false
+		}
 	}
-	idx, err := repo.Storer.Index()
-	if err != nil {
-		return nil, false
-	}
+	return true
+}
+
+func stagedPaths(tree *object.Tree, idx *index.Index, prefix string) ([]string, bool) {
 	for _, e := range idx.Entries {
 		if e.Stage != 0 || e.IntentToAdd || e.SkipWorktree || e.Mode == filemode.Submodule {
 			return nil, false
 		}
 	}
-	var paths []string
-	var added, deleted bool
-	ok = stagedChanges(tree, idx, func(name string, change byte) bool {
-		added = added || change == 'A'
-		deleted = deleted || change == 'D'
-		if added && deleted {
-			return false
-		}
-		if path, inside := strings.CutPrefix(name, prefix); inside {
-			paths = append(paths, path)
-		}
-		return true
-	})
-	if !ok {
-		return nil, false
-	}
-	return paths, true
+	return changedPaths(tree, idx, prefix)
 }
 
 // The index and a recursive Git tree walk both sort on full path bytes.
@@ -96,24 +79,11 @@ func stagedChanges(tree *object.Tree, idx *index.Index, visit func(string, byte)
 		if entry.Mode == filemode.Dir {
 			continue
 		}
-		for i < len(idx.Entries) && idx.Entries[i].Name < name {
-			if !visit(idx.Entries[i].Name, 'A') {
-				return false
-			}
-			i++
+		var ok bool
+		i, ok = visitStagedEntry(idx, i, name, entry, visit)
+		if !ok {
+			return false
 		}
-		if i == len(idx.Entries) || idx.Entries[i].Name != name {
-			if !visit(name, 'D') {
-				return false
-			}
-			continue
-		}
-		if idx.Entries[i].Hash != entry.Hash || idx.Entries[i].Mode != entry.Mode {
-			if !visit(name, 'M') {
-				return false
-			}
-		}
-		i++
 	}
 	for ; i < len(idx.Entries); i++ {
 		if !visit(idx.Entries[i].Name, 'A') {
@@ -145,4 +115,46 @@ func relativePrefix(dir, root string) (string, bool) {
 		prefix = filepath.ToSlash(rel) + "/"
 	}
 	return prefix, true
+}
+
+func changedPaths(tree *object.Tree, idx *index.Index, prefix string) ([]string, bool) {
+	var paths []string
+	var added, deleted bool
+	ok := stagedChanges(tree, idx, func(name string, change byte) bool {
+		added = added || change == 'A'
+		deleted = deleted || change == 'D'
+		if added && deleted {
+			return false
+		}
+		if path, inside := strings.CutPrefix(name, prefix); inside {
+			paths = append(paths, path)
+		}
+		return true
+	})
+	if !ok {
+		return nil, false
+	}
+	return paths, true
+}
+
+func visitStagedEntry(idx *index.Index, i int, name string, entry object.TreeEntry, visit func(string, byte) bool) (int, bool) {
+	for i < len(idx.Entries) && idx.Entries[i].Name < name {
+		if !visit(idx.Entries[i].Name, 'A') {
+			return i, false
+		}
+		i++
+	}
+	if i == len(idx.Entries) || idx.Entries[i].Name != name {
+		if !visit(name, 'D') {
+			return i, false
+		}
+		return i, true
+	}
+	if idx.Entries[i].Hash != entry.Hash || idx.Entries[i].Mode != entry.Mode {
+		if !visit(name, 'M') {
+			return i, false
+		}
+	}
+	i++
+	return i, true
 }

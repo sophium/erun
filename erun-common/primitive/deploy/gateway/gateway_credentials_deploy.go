@@ -76,6 +76,9 @@ func PruneGatewayCredentialsSecret(ctx core.Context, deployInput helmdeploy.Helm
 	if ctx.DryRun {
 		return nil
 	}
+	if core.HasBinaryOverride("kubectl") {
+		return core.Command("kubectl", args...).Run()
+	}
 	return deleteGatewayCredentialsSecret(deployInput.KubernetesContext, deployInput.Namespace, openrouter.GatewaySecretName)
 }
 

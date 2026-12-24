@@ -21,10 +21,10 @@ func RunSSHProxy(ctx context.Context, params model.SSHProxyParams) error {
 	params.ListenAddress = strings.TrimSpace(params.ListenAddress)
 	params.TargetAddress = strings.TrimSpace(params.TargetAddress)
 	if params.Tenant == "" || params.Environment == "" {
-		return fmt.Errorf("tenant and environment are required")
+		return fmt.Errorf("activity proxy requires a tenant and environment")
 	}
 	if params.ListenAddress == "" || params.TargetAddress == "" {
-		return fmt.Errorf("listen and target addresses are required")
+		return fmt.Errorf("activity proxy requires listen and target addresses")
 	}
 	if params.IdleTrafficBytes < 0 {
 		return fmt.Errorf("idle traffic threshold must not be negative")
@@ -44,7 +44,7 @@ func serveSSHProxy(parent context.Context, listener net.Listener, params model.S
 	defer cancel()
 	stop := context.AfterFunc(ctx, func() { _ = listener.Close() })
 	defer stop()
-	defer listener.Close()
+	defer func() { _ = listener.Close() }()
 	recorder := &sshActivityRecorder{
 		tenant:           params.Tenant,
 		environment:      params.Environment,

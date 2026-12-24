@@ -32,12 +32,12 @@ func TestLocalTrackedCleanMatchesGit(t *testing.T) {
 		return strings.TrimSpace(string(out))
 	}
 	write := func(name, value string) {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(value), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(value), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	run("init", "-q")
-	if err := os.Mkdir(filepath.Join(dir, "data"), 0700); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, "data"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	write("data/one", "first")
@@ -53,49 +53,29 @@ func TestLocalTrackedCleanMatchesGit(t *testing.T) {
 			}
 		})
 	}
-	check("clean")
-	if err := os.Symlink("data/one", filepath.Join(dir, "link")); err == nil {
-		run("add", "link")
-		run("commit", "-qm", "link")
-		check("symlink")
-	}
-	write("data/.gitattributes", "one text eol=lf\n")
-	check("unchanged LF text")
-	if err := os.Remove(filepath.Join(dir, "data/.gitattributes")); err != nil {
-		t.Fatal(err)
-	}
-	write("untracked", "ignored by gate")
-	check("untracked")
-	write("data/one", "other")
-	check("modified")
-	run("add", "data/one")
-	check("staged")
+	checkTrackedEdits(t, dir, run, write, check)
+	checkStagedEdits(t, dir, run, write)
+	checkUntrackedEdits(t, dir, run, write)
+
 	run("reset", "--hard", "-q")
-	run("rm", "-q", "data.txt")
-	check("removed")
-	checkStaged := func(root string) {
-		t.Helper()
-		want := splitNULSeparatedPaths([]byte(run("-C", root, "diff", "--cached", "--relative", "--name-only", "-z")))
-		t.Run("staged paths", func(t *testing.T) {
-			t.Setenv("PATH", dir)
-			got, err := GitStagedFiles(core.StderrOnlyContext(), root)
-			if err != nil || !slices.Equal(got, want) {
-				t.Fatalf("got %q %v want %q", got, err, want)
-			}
-		})
+	run("mv", "data/one", "data/moved")
+	if _, ok := localStagedFiles(dir); ok {
+		t.Fatal("rename detection must be delegated")
 	}
-	checkStaged(dir)
+	check("rename")
 	run("reset", "--hard", "-q")
-	write("data/one", "changed")
-	write("data/two words", "second")
-	write("added", "added")
-	run("add", "data", "added")
-	checkStaged(dir)
-	checkStaged(filepath.Join(dir, "data"))
+	write("data/.gitattributes", "one text\n")
+	if _, ok := LocalTrackedClean(dir); ok {
+		t.Fatal("did not defer attributes to Git")
+	}
+}
+
+func checkUntrackedEdits(t *testing.T, dir string, run func(...string) string, write func(string, string)) {
+	t.Helper()
 	write(".gitignore", "*.tmp\n**/cache/\ndata/**/drop\n/root-only\n")
 	write("data/.gitignore", "!keep.tmp\n")
 	for _, sub := range []string{"data/cache", "data/deep", "data/deep/cache"} {
-		if err := os.Mkdir(filepath.Join(dir, sub), 0700); err != nil {
+		if err := os.Mkdir(filepath.Join(dir, sub), 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -120,16 +100,51 @@ func TestLocalTrackedCleanMatchesGit(t *testing.T) {
 			}
 		})
 	}
+}
 
-	run("reset", "--hard", "-q")
-	run("mv", "data/one", "data/moved")
-	if _, ok := localStagedFiles(dir); ok {
-		t.Fatal("rename detection must be delegated")
+func checkStagedEdits(t *testing.T, dir string, run func(...string) string, write func(string, string)) {
+	t.Helper()
+	checkStaged := func(root string) {
+		t.Helper()
+		want := splitNULSeparatedPaths([]byte(run("-C", root, "diff", "--cached", "--relative", "--name-only", "-z")))
+		t.Run("staged paths", func(t *testing.T) {
+			t.Setenv("PATH", dir)
+			got, err := GitStagedFiles(core.StderrOnlyContext(), root)
+			if err != nil || !slices.Equal(got, want) {
+				t.Fatalf("got %q %v want %q", got, err, want)
+			}
+		})
 	}
-	check("rename")
+	checkStaged(dir)
 	run("reset", "--hard", "-q")
-	write("data/.gitattributes", "one text\n")
-	if _, ok := LocalTrackedClean(dir); ok {
-		t.Fatal("did not defer attributes to Git")
+	write("data/one", "changed")
+	write("data/two words", "second")
+	write("added", "added")
+	run("add", "data", "added")
+	checkStaged(dir)
+	checkStaged(filepath.Join(dir, "data"))
+}
+
+func checkTrackedEdits(t *testing.T, dir string, run func(...string) string, write func(string, string), check func(string)) {
+	t.Helper()
+	check("clean")
+	if err := os.Symlink("data/one", filepath.Join(dir, "link")); err == nil {
+		run("add", "link")
+		run("commit", "-qm", "link")
+		check("symlink")
 	}
+	write("data/.gitattributes", "one text eol=lf\n")
+	check("unchanged LF text")
+	if err := os.Remove(filepath.Join(dir, "data/.gitattributes")); err != nil {
+		t.Fatal(err)
+	}
+	write("untracked", "ignored by gate")
+	check("untracked")
+	write("data/one", "other")
+	check("modified")
+	run("add", "data/one")
+	check("staged")
+	run("reset", "--hard", "-q")
+	run("rm", "-q", "data.txt")
+	check("removed")
 }

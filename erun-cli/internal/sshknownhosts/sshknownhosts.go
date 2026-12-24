@@ -1,6 +1,7 @@
 package sshknownhosts
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"net"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sophium/erun/erun-common/base/core"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -64,6 +66,16 @@ func UpsertKnownHost(path, alias, host string, port int) error {
 }
 
 func scanHostKeys(host string, port int) ([]string, error) {
+	if core.HasBinaryOverride("ssh-keyscan") {
+		cmd := core.Command("ssh-keyscan", "-p", fmt.Sprintf("%d", port), host)
+		stdout := new(bytes.Buffer)
+		stderr := new(bytes.Buffer)
+		cmd.Stdout = stdout
+		cmd.Stderr = stderr
+		err := cmd.Run()
+		return parseHostKeyScanOutput(stdout.String(), stderr.String(), err)
+	}
+
 	address := net.JoinHostPort(host, strconv.Itoa(port))
 	var lines []string
 	var failures []error

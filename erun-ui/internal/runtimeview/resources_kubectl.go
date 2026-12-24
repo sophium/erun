@@ -45,7 +45,7 @@ func loadKubernetesContainerUsage(ctx context.Context, kubernetesContext string)
 	if err != nil {
 		return nil
 	}
-	return parseKubernetesContainerUsage(string(output))
+	return parseKubernetesContainerUsage(output)
 }
 
 // Parses `kubectl top pod --containers` rows: NAMESPACE POD CONTAINER CPU MEMORY.

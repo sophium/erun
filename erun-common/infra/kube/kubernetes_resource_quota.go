@@ -68,6 +68,10 @@ func TraceApplyKubernetesResourceQuota(ctx core.Context, contextName, namespace 
 
 // EnsureKubernetesResourceQuota applies the namespace's ResourceQuota and LimitRange; a zero quota is a no-op.
 func EnsureKubernetesResourceQuota(contextName, namespace string, quota model.NamespaceResourceQuota) error {
+	if core.HasBinaryOverride("kubectl") {
+		return ensureKubernetesResourceQuotaOverride(contextName, namespace, quota)
+	}
+
 	if quota.IsZero() {
 		return nil
 	}
@@ -80,6 +84,34 @@ func EnsureKubernetesResourceQuota(contextName, namespace string, quota model.Na
 		if err := LibraryApplyManifest(context.Background(), contextName, namespace, "erun-quota", doc); err != nil {
 			return fmt.Errorf("apply quota in %s: %w", namespace, err)
 		}
+	}
+	return nil
+}
+
+func ensureKubernetesResourceQuotaOverride(contextName, namespace string, quota model.NamespaceResourceQuota) error {
+	if quota.IsZero() {
+		return nil
+	}
+	namespace = strings.TrimSpace(namespace)
+	if namespace == "" {
+		return fmt.Errorf("namespace is required to apply a resource quota")
+	}
+	contextName = strings.TrimSpace(contextName)
+	args := []string{}
+	if contextName != "" {
+		args = append(args, "--context", contextName)
+	}
+	args = append(args, "apply", "-n", namespace, "-f", "-")
+
+	cmd := core.Command("kubectl", args...)
+	cmd.Stdin = strings.NewReader(namespaceResourceQuotaManifest(namespace, quota))
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		message := strings.TrimSpace(string(output))
+		if message == "" {
+			return fmt.Errorf("failed to apply resource quota in namespace %q context %q: %w", namespace, contextName, err)
+		}
+		return fmt.Errorf("failed to apply resource quota in namespace %q context %q: %w: %s", namespace, contextName, err, message)
 	}
 	return nil
 }

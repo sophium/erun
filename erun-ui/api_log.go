@@ -31,8 +31,10 @@ func loadAPILogFromKubernetes(ctx context.Context, kubernetesContext, tenant, en
 	namespace := runtimetarget.KubernetesNamespaceName(tenant, environment)
 	// A selector names the replica; Recreate rollouts briefly have two matching pods.
 	selector := "app=" + runtimeref.APIDeploymentName(tenant)
-	args := []string{"--context", kubernetesContext, "--namespace", namespace,
-		"logs", "-l", selector, "--prefix", "-c", "erun-backend-api", "--tail", "400"}
+	args := []string{
+		"--context", kubernetesContext, "--namespace", namespace,
+		"logs", "-l", selector, "--prefix", "-c", "erun-backend-api", "--tail", "400",
+	}
 	commandtrace.Command("kubectl", args...)
 	if core.HasBinaryOverride("kubectl") {
 		raw, e := core.CommandContext(ctx, "kubectl", args...).Output()

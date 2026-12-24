@@ -237,33 +237,7 @@ func GitStagedFiles(ctx core.Context, root string) ([]string, error) {
 func GitChangedWorkingTreeFiles(ctx core.Context, root string) ([]string, error) {
 	changed := make(map[string]struct{})
 	collect := func(args ...string) error {
-		traceArgs := append([]string{"-C", root}, args...)
-		ctx.TraceCommand("", "git", traceArgs...)
-		if args[0] == "diff" {
-			if _, ok := scanTracked(root, changed); ok {
-				return nil
-			}
-			clear(changed)
-		}
-		if args[0] == "ls-files" {
-			if files, ok := localUntracked(root); ok {
-				for _, file := range files {
-					changed[file] = struct{}{}
-				}
-				return nil
-			}
-		}
-		output, err := core.Command("git", traceArgs...).Output()
-		if err != nil {
-			if stderr := core.StderrFromExitError(err); stderr != "" {
-				return fmt.Errorf("%w: %s", err, stderr)
-			}
-			return err
-		}
-		for _, path := range splitNULSeparatedPaths(output) {
-			changed[path] = struct{}{}
-		}
-		return nil
+		return collectWorkingFiles(ctx, root, changed, args)
 	}
 
 	if err := collect("diff", "--relative", "--name-only", "-z"); err != nil {
@@ -303,4 +277,34 @@ func splitNULSeparatedPaths(output []byte) []string {
 		paths = append(paths, string(part))
 	}
 	return paths
+}
+
+func collectWorkingFiles(ctx core.Context, root string, changed map[string]struct{}, args []string) error {
+	traceArgs := append([]string{"-C", root}, args...)
+	ctx.TraceCommand("", "git", traceArgs...)
+	if args[0] == "diff" {
+		if _, ok := scanTracked(root, changed); ok {
+			return nil
+		}
+		clear(changed)
+	}
+	if args[0] == "ls-files" {
+		if files, ok := localUntracked(root); ok {
+			for _, file := range files {
+				changed[file] = struct{}{}
+			}
+			return nil
+		}
+	}
+	output, err := core.Command("git", traceArgs...).Output()
+	if err != nil {
+		if stderr := core.StderrFromExitError(err); stderr != "" {
+			return fmt.Errorf("%w: %s", err, stderr)
+		}
+		return err
+	}
+	for _, path := range splitNULSeparatedPaths(output) {
+		changed[path] = struct{}{}
+	}
+	return nil
 }

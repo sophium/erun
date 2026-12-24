@@ -1,6 +1,7 @@
 package cloudcontext
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
@@ -104,7 +105,15 @@ func defaultRunCloudContextAWS(ctx core.Context, provider model.CloudProviderCon
 	if ctx.DryRun {
 		return dryRunAWSOutput(args), nil
 	}
-	return runCloudAPI(fullArgs)
+	if !core.HasBinaryOverride("aws") {
+		return runCloudAPI(fullArgs)
+	}
+	var stdout bytes.Buffer
+	stderr, stderrBuffer := cmdcapture.CaptureWriter(ctx.Stderr)
+	if err := core.RawCommandRunner("", "aws", fullArgs, nil, &stdout, stderr); err != nil {
+		return "", fmt.Errorf("aws %s: %s", strings.Join(args, " "), cmdcapture.CommandErrorMessage(err, stderrBuffer.String(), "AWS command failed"))
+	}
+	return stdout.String(), nil
 }
 
 // defaultRunCloudContextKubectl runs a command the caller already traced and dry-run gated.

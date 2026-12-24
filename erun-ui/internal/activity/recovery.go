@@ -3,8 +3,9 @@ package activity
 import (
 	"bytes"
 	"fmt"
-	"github.com/sophium/erun/erun-ui/internal/commandtrace"
 	"strings"
+
+	"github.com/sophium/erun/erun-ui/internal/commandtrace"
 
 	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/seam/helmdeploy"

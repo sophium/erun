@@ -24,25 +24,18 @@ func GitHubToken(owner string) (token string, handled bool) {
 			return t, true
 		}
 	}
-	dir := os.Getenv("GH_CONFIG_DIR")
-	if dir == "" {
-		switch {
-		case os.Getenv("XDG_CONFIG_HOME") != "":
-			dir = filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "gh")
-		case runtime.GOOS == "windows" && os.Getenv("APPDATA") != "":
-			dir = filepath.Join(os.Getenv("APPDATA"), "GitHub CLI")
-		default:
-			home, err := os.UserHomeDir()
-			if err != nil {
-				return "", false
-			}
-			dir = filepath.Join(home, ".config", "gh")
-		}
+	dir, ok := githubConfigDir()
+	if !ok {
+		return "", false
 	}
 	data, err := os.ReadFile(filepath.Join(dir, "hosts.yml"))
 	if err != nil {
 		return "", errors.Is(err, os.ErrNotExist)
 	}
+	return githubAccountToken(data, owner)
+}
+
+func githubAccountToken(data []byte, owner string) (token string, handled bool) {
 	var hosts map[string]struct {
 		User  string
 		Token string `yaml:"oauth_token"`
@@ -76,4 +69,23 @@ func GitHubToken(owner string) (token string, handled bool) {
 	}
 	token = strings.TrimSpace(h.Token)
 	return token, token != ""
+}
+
+func githubConfigDir() (string, bool) {
+	dir := os.Getenv("GH_CONFIG_DIR")
+	if dir == "" {
+		switch {
+		case os.Getenv("XDG_CONFIG_HOME") != "":
+			dir = filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "gh")
+		case runtime.GOOS == "windows" && os.Getenv("APPDATA") != "":
+			dir = filepath.Join(os.Getenv("APPDATA"), "GitHub CLI")
+		default:
+			home, err := os.UserHomeDir()
+			if err != nil {
+				return "", false
+			}
+			dir = filepath.Join(home, ".config", "gh")
+		}
+	}
+	return dir, true
 }

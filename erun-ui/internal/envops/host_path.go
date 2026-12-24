@@ -12,9 +12,9 @@ import (
 	"strings"
 
 	"github.com/sophium/erun/erun-common/base/core"
+	"github.com/sophium/erun/erun-common/base/hostopen"
 	"github.com/sophium/erun/erun-common/command/workspace"
 	"github.com/sophium/erun/erun-common/infra/cloud/shelllaunch"
-	"github.com/sophium/erun/erun-common/infra/hostopen"
 	"github.com/sophium/erun/erun-common/primitive/open/runtimeref"
 	"github.com/sophium/erun/erun-ui/internal/commandtrace"
 	"github.com/sophium/erun/erun-ui/internal/uimodel"

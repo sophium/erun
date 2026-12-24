@@ -24,16 +24,21 @@ func TestProjectIgnoreMatchesGitWithoutTools(t *testing.T) {
 	if err := run("init", "-q"); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Mkdir(filepath.Join(dir, ".erun"), 0700); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, ".erun"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	write := func(name, value string) {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(value), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(value), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	const rel = ".erun/config.yaml"
 	write(rel, "")
+	checkIgnoreCases(t, dir, rel, run, write)
+}
+
+func checkIgnoreCases(t *testing.T, dir, rel string, run func(...string) error, write func(string, string)) {
+	t.Helper()
 	for _, tc := range []struct{ name, root, child string }{
 		{"empty", "", ""},
 		{"bare", ".erun/\n!.erun/config.yaml\n", ""},

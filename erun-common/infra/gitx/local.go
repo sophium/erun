@@ -24,18 +24,7 @@ func LocalRepository(dir string) (*git.Repository, bool) {
 			return nil, false
 		}
 	}
-	repo, err := git.PlainOpenWithOptions(dir, &git.PlainOpenOptions{DetectDotGit: true, EnableDotGitCommonDir: true})
-	if errors.Is(err, git.ErrUnsupportedExtensionRepositoryFormatVersion) || errors.Is(err, git.ErrUnknownExtension) {
-		repo, err = openWorktreeConfig(dir)
-	}
-	if err != nil {
-		return nil, false
-	}
-	cfg, err := repo.Config()
-	if err != nil || cfg.Core.IsBare || cfg.Raw.Section("extensions").Option("refstorage") != "" || cfg.Raw.Section("extensions").Option("objectformat") == "sha256" {
-		return nil, false
-	}
-	return repo, true
+	return openLocalRepository(dir)
 }
 
 func LocalGitDir(dir string) (string, bool) {
@@ -67,25 +56,7 @@ func LocalRevision(dir, ref string) (value string, found, handled bool) {
 		}
 		return r.Hash().String(), true, true
 	}
-	plain := strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(ref, "^{tree}"), "^{commit}"), "^{}")
-	if plain != "HEAD" && plain == ref && !strings.ContainsAny(ref, "~^") && !plumbing.IsHash(ref) {
-		if commit := localCommit(repo, ref); commit != nil {
-			return commit.Hash.String(), true, true
-		}
-		return "", false, false
-	}
-	hash, err := repo.ResolveRevision(plumbing.Revision(plain))
-	if err != nil {
-		return "", false, false
-	}
-	if strings.HasSuffix(ref, "^{tree}") {
-		commit, err := repo.CommitObject(*hash)
-		if err != nil {
-			return "", false, false
-		}
-		return commit.TreeHash.String(), true, true
-	}
-	return hash.String(), true, true
+	return resolveLocalRevision(repo, ref)
 }
 
 func LocalMergeBase(dir, a, b string) (string, bool) {
@@ -142,6 +113,7 @@ func LocalAhead(dir, base, tip string) (int, bool) {
 	err = object.NewCommitPreorderIter(right, excluded, nil).ForEach(func(*object.Commit) error { count++; return nil })
 	return count, err == nil
 }
+
 func localCommit(repo *git.Repository, name string) *object.Commit {
 	if name == "FETCH_HEAD" {
 		return fetchedCommit(repo)
@@ -158,6 +130,46 @@ func localCommit(repo *git.Repository, name string) *object.Commit {
 		commit, _ := repo.CommitObject(head.Hash())
 		return commit
 	}
+	return namedCommit(repo, name)
+}
+
+func historyRepository(dir string) (*git.Repository, bool) {
+	repo, ok := LocalRepository(dir)
+	if !ok {
+		return nil, false
+	}
+	if shallow, err := repo.Storer.Shallow(); err != nil || len(shallow) > 0 {
+		return nil, false
+	}
+	storage, ok := repo.Storer.(*filesystem.Storage)
+	if !ok {
+		return nil, false
+	}
+	if _, err := storage.Filesystem().Stat("info/grafts"); !os.IsNotExist(err) {
+		return nil, false
+	}
+	return checkReplacementRefs(repo)
+}
+
+func checkReplacementRefs(repo *git.Repository) (*git.Repository, bool) {
+	refs, err := repo.References()
+	if err != nil {
+		return nil, false
+	}
+	defer refs.Close()
+	for {
+		ref, err := refs.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil || strings.HasPrefix(ref.Name().String(), "refs/replace/") {
+			return nil, false
+		}
+	}
+	return repo, true
+}
+
+func namedCommit(repo *git.Repository, name string) *object.Commit {
 	var found *object.Commit
 	for _, prefix := range []string{"refs/heads/", "refs/remotes/", "refs/tags/", "refs/"} {
 		refName := plumbing.ReferenceName(prefix + name)
@@ -179,34 +191,39 @@ func localCommit(repo *git.Repository, name string) *object.Commit {
 	return found
 }
 
-func historyRepository(dir string) (*git.Repository, bool) {
-	repo, ok := LocalRepository(dir)
-	if !ok {
-		return nil, false
+func resolveLocalRevision(repo *git.Repository, ref string) (string, bool, bool) {
+	plain := strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(ref, "^{tree}"), "^{commit}"), "^{}")
+	if plain != "HEAD" && plain == ref && !strings.ContainsAny(ref, "~^") && !plumbing.IsHash(ref) {
+		if commit := localCommit(repo, ref); commit != nil {
+			return commit.Hash.String(), true, true
+		}
+		return "", false, false
 	}
-	if shallow, err := repo.Storer.Shallow(); err != nil || len(shallow) > 0 {
-		return nil, false
+	hash, err := repo.ResolveRevision(plumbing.Revision(plain))
+	if err != nil {
+		return "", false, false
 	}
-	storage, ok := repo.Storer.(*filesystem.Storage)
-	if !ok {
-		return nil, false
+	if strings.HasSuffix(ref, "^{tree}") {
+		commit, err := repo.CommitObject(*hash)
+		if err != nil {
+			return "", false, false
+		}
+		return commit.TreeHash.String(), true, true
 	}
-	if _, err := storage.Filesystem().Stat("info/grafts"); !os.IsNotExist(err) {
-		return nil, false
+	return hash.String(), true, true
+}
+
+func openLocalRepository(dir string) (*git.Repository, bool) {
+	repo, err := git.PlainOpenWithOptions(dir, &git.PlainOpenOptions{DetectDotGit: true, EnableDotGitCommonDir: true})
+	if errors.Is(err, git.ErrUnsupportedExtensionRepositoryFormatVersion) || errors.Is(err, git.ErrUnknownExtension) {
+		repo, err = openWorktreeConfig(dir)
 	}
-	refs, err := repo.References()
 	if err != nil {
 		return nil, false
 	}
-	defer refs.Close()
-	for {
-		ref, err := refs.Next()
-		if err == io.EOF {
-			break
-		}
-		if err != nil || strings.HasPrefix(ref.Name().String(), "refs/replace/") {
-			return nil, false
-		}
+	cfg, err := repo.Config()
+	if err != nil || cfg.Core.IsBare || cfg.Raw.Section("extensions").Option("refstorage") != "" || cfg.Raw.Section("extensions").Option("objectformat") == "sha256" {
+		return nil, false
 	}
 	return repo, true
 }

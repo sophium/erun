@@ -336,6 +336,19 @@ func ReadRuntimeRunStateContext(parent context.Context, ctx core.Context, target
 		"jsonpath={.spec.replicas}"+runtimeRunStateSeparator+"{.status.readyReplicas}")
 
 	ctx.TraceCommand("", "kubectl", args...)
+	state, err := readRuntimeScale(parent, target, args)
+	if err != nil {
+		return RuntimeRunState{}, fmt.Errorf("failed to read deployment %q: %w", target.ReleaseName, err)
+	}
+	if !state.Present {
+		ctx.Trace(fmt.Sprintf("runtime run state: deployment %s is absent from namespace %s", target.ReleaseName, target.Namespace))
+	} else {
+		ctx.Trace(fmt.Sprintf("runtime run state: deployment %s wants %d replica(s), %d ready", target.ReleaseName, state.DesiredReplicas, state.ReadyReplicas))
+	}
+	return state, nil
+}
+
+func readRuntimeScale(parent context.Context, target RuntimeScaleTarget, args []string) (RuntimeRunState, error) {
 	if core.HasBinaryOverride("kubectl") {
 		raw, err := core.CommandContext(parent, "kubectl", args...).CombinedOutput()
 		if err != nil {
@@ -347,16 +360,7 @@ func ReadRuntimeRunStateContext(parent context.Context, ctx core.Context, target
 		return parseRuntimeRunState(string(raw)), nil
 	}
 	present, desired, ready, err := kube.LibraryDeploymentScaleContext(parent, target.KubernetesContext, target.Namespace, target.ReleaseName)
-	if err != nil {
-		return RuntimeRunState{}, fmt.Errorf("failed to read deployment %q: %w", target.ReleaseName, err)
-	}
-	if !present {
-		ctx.Trace(fmt.Sprintf("runtime run state: deployment %s is absent from namespace %s", target.ReleaseName, target.Namespace))
-		return RuntimeRunState{}, nil
-	}
-	state := RuntimeRunState{Present: true, DesiredReplicas: desired, ReadyReplicas: ready}
-	ctx.Trace(fmt.Sprintf("runtime run state: deployment %s wants %d replica(s), %d ready", target.ReleaseName, state.DesiredReplicas, state.ReadyReplicas))
-	return state, nil
+	return RuntimeRunState{Present: present, DesiredReplicas: desired, ReadyReplicas: ready}, err
 }
 
 // An empty ready field means unset, which is zero.
@@ -372,17 +376,16 @@ func parseRuntimeRunState(output string) RuntimeRunState {
 	return state
 }
 
-func isKubernetesNotFoundMessage(output string) bool {
-	message := strings.ToLower(output)
-	return strings.Contains(message, "notfound") ||
-		strings.Contains(message, "not found") ||
-		strings.Contains(message, "no resources found")
-}
-
 func scaleRuntimeDeployment(ctx core.Context, target RuntimeScaleTarget, replicas int) error {
 	args := kubectlRuntimeTargetArgs(target)
 	args = append(args, "scale", "deployment/"+target.ReleaseName, "--replicas="+strconv.Itoa(replicas))
 	ctx.TraceCommand("", "kubectl", args...)
+	if ctx.DryRun {
+		return nil
+	}
+	if core.HasBinaryOverride("kubectl") {
+		return core.RawCommandRunner("", "kubectl", args, nil, ctx.Stdout, ctx.Stderr)
+	}
 	return kube.LibraryScaleDeployment(target.KubernetesContext, target.Namespace, target.ReleaseName, int32(replicas))
 }
 

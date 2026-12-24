@@ -4,11 +4,12 @@ package portfwd
 
 import (
 	"os/exec"
-
+	"strconv"
 	"strings"
 	"syscall"
 
 	"github.com/shirou/gopsutil/v4/process"
+	"github.com/sophium/erun/erun-common/base/core"
 )
 
 // detachBackgroundProcess starts a port-forward in its own session so it survives
@@ -32,6 +33,9 @@ func IsSSHDActivityProxyProcess(pid int) bool {
 }
 
 func kubectlPortForwardProcessIDs() []int {
+	if core.HasBinaryOverride("ps") {
+		return kubectlPortForwardProcessIDsOverride()
+	}
 	ids, err := process.Pids()
 	if err != nil {
 		return nil
@@ -41,6 +45,30 @@ func kubectlPortForwardProcessIDs() []int {
 		if isPortForwardProcess(int(pid)) {
 			pids = append(pids, int(pid))
 		}
+	}
+	return pids
+}
+
+func kubectlPortForwardProcessIDsOverride() []int {
+	output, err := core.Command("ps", "-e", "-ww", "-o", "pid=", "-o", "command=").Output()
+	if err != nil {
+		return nil
+	}
+	var pids []int
+	for _, line := range strings.Split(string(output), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || !strings.Contains(line, "kubectl") || !strings.Contains(line, "port-forward") {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		pid, err := strconv.Atoi(fields[0])
+		if err != nil || pid <= 0 {
+			continue
+		}
+		pids = append(pids, pid)
 	}
 	return pids
 }

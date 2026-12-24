@@ -1,5 +1,6 @@
 audit: erun e2e --base-url https://console.staging.invalid --component erun-console --dry-run --environment dev --tenant team
 kubectl --context test-context --namespace team-dev get deployment team-devops -o name
+helm get metadata team-devops --namespace team-dev -o json --kube-context test-context
 e2e: deployed version <VERSION>
 e2e: suite erun-console: <TMP>
 e2e: base url https://console.staging.invalid (from --base-url; exposure and certificate checks skipped)

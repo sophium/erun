@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/sophium/erun/erun-common/base/core"
+	"github.com/sophium/erun/erun-common/base/hostopen"
 	"github.com/sophium/erun/erun-common/base/model"
-	"github.com/sophium/erun/erun-common/infra/hostopen"
 	"github.com/sophium/erun/erun-ui/internal/commandtrace"
 	orchestratorsvc "github.com/sophium/erun/erun-ui/internal/orchestrator"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"

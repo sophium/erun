@@ -17,11 +17,11 @@ func TestEnvironmentWhipSessionAliveReadsMasterPID(t *testing.T) {
 	root := t.TempDir()
 	write := func(pid, comm, cmdline, stat string) {
 		dir := filepath.Join(root, pid)
-		if err := os.MkdirAll(dir, 0700); err != nil {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
 		for name, data := range map[string]string{"comm": comm, "cmdline": cmdline, "stat": stat} {
-			if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -180,7 +180,7 @@ func TestWhipAttachUsesOnlyStdin(t *testing.T) {
 	}
 	dir := t.TempDir()
 	stub := filepath.Join(dir, "dtach")
-	if err := os.WriteFile(stub, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\n/bin/cat\n"), 0700); err != nil {
+	if err := os.WriteFile(stub, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\n/bin/cat\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("ERUN_DTACH_BIN", stub)

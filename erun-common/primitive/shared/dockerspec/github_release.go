@@ -33,20 +33,8 @@ func uploadReleaseAssets(trace core.Context, client *github.Client, owner, repo 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 	tag := "v" + spec.Version
-	names := map[string]bool{}
-	for _, file := range files {
-		name := filepath.Base(file)
-		if names[name] {
-			return fmt.Errorf("duplicate release asset %s", name)
-		}
-		names[name] = true
-		info, err := os.Stat(file)
-		if err != nil {
-			return err
-		}
-		if !info.Mode().IsRegular() {
-			return fmt.Errorf("invalid release asset %s", name)
-		}
+	if err := validateReleaseFiles(files); err != nil {
+		return err
 	}
 	api := client.Repositories
 	release, res, err := api.GetReleaseByTag(ctx, owner, repo, tag)
@@ -57,18 +45,17 @@ func uploadReleaseAssets(trace core.Context, client *github.Client, owner, repo 
 	if create {
 		trace.TraceCommand(spec.ProjectRoot, "gh", githubReleaseCreateArgs(tag, spec.Version, files)...)
 		// A draft prevents publication before every asset has arrived.
-		release, _, err = api.CreateRelease(ctx, owner, repo, &github.RepositoryRelease{
-			TagName: github.Ptr(tag), Name: github.Ptr("Release " + spec.Version), Draft: github.Ptr(true),
-			Prerelease: github.Ptr(strings.Contains(spec.Version, "-rc.") || strings.Contains(spec.Version, "-pr.")), GenerateReleaseNotes: github.Ptr(true)})
+		release, err = createDraft(ctx, api, owner, repo, tag, spec)
 		if err != nil {
 			return err
 		}
 	} else {
 		trace.TraceCommand(spec.ProjectRoot, "gh", githubReleaseUploadArgs(tag, files)...)
 	}
-	if release.GetID() == 0 {
-		return fmt.Errorf("missing GitHub release ID for %s", tag)
-	}
+	return finishRelease(ctx, trace, api, owner, repo, tag, files, release, create)
+}
+
+func uploadFiles(ctx context.Context, api *github.RepositoriesService, owner, repo string, release *github.RepositoryRelease, files []string) error {
 	for _, path := range files {
 		name := filepath.Base(path)
 		file, err := os.Open(path)
@@ -90,14 +77,57 @@ func uploadReleaseAssets(trace core.Context, client *github.Client, owner, repo 
 			return fmt.Errorf("upload %s to release %d: %w", name, release.GetID(), err)
 		}
 	}
-	if create {
-		release, _, err = api.EditRelease(ctx, owner, repo, release.GetID(), &github.RepositoryRelease{Draft: github.Ptr(false)})
+	return nil
+}
+
+func validateReleaseFiles(files []string) error {
+	names := map[string]bool{}
+	for _, file := range files {
+		name := filepath.Base(file)
+		if names[name] {
+			return fmt.Errorf("duplicate release asset %s", name)
+		}
+		names[name] = true
+		info, err := os.Stat(file)
 		if err != nil {
 			return err
 		}
-		if trace.Stdout != nil {
-			fmt.Fprintln(trace.Stdout, release.GetHTMLURL())
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("invalid release asset %s", name)
 		}
 	}
+	return nil
+}
+
+func publishDraft(ctx context.Context, trace core.Context, api *github.RepositoriesService, owner, repo string, id int64) error {
+	release, _, err := api.EditRelease(ctx, owner, repo, id, &github.RepositoryRelease{Draft: github.Ptr(false)})
+	if err != nil {
+		return err
+	}
+	if trace.Stdout != nil {
+		_, _ = fmt.Fprintln(trace.Stdout, release.GetHTMLURL())
+	}
+	return nil
+}
+
+func createDraft(ctx context.Context, api *github.RepositoriesService, owner, repo, tag string, spec model.ReleaseSpec) (*github.RepositoryRelease, error) {
+	release, _, err := api.CreateRelease(ctx, owner, repo, &github.RepositoryRelease{
+		TagName: github.Ptr(tag), Name: github.Ptr("Release " + spec.Version), Draft: github.Ptr(true),
+		Prerelease: github.Ptr(strings.Contains(spec.Version, "-rc.") || strings.Contains(spec.Version, "-pr.")), GenerateReleaseNotes: github.Ptr(true),
+	})
+	return release, err
+}
+
+func finishRelease(ctx context.Context, trace core.Context, api *github.RepositoriesService, owner, repo, tag string, files []string, release *github.RepositoryRelease, create bool) error {
+	if release.GetID() == 0 {
+		return fmt.Errorf("missing GitHub release ID for %s", tag)
+	}
+	if err := uploadFiles(ctx, api, owner, repo, release, files); err != nil {
+		return err
+	}
+	if create {
+		return publishDraft(ctx, trace, api, owner, repo, release.GetID())
+	}
+
 	return nil
 }

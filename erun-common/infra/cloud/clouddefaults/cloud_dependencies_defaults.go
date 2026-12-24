@@ -309,6 +309,9 @@ func defaultRunAWSEnableOIDC(ctx core.Context, profile string) (string, error) {
 	if ctx.DryRun {
 		return "", nil
 	}
+	if core.HasBinaryOverride("aws") {
+		return enableOIDCOverride(args)
+	}
 	call, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	cfg, err := sdkconfig.LoadDefaultConfig(call, sdkconfig.WithSharedConfigProfile(profile))
@@ -386,4 +389,23 @@ func DefaultCheckAWSStatus(_ core.Context, provider model.CloudProviderConfig) m
 		status = configpkg.CloudTokenStatusNotConfigured
 	}
 	return model.CloudProviderStatus{CloudProviderConfig: provider, Status: status, Message: message}
+}
+
+func enableOIDCOverride(args []string) (string, error) {
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	if err := core.RawCommandRunner("", "aws", args, nil, &stdout, &stderr); err != nil {
+		message := strings.TrimSpace(stderr.String())
+		if message == "" {
+			message = err.Error()
+		}
+		if isAWSOutboundWebIdentityFederationAlreadyEnabledMessage(message) {
+			return "", nil
+		}
+		if isAWSAccessDeniedMessage(message) {
+			return "", fmt.Errorf("enable AWS outbound web identity federation requires the iam:EnableOutboundWebIdentityFederation permission: %s", message)
+		}
+		return "", fmt.Errorf("enable AWS outbound web identity federation: %s", message)
+	}
+	return providerconfig.NormalizeOIDCIssuerURL(stdout.String()), nil
 }

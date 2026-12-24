@@ -25,7 +25,7 @@ func Rollback(contextName, namespace, name, timeout string, out io.Writer) error
 		settings.SetNamespace(namespace)
 	}
 	cfg := new(action.Configuration)
-	if err := cfg.Init(settings.RESTClientGetter(), settings.Namespace(), os.Getenv("HELM_DRIVER"), func(format string, args ...any) { fmt.Fprintf(out, format+"\n", args...) }); err != nil {
+	if err := cfg.Init(settings.RESTClientGetter(), settings.Namespace(), os.Getenv("HELM_DRIVER"), func(format string, args ...any) { _, _ = fmt.Fprintf(out, format+"\n", args...) }); err != nil {
 		return err
 	}
 	d, err := time.ParseDuration(timeout)
@@ -43,11 +43,7 @@ func chartOperation(spec CommandSpec, w io.Writer) error {
 		w = io.Discard
 	}
 	if spec.Name == "helm" && core.HasBinaryOverride("helm") {
-		cmd := core.Command("helm", spec.Args...)
-		cmd.Dir = spec.Dir
-		cmd.Stdout = w
-		cmd.Stderr = w
-		return cmd.Run()
+		return chartCommand(spec, w)
 	}
 	a := spec.Args
 	if len(a) < 2 || spec.Name != "helm" {
@@ -58,21 +54,63 @@ func chartOperation(spec CommandSpec, w io.Writer) error {
 	if err != nil {
 		return err
 	}
+	return runChartAction(spec, w, settings, client)
+}
+
+func configurePull(p *action.Pull, a []string) error {
+	for i := 2; i < len(a); i++ {
+		if a[i] == "--untar" {
+			p.Untar = true
+			continue
+		}
+		if i+1 >= len(a) {
+			return fmt.Errorf("missing chart option value")
+		}
+		switch a[i] {
+		case "--version":
+			p.Version = a[i+1]
+		case "--destination":
+			p.DestDir = a[i+1]
+		case "--untardir":
+			p.UntarDir = a[i+1]
+		default:
+			return fmt.Errorf("unknown pull option %s", a[i])
+		}
+		i++
+	}
+	return nil
+}
+
+func chartDependencies(a []string, w io.Writer, settings *cli.EnvSettings, client *registry.Client) error {
+	if len(a) != 3 {
+		return fmt.Errorf("missing chart path")
+	}
+	m := downloader.Manager{Out: w, ChartPath: a[2], Getters: getter.All(settings), RegistryClient: client, RepositoryConfig: settings.RepositoryConfig, RepositoryCache: settings.RepositoryCache}
+	if a[1] == "update" {
+		return m.Update()
+	}
+	if a[1] == "build" {
+		return m.Build()
+	}
+	return fmt.Errorf("unknown Helm dependency operation")
+}
+
+func chartCommand(spec CommandSpec, w io.Writer) error {
+	cmd := core.Command("helm", spec.Args...)
+	cmd.Dir = spec.Dir
+	cmd.Stdout = w
+	cmd.Stderr = w
+	return cmd.Run()
+}
+
+func runChartAction(spec CommandSpec, w io.Writer, settings *cli.EnvSettings, client *registry.Client) error {
+	a := spec.Args
+	var err error
 	cfg := &action.Configuration{RegistryClient: client}
 	var msg string
 	switch a[0] {
 	case "dependency":
-		if len(a) != 3 {
-			return fmt.Errorf("missing chart path")
-		}
-		m := downloader.Manager{Out: w, ChartPath: a[2], Getters: getter.All(settings), RegistryClient: client, RepositoryConfig: settings.RepositoryConfig, RepositoryCache: settings.RepositoryCache}
-		if a[1] == "update" {
-			return m.Update()
-		}
-		if a[1] == "build" {
-			return m.Build()
-		}
-		return fmt.Errorf("unknown Helm dependency operation")
+		return chartDependencies(a, w, settings, client)
 	case "package":
 		if len(a) != 6 {
 			return fmt.Errorf("invalid chart package arguments")
@@ -92,32 +130,15 @@ func chartOperation(spec CommandSpec, w io.Writer) error {
 	case "pull":
 		p := action.NewPullWithOpts(action.WithConfig(cfg))
 		p.Settings = settings
-		for i := 2; i < len(a); i++ {
-			if a[i] == "--untar" {
-				p.Untar = true
-				continue
-			}
-			if i+1 >= len(a) {
-				return fmt.Errorf("missing chart option value")
-			}
-			switch a[i] {
-			case "--version":
-				p.Version = a[i+1]
-			case "--destination":
-				p.DestDir = a[i+1]
-			case "--untardir":
-				p.UntarDir = a[i+1]
-			default:
-				return fmt.Errorf("unknown pull option %s", a[i])
-			}
-			i++
+		if err := configurePull(p, a); err != nil {
+			return err
 		}
 		msg, err = p.Run(a[1])
 	default:
 		return fmt.Errorf("unsupported chart operation %s", a[0])
 	}
 	if msg != "" {
-		fmt.Fprintln(w, msg)
+		_, _ = fmt.Fprintln(w, msg)
 	}
 	return err
 }

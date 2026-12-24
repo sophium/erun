@@ -27,17 +27,7 @@ func CaptureGHCommand(args ...string) (string, error) {
 			return token, nil
 		}
 		if slices.Equal(args, []string{"api", "user", "--jq", ".login"}) {
-			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-			defer cancel()
-			client := github.NewClient(nil).WithAuthToken(token)
-			user, _, err := client.Users.Get(ctx, "")
-			if err != nil {
-				return "", err
-			}
-			if user.GetLogin() == "" {
-				return "", fmt.Errorf("GitHub did not return a user login")
-			}
-			return user.GetLogin(), nil
+			return githubLogin(token)
 		}
 	}
 	cmd := core.Command("gh", args...)
@@ -46,4 +36,18 @@ func CaptureGHCommand(args ...string) (string, error) {
 		return "", err
 	}
 	return string(output), nil
+}
+
+func githubLogin(token string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	client := github.NewClient(nil).WithAuthToken(token)
+	user, _, err := client.Users.Get(ctx, "")
+	if err != nil {
+		return "", err
+	}
+	if user.GetLogin() == "" {
+		return "", fmt.Errorf("GitHub did not return a user login")
+	}
+	return user.GetLogin(), nil
 }

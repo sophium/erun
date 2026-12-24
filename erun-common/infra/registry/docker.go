@@ -5,18 +5,14 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 
 	"github.com/sophium/erun/erun-common/base/core"
 
 	"github.com/docker/cli/cli/command"
-	"github.com/docker/cli/cli/command/builder"
-	"github.com/docker/cli/cli/command/container"
-	"github.com/docker/cli/cli/command/image"
-	"github.com/docker/cli/cli/command/manifest"
-	dockerregistry "github.com/docker/cli/cli/command/registry"
-	"github.com/docker/cli/cli/command/system"
+	"github.com/docker/cli/cli/command/commands"
 	"github.com/docker/cli/cli/flags"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -28,34 +24,15 @@ var dockerInit sync.Mutex
 
 func Docker(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if core.HasBinaryOverride("docker") {
-		cmd := core.CommandContext(ctx, "docker", args...)
-		cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
-		if stderr == nil {
-			var detail strings.Builder
-			cmd.Stderr = &detail
-			if err := cmd.Run(); err != nil {
-				return fmt.Errorf("%w: %s", err, strings.TrimSpace(detail.String()))
-			}
-			return nil
-		}
-		return cmd.Run()
+		return dockerOverride(ctx, args, stdin, stdout, stderr)
 	}
 	if len(args) == 0 {
 		return fmt.Errorf("missing Docker operation")
 	}
-	if stdin == nil {
-		stdin = strings.NewReader("")
+	if !supportedDockerOperation(args) {
+		return fmt.Errorf("unsupported Docker operation %q", args[0])
 	}
-	if stdout == nil {
-		stdout = io.Discard
-	}
-	if stderr == nil {
-		stderr = io.Discard
-	}
-	input := io.NopCloser(stdin)
-	if file, ok := stdin.(*os.File); ok {
-		input = file
-	}
+	input, stdout, stderr := dockerStreams(stdin, stdout, stderr)
 	cli, err := command.NewDockerCli(command.WithBaseContext(ctx), command.WithInputStream(input), command.WithOutputStream(stdout), command.WithErrorStream(stderr))
 	if err != nil {
 		return err
@@ -77,7 +54,7 @@ func Docker(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	if err != nil {
 		return err
 	}
-	defer api.Close()
+	defer func() { _ = api.Close() }()
 	if err = command.WithAPIClient(api)(cli); err != nil {
 		return err
 	}
@@ -85,79 +62,78 @@ func Docker(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		return fmt.Errorf("cannot resolve Docker endpoint")
 	}
 
-	var cmd *cobra.Command
-	rest := args[1:]
+	return dispatchDocker(ctx, cli, args, stdout, stderr)
+}
+
+func supportedDockerOperation(args []string) bool {
 	switch args[0] {
+	case "system":
+		return len(args) > 1 && args[1] == "df"
 	case "container", "builder":
-		if len(rest) < 1 || rest[0] != "prune" {
-			return fmt.Errorf("unsupported Docker operation")
+		return len(args) > 1 && args[1] == "prune"
+	case "image":
+		return len(args) > 1 && slices.Contains([]string{"prune", "inspect", "rm"}, args[1])
+	case "network":
+		return len(args) > 2 && args[1] == "inspect"
+	case "info", "inspect", "tag", "pull", "push", "manifest", "version", "login", "run", "rm", "logs":
+		return true
+	}
+	return false
+}
+
+func dockerOverride(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	cmd := core.CommandContext(ctx, "docker", args...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
+	if stderr == nil {
+		var detail strings.Builder
+		cmd.Stderr = &detail
+		if err := cmd.Run(); err != nil {
+			if detail.Len() == 0 {
+				return err
+			}
+			return fmt.Errorf("%w: %s", err, strings.TrimSpace(detail.String()))
 		}
-		if args[0] == "container" {
-			cmd = container.NewPruneCommand(cli)
-		} else {
-			cmd = builder.NewPruneCommand(cli)
-		}
-		rest = rest[1:]
-	case "image", "network":
-		if args[0] == "image" && len(rest) > 0 && rest[0] == "prune" {
-			cmd = image.NewPruneCommand(cli)
-			rest = rest[1:]
-			break
-		}
-		if args[0] == "image" && len(rest) > 1 && rest[0] == "rm" {
-			cmd = image.NewRemoveCommand(cli)
-			rest = rest[1:]
-			break
-		}
-		if len(rest) < 2 || rest[0] != "inspect" {
-			return fmt.Errorf("unsupported Docker operation")
-		}
-		cmd = system.NewInspectCommand(cli)
-		rest = append([]string{"--type", args[0]}, rest[1:]...)
-	case "info":
+		return nil
+	}
+	return cmd.Run()
+}
+
+func dockerStreams(stdin io.Reader, stdout, stderr io.Writer) (io.ReadCloser, io.Writer, io.Writer) {
+	if stdin == nil {
+		stdin = strings.NewReader("")
+	}
+	if stdout == nil {
+		stdout = io.Discard
+	}
+	if stderr == nil {
+		stderr = io.Discard
+	}
+	input := io.NopCloser(stdin)
+	if file, ok := stdin.(*os.File); ok {
+		input = file
+	}
+	return input, stdout, stderr
+}
+
+func dispatchDocker(ctx context.Context, cli *command.DockerCli, args []string, stdout, stderr io.Writer) error {
+	if args[0] == "info" {
+		rest := args[1:]
 		// The CLI info command enumerates plugin executables even for this
 		// single server field. Query the engine directly instead.
 		if len(rest) != 2 || rest[0] != "-f" || rest[1] != "{{.DockerRootDir}}" {
 			return fmt.Errorf("unsupported Docker info format")
 		}
-		info, err := api.Info(ctx)
+		info, err := cli.Client().Info(ctx)
 		if err != nil {
 			return err
 		}
 		_, err = fmt.Fprintln(stdout, info.DockerRootDir)
 		return err
-	case "system":
-		if len(rest) == 0 || rest[0] != "df" {
-			return fmt.Errorf("unsupported Docker system operation")
-		}
-		cmd = system.NewSystemCommand(cli)
-	case "inspect":
-		cmd = system.NewInspectCommand(cli)
-	case "tag":
-		cmd = image.NewTagCommand(cli)
-	case "pull":
-		cmd = image.NewPullCommand(cli)
-	case "push":
-		cmd = image.NewPushCommand(cli)
-	case "manifest":
-		cmd = manifest.NewManifestCommand(cli)
-	case "version":
-		cmd = system.NewVersionCommand(cli)
-	case "login":
-		cmd = dockerregistry.NewLoginCommand(cli)
-	case "run":
-		cmd = container.NewRunCommand(cli)
-	case "rm":
-		cmd = container.NewRmCommand(cli)
-	case "logs":
-		cmd = container.NewLogsCommand(cli)
-	default:
-		return fmt.Errorf("unsupported Docker operation %q", args[0])
 	}
-	cmd.SilenceUsage = true
-	cmd.SilenceErrors = true
+	cmd := &cobra.Command{Use: "docker", SilenceUsage: true, SilenceErrors: true}
+	commands.AddCommands(cmd, cli)
 	cmd.SetOut(stdout)
 	cmd.SetErr(stderr)
-	cmd.SetArgs(rest)
+	cmd.SetArgs(args)
 	return cmd.ExecuteContext(ctx)
 }

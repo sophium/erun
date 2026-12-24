@@ -27,6 +27,7 @@ func ReattachEnvironmentMCPChannel(commandCtx core.Context, tenant, environment 
 		return err
 	}
 	commandCtx.Parent = ctx
+	commandCtx.Trace(fmt.Sprintf("mcp: %s/%s channel unreachable, reattaching with `erun open --reconnect`", tenant, environment))
 	commandCtx.TraceCommand("", "erun", "open", tenant, environment, "--reconnect", "--no-shell", "--no-alias-prompt")
 	target, err := resolve.ResolveOpen(config.ConfigStore{}, model.OpenParams{Tenant: tenant, Environment: environment, Command: "erun open"})
 	if err == nil {

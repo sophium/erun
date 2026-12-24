@@ -2,13 +2,13 @@ package clusterread
 
 import (
 	"context"
-
-	"github.com/sophium/erun/erun-common/infra/kube"
-
 	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/sophium/erun/erun-common/base/core"
+	"github.com/sophium/erun/erun-common/infra/kube"
 
 	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/config/runtimetarget"
@@ -141,6 +141,10 @@ func appendObserveHelmReleaseError(existing, addition string) string {
 }
 
 func runObserveHelm(args []string) (stdout []byte, stderr string, err error) {
+	if core.HasBinaryOverride("helm") {
+		out, e := core.Command("helm", args...).Output()
+		return out, core.StderrFromExitError(e), e
+	}
 	out, e := kube.ReadHelm(context.Background(), args)
 	if e != nil {
 		return nil, e.Error(), e

@@ -180,36 +180,7 @@ func hostedRegistryReachabilityOverride() (bool, bool) {
 }
 
 func withDefaultRuntimeSessionDeps(deps erunUIDeps) erunUIDeps {
-	if deps.ensureMCP == nil {
-		deps.ensureMCP = func(ctx context.Context, result config.OpenResult) error {
-			ctx, finish := deps.probes.begin(ctx)
-			defer finish()
-			if strings.TrimSpace(os.Getenv("ERUN_APP_CLI")) == "" {
-				return reconnectDesktop(ctx, result, nil)
-			}
-			return terminal.EnsureMCPViaOpenCommand(ctx, deps.resolveCLIPath(), result)
-		}
-	}
-	if deps.reconnectMCP == nil {
-		deps.reconnectMCP = func(ctx context.Context, result config.OpenResult, onLine func(string)) error {
-			ctx, finish := deps.probes.begin(ctx)
-			defer finish()
-			if strings.TrimSpace(os.Getenv("ERUN_APP_CLI")) == "" {
-				return reconnectDesktop(ctx, result, onLine)
-			}
-			return terminal.RunOpenForReconnect(ctx, deps.resolveCLIPath(), result, onLine)
-		}
-	}
-	if deps.ensureSSHD == nil {
-		deps.ensureSSHD = func(ctx context.Context, result config.OpenResult) error {
-			ctx, finish := deps.probes.begin(ctx)
-			defer finish()
-			if strings.TrimSpace(os.Getenv("ERUN_APP_CLI")) == "" {
-				return reconnectDesktop(ctx, result, nil)
-			}
-			return terminal.EnsureSSHDViaOpenCommand(ctx, deps.resolveCLIPath(), result)
-		}
-	}
+	deps = withDefaultConnections(deps)
 	if deps.startTerminal == nil {
 		deps.startTerminal = terminal.StartPTY
 	}
@@ -390,4 +361,38 @@ func execWorkingIssueCommand(ctx context.Context, dir, name string, args ...stri
 	cmd.Dir = dir
 	out, err := cmd.Output()
 	return strings.TrimSpace(string(out)), err
+}
+
+func withDefaultConnections(deps erunUIDeps) erunUIDeps {
+	if deps.ensureMCP == nil {
+		deps.ensureMCP = func(ctx context.Context, result config.OpenResult) error {
+			ctx, finish := deps.probes.begin(ctx)
+			defer finish()
+			if strings.TrimSpace(os.Getenv("ERUN_APP_CLI")) == "" {
+				return reconnectDesktop(ctx, result, nil)
+			}
+			return terminal.EnsureMCPViaOpenCommand(ctx, deps.resolveCLIPath(), result)
+		}
+	}
+	if deps.reconnectMCP == nil {
+		deps.reconnectMCP = func(ctx context.Context, result config.OpenResult, onLine func(string)) error {
+			ctx, finish := deps.probes.begin(ctx)
+			defer finish()
+			if strings.TrimSpace(os.Getenv("ERUN_APP_CLI")) == "" {
+				return reconnectDesktop(ctx, result, onLine)
+			}
+			return terminal.RunOpenForReconnect(ctx, deps.resolveCLIPath(), result, onLine)
+		}
+	}
+	if deps.ensureSSHD == nil {
+		deps.ensureSSHD = func(ctx context.Context, result config.OpenResult) error {
+			ctx, finish := deps.probes.begin(ctx)
+			defer finish()
+			if strings.TrimSpace(os.Getenv("ERUN_APP_CLI")) == "" {
+				return reconnectDesktop(ctx, result, nil)
+			}
+			return terminal.EnsureSSHDViaOpenCommand(ctx, deps.resolveCLIPath(), result)
+		}
+	}
+	return deps
 }

@@ -59,31 +59,7 @@ func whipMasterPID(root, socket string) ([]byte, error) {
 		if _, err := strconv.Atoi(pid); err != nil || !e.IsDir() {
 			continue
 		}
-		dir := filepath.Join(root, pid)
-		comm, err := os.ReadFile(filepath.Join(dir, "comm"))
-		if err != nil {
-			continue
-		}
-		switch strings.TrimSpace(string(comm)) {
-		case "":
-			continue
-		case "dtach":
-			args, err := os.ReadFile(filepath.Join(dir, "cmdline"))
-			if err == nil && slices.Contains(strings.Split(string(args), "\x00"), socket) {
-				masters[pid] = true
-			}
-		default:
-			stat, err := os.ReadFile(filepath.Join(dir, "stat"))
-			if err != nil {
-				continue
-			}
-			if i := bytes.LastIndexByte(stat, ')'); i >= 0 {
-				fields := strings.Fields(string(stat[i+1:]))
-				if len(fields) >= 2 && fields[0] != "Z" {
-					parents[fields[1]] = true
-				}
-			}
-		}
+		recordWhipProcess(root, pid, socket, masters, parents)
 	}
 	for pid := range masters {
 		if parents[pid] {
@@ -230,3 +206,36 @@ func RunLocalEnvironmentWhip(now time.Time, runner WhipCommandRunner, tenant, en
 
 // orchestratorPacingNudgeSettleDuration mirrors erun-ui's orchestratorPacingNudgeSettle.
 const orchestratorPacingNudgeSettleDuration = 150 * time.Millisecond
+
+func recordWhipProcess(root, pid, socket string, masters, parents map[string]bool) {
+	dir := filepath.Join(root, pid)
+	comm, err := os.ReadFile(filepath.Join(dir, "comm"))
+	if err != nil {
+		return
+	}
+	switch strings.TrimSpace(string(comm)) {
+	case "":
+		return
+	case "dtach":
+		args, err := os.ReadFile(filepath.Join(dir, "cmdline"))
+		if err == nil && slices.Contains(strings.Split(string(args), "\x00"), socket) {
+			masters[pid] = true
+		}
+	default:
+		stat, err := os.ReadFile(filepath.Join(dir, "stat"))
+		if err != nil {
+			return
+		}
+		recordWhipParent(stat, parents)
+
+	}
+}
+
+func recordWhipParent(stat []byte, parents map[string]bool) {
+	if i := bytes.LastIndexByte(stat, ')'); i >= 0 {
+		fields := strings.Fields(string(stat[i+1:]))
+		if len(fields) >= 2 && fields[0] != "Z" {
+			parents[fields[1]] = true
+		}
+	}
+}

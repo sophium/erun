@@ -2,6 +2,7 @@ package podruntime
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"testing"
@@ -32,24 +33,16 @@ func TestSSHProxyCancelsOpenSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer client.Close()
+	defer func() { _ = client.Close() }()
 	_ = upstream.SetDeadline(deadline)
 	server, err := upstream.Accept()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer server.Close()
+	defer func() { _ = server.Close() }()
 	_ = client.SetDeadline(deadline)
 	_ = server.SetDeadline(deadline)
-	for from, to := range map[net.Conn]net.Conn{client: server, server: client} {
-		if _, err := io.WriteString(from, "ping"); err != nil {
-			t.Fatal(err)
-		}
-		buf := make([]byte, 4)
-		if _, err := io.ReadFull(to, buf); err != nil || string(buf) != "ping" {
-			t.Fatal(string(buf), err)
-		}
-	}
+	assertProxyTraffic(t, client, server)
 	cancel()
 	select {
 	case err := <-done:
@@ -60,12 +53,25 @@ func TestSSHProxyCancelsOpenSession(t *testing.T) {
 		t.Fatal("proxy did not join active connections")
 	}
 	for _, conn := range []net.Conn{server, client} {
-		if _, err := conn.Read(make([]byte, 1)); err != io.EOF {
+		if _, err := conn.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
 			t.Fatalf("expected closed stream, got %v", err)
 		}
 	}
 	if conn, err := net.DialTimeout("tcp", proxy.Addr().String(), time.Second); err == nil {
-		conn.Close()
+		_ = conn.Close()
 		t.Fatal("listener survived shutdown")
+	}
+}
+
+func assertProxyTraffic(t *testing.T, client, server net.Conn) {
+	t.Helper()
+	for from, to := range map[net.Conn]net.Conn{client: server, server: client} {
+		if _, err := io.WriteString(from, "ping"); err != nil {
+			t.Fatal(err)
+		}
+		buf := make([]byte, 4)
+		if _, err := io.ReadFull(to, buf); err != nil || string(buf) != "ping" {
+			t.Fatal(string(buf), err)
+		}
 	}
 }

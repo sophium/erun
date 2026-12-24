@@ -19,9 +19,6 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 )
 
-// kubectlNamespaceGetExecutionOperation switches the namespace existence check run before helm deploys.
-const kubectlNamespaceGetExecutionOperation = "kubectl-namespace-get"
-
 // kubectlGetNamespaceArgs is shared by the trace and the subprocess path.
 func kubectlGetNamespaceArgs(contextName, namespace string) []string {
 	args := kubernetesContextArgs(contextName)
@@ -167,6 +164,7 @@ func defaultDeploymentPresent(parent context.Context, contextName, namespace, na
 func libraryDeploymentPresent(contextName, namespace, name string) (bool, error) {
 	return libraryDeploymentPresentContext(context.Background(), contextName, namespace, name)
 }
+
 func libraryDeploymentPresentContext(parent context.Context, contextName, namespace, name string) (bool, error) {
 	contextName = strings.TrimSpace(contextName)
 	namespace = strings.TrimSpace(namespace)
@@ -232,6 +230,7 @@ func resolveDeploymentWaitPollInterval() time.Duration {
 func LibraryWaitForDeploymentAvailable(contextName, namespace, name, timeout string) error {
 	return LibraryWaitForDeploymentAvailableContext(context.Background(), contextName, namespace, name, timeout)
 }
+
 func LibraryWaitForDeploymentAvailableContext(parent context.Context, contextName, namespace, name, timeout string) error {
 	contextName = strings.TrimSpace(contextName)
 	namespace = strings.TrimSpace(namespace)
@@ -245,6 +244,19 @@ func LibraryWaitForDeploymentAvailableContext(parent context.Context, contextNam
 		return fmt.Errorf("failed to wait for deployment %q in namespace %q context %q: %w", name, namespace, contextName, err)
 	}
 
+	return pollDeployment(parent, clientset, namespace, name, contextName, duration)
+}
+
+func deploymentConditionAvailable(deployment *appsv1.Deployment) bool {
+	for _, condition := range deployment.Status.Conditions {
+		if condition.Type == appsv1.DeploymentAvailable {
+			return condition.Status == corev1.ConditionTrue
+		}
+	}
+	return false
+}
+
+func pollDeployment(parent context.Context, clientset kubernetes.Interface, namespace, name, contextName string, duration time.Duration) error {
 	deployments := clientset.AppsV1().Deployments(namespace)
 	interval := resolveDeploymentWaitPollInterval()
 	deadline := time.Now().Add(duration)
@@ -265,13 +277,4 @@ func LibraryWaitForDeploymentAvailableContext(parent context.Context, contextNam
 		case <-time.After(interval):
 		}
 	}
-}
-
-func deploymentConditionAvailable(deployment *appsv1.Deployment) bool {
-	for _, condition := range deployment.Status.Conditions {
-		if condition.Type == appsv1.DeploymentAvailable {
-			return condition.Status == corev1.ConditionTrue
-		}
-	}
-	return false
 }

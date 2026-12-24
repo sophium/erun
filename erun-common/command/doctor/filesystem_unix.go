@@ -17,11 +17,11 @@ func doctorFilesystemUsage(flag, path string) ([]byte, bool, error) {
 	if err := syscall.Statfs(path, &fs); err != nil {
 		return nil, true, err
 	}
-	total, free, available := uint64(fs.Files), uint64(fs.Ffree), uint64(fs.Ffree)
+	total, free, available := fs.Files, fs.Ffree, fs.Ffree
 	unit := "inodes"
 	if flag == "-h" {
 		block := uint64(fs.Bsize)
-		total, free, available = uint64(fs.Blocks)*block, uint64(fs.Bfree)*block, uint64(fs.Bavail)*block
+		total, free, available = fs.Blocks*block, fs.Bfree*block, fs.Bavail*block
 		unit = "GiB"
 	}
 	used := total - min(total, free)

@@ -11,7 +11,7 @@ import (
 func TestDesktopShellImportIsOptIn(t *testing.T) {
 	dir := t.TempDir()
 	shell := filepath.Join(dir, "shell")
-	if err := os.WriteFile(shell, []byte("#!/bin/sh\necho AWS_PROFILE=from-shell\n"), 0700); err != nil {
+	if err := os.WriteFile(shell, []byte("#!/bin/sh\necho AWS_PROFILE=from-shell\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("SHELL", shell)

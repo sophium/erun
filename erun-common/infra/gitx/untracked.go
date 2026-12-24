@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	git "github.com/go-git/go-git/v5"
+
 	"github.com/go-git/go-git/v5/storage/filesystem"
 )
 
@@ -28,30 +30,7 @@ func readExcludes(rules []excludeRule, source, base string, fold bool) ([]exclud
 	if err != nil {
 		return nil, false
 	}
-	for _, line := range strings.Split(strings.TrimPrefix(string(data), "\ufeff"), "\n") {
-		line = strings.TrimRight(line, " \r")
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		if len(line) > 4096 || strings.ContainsAny(line, "\\[\x00?") || strings.Contains(line, "***") {
-			return nil, false
-		}
-		if fold {
-			if !asciiPath(line) {
-				return nil, false
-			}
-			line = strings.ToLower(line)
-		}
-		rule := excludeRule{base: base, negate: strings.HasPrefix(line, "!"), directory: strings.HasSuffix(line, "/")}
-		line = strings.TrimSuffix(strings.TrimPrefix(line, "!"), "/")
-		rule.rooted = strings.Contains(line, "/")
-		rule.pattern = strings.TrimPrefix(line, "/")
-		if strings.Count(rule.pattern, "**") > 1 {
-			return nil, false
-		}
-		rules = append(rules, rule)
-	}
-	return rules, true
+	return parseExcludes(rules, data, base, fold)
 }
 
 // Git's ** between slashes matches zero or more whole directories.
@@ -125,6 +104,10 @@ func localUntracked(dir string) ([]string, bool) {
 	if !ok {
 		return nil, false
 	}
+	return scanUntracked(dir, top, prefix, storage, repo)
+}
+
+func scanUntracked(dir, top, prefix string, storage *filesystem.Storage, repo *git.Repository) ([]string, bool) {
 	setting, ok := localOption(dir, "core", "ignorecase")
 	if !ok || setting != "" && setting != "true" && setting != "false" {
 		return nil, false
@@ -141,6 +124,18 @@ func localUntracked(dir string) ([]string, bool) {
 			return nil, false
 		}
 	}
+	tracked, ok := trackedNames(repo, fold)
+	if !ok {
+		return nil, false
+	}
+	scan := untrackedScan{top: top, prefix: prefix, fold: fold, tracked: tracked}
+	if !scan.walk("", rules) {
+		return nil, false
+	}
+	return scan.files, true
+}
+
+func trackedNames(repo *git.Repository, fold bool) (map[string]bool, bool) {
 	idx, err := repo.Storer.Index()
 	if err != nil {
 		return nil, false
@@ -155,69 +150,109 @@ func localUntracked(dir string) ([]string, bool) {
 		}
 		tracked[e.Name] = true
 	}
-	var files []string
-	var walk func(string, []excludeRule) bool
-	walk = func(base string, rules []excludeRule) bool {
-		parent := filepath.Join(top, filepath.FromSlash(base))
-		rules, ok := readExcludes(rules, filepath.Join(parent, ".gitignore"), base, fold)
-		if !ok {
+	return tracked, true
+}
+
+type untrackedScan struct {
+	top, prefix string
+	fold        bool
+	tracked     map[string]bool
+	files       []string
+}
+
+func (scan *untrackedScan) walk(base string, rules []excludeRule) bool {
+	top, fold := scan.top, scan.fold
+	parent := filepath.Join(top, filepath.FromSlash(base))
+	rules, ok := readExcludes(rules, filepath.Join(parent, ".gitignore"), base, fold)
+	if !ok {
+		return false
+	}
+	entries, err := os.ReadDir(parent)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if fold && !asciiPath(e.Name()) {
 			return false
 		}
-		entries, err := os.ReadDir(parent)
-		if err != nil {
-			return false
-		}
-		for _, e := range entries {
-			if fold && !asciiPath(e.Name()) {
+		if gitMarker(e.Name(), fold) {
+			if base != "" {
 				return false
 			}
-			if e.Name() == ".git" || fold && strings.EqualFold(e.Name(), ".git") {
-				if base != "" {
-					return false
-				}
-				continue
-			}
-			name := base + e.Name()
-			if !strings.HasPrefix(name, prefix) && !strings.HasPrefix(prefix, name+"/") {
-				continue
-			}
-			if tracked[name] {
-				if e.IsDir() {
-					return false
-				}
-				continue
-			}
-			ignored := false
-			for _, r := range rules {
-				if r.directory && !e.IsDir() {
-					continue
-				}
-				target := e.Name()
-				if r.rooted {
-					target = strings.TrimPrefix(name, r.base)
-				}
-				if fold {
-					target = strings.ToLower(target)
-				}
-				if excludesMatch(r.pattern, target) {
-					ignored = !r.negate
-				}
-			}
-			if ignored {
-				continue
-			}
-			if e.IsDir() {
-				if !walk(name+"/", rules) {
-					return false
-				}
-				continue
-			}
-			files = append(files, strings.TrimPrefix(name, prefix))
+			continue
 		}
+		if !scan.visit(base+e.Name(), e, rules) {
+			return false
+		}
+	}
+	return true
+}
+
+func (scan *untrackedScan) visit(name string, e os.DirEntry, rules []excludeRule) bool {
+	prefix, tracked := scan.prefix, scan.tracked
+	if !strings.HasPrefix(name, prefix) && !strings.HasPrefix(prefix, name+"/") {
 		return true
 	}
-	if !walk("", rules) {
-		return nil, false
+	if tracked[name] {
+		return !e.IsDir()
 	}
-	return files, true
+	if ignoredEntry(name, e, rules, scan.fold) {
+		return true
+	}
+	if e.IsDir() {
+		return scan.walk(name+"/", rules)
+	}
+	scan.files = append(scan.files, strings.TrimPrefix(name, prefix))
+	return true
+}
+
+func ignoredEntry(name string, e os.DirEntry, rules []excludeRule, fold bool) bool {
+	ignored := false
+	for _, r := range rules {
+		if r.directory && !e.IsDir() {
+			continue
+		}
+		target := e.Name()
+		if r.rooted {
+			target = strings.TrimPrefix(name, r.base)
+		}
+		if fold {
+			target = strings.ToLower(target)
+		}
+		if excludesMatch(r.pattern, target) {
+			ignored = !r.negate
+		}
+	}
+	return ignored
+}
+
+func parseExcludes(rules []excludeRule, data []byte, base string, fold bool) ([]excludeRule, bool) {
+	for _, line := range strings.Split(strings.TrimPrefix(string(data), "\ufeff"), "\n") {
+		line = strings.TrimRight(line, " \r")
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if len(line) > 4096 || strings.ContainsAny(line, "\\[\x00?") || strings.Contains(line, "***") {
+			return nil, false
+		}
+		if fold {
+			if !asciiPath(line) {
+				return nil, false
+			}
+			line = strings.ToLower(line)
+		}
+		rule := excludeRule{base: base, negate: strings.HasPrefix(line, "!"), directory: strings.HasSuffix(line, "/")}
+		line = strings.TrimSuffix(strings.TrimPrefix(line, "!"), "/")
+		rule.rooted = strings.Contains(line, "/")
+		rule.pattern = strings.TrimPrefix(line, "/")
+		if strings.Count(rule.pattern, "**") > 1 {
+			return nil, false
+		}
+		rules = append(rules, rule)
+	}
+	return rules, true
+}
+
+func gitMarker(name string, fold bool) bool {
+	return name == ".git" || fold && strings.EqualFold(name, ".git")
 }
