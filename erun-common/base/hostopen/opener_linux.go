@@ -2,6 +2,7 @@ package hostopen
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -44,34 +45,44 @@ func portalRequest(file, raw string) (bool, error) {
 	if err != nil {
 		return false, nil
 	}
-	defer bus.Close()
+	defer func() { _ = bus.Close() }()
+	return openPortalTarget(ctx, bus, raw, path, info)
+}
+
+func openPortalTarget(ctx context.Context, bus *dbus.Conn, raw, path string, info os.FileInfo) (bool, error) {
 	var call *dbus.Call
-	if raw != "" {
+	switch {
+	case raw != "":
 		portal := bus.Object("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop")
 		call = portal.CallWithContext(ctx, "org.freedesktop.portal.OpenURI.OpenURI", 0, "", raw, map[string]dbus.Variant{})
-	} else if info.IsDir() {
+	case info != nil && info.IsDir():
 		uri := (&url.URL{Scheme: "file", Path: path}).String()
 		manager := bus.Object("org.freedesktop.FileManager1", "/org/freedesktop/FileManager1")
 		call = manager.CallWithContext(ctx, "org.freedesktop.FileManager1.ShowFolders", 0, []string{uri}, "")
-	} else {
-		if !info.Mode().IsRegular() || !bus.SupportsUnixFDs() {
+	default:
+		if info == nil || !info.Mode().IsRegular() || !bus.SupportsUnixFDs() {
 			return false, nil
 		}
 		f, err := os.Open(path)
 		if err != nil {
 			return true, err
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		portal := bus.Object("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop")
 		call = portal.CallWithContext(ctx, "org.freedesktop.portal.OpenURI.OpenFile", 0, "", dbus.UnixFD(f.Fd()), map[string]dbus.Variant{})
 	}
+	return portalResult(call.Err)
+}
+
+func portalResult(err error) (bool, error) {
 	// Retry only when no handler received the request. A timeout or denial
 	// must not open another window or bypass desktop authorization.
-	if e, ok := call.Err.(dbus.Error); ok {
+	var e dbus.Error
+	if errors.As(err, &e) {
 		switch e.Name {
 		case "org.freedesktop.DBus.Error.ServiceUnknown", "org.freedesktop.DBus.Error.UnknownMethod", "org.freedesktop.DBus.Error.UnknownInterface", "org.freedesktop.DBus.Error.NameHasNoOwner":
 			return false, nil
 		}
 	}
-	return true, call.Err
+	return true, err
 }

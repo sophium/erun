@@ -4,7 +4,7 @@ package diskheadroom
 
 import (
 	"context"
-	"strconv"
+	"fmt"
 	"syscall"
 	"time"
 
@@ -19,7 +19,7 @@ func nativeDevice(path string) (string, bool) {
 	if syscall.Stat(path, &st) != nil {
 		return "", false
 	}
-	return strconv.FormatUint(uint64(st.Dev), 10), true
+	return fmt.Sprint(st.Dev), true
 }
 
 func nativeDiskMeasurement(path string, limit time.Duration) (DiskHeadroomMeasurement, error) {
