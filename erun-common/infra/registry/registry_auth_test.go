@@ -206,3 +206,16 @@ func TestDockerKeychainDoesNotLaunchUtility(t *testing.T) {
 		t.Fatalf("native lookup: %q, %v", got, err)
 	}
 }
+
+func TestDockerKeychainInteractionStopsRetries(t *testing.T) {
+	useDockerConfigDir(t, writeDockerConfig(t, fmt.Sprintf(`{"credsStore":"osxkeychain","auths":{"registry.example":{"auth":"%s"}}}`, b64Auth("fallback:token"))))
+	useCredentialHelperPaths(t, func(string) []string {
+		return []string{"/one/docker-credential-osxkeychain", "/two/docker-credential-osxkeychain"}
+	})
+	calls := 0
+	useCredentialHelper(t, func(string, string) ([]byte, error) { calls++; return nil, errCredentialInteraction })
+	auth, ok := resolveRegistryBasicAuth("registry.example")
+	if calls != 1 || !ok || auth.Username != "fallback" {
+		t.Fatalf("calls=%d fallback=%v", calls, ok)
+	}
+}

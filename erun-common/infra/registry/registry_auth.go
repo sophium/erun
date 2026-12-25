@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,6 +22,8 @@ type RegistryBasicAuth struct {
 	Username string
 	Secret   string
 }
+
+var errCredentialInteraction = errors.New("credential requires user interaction")
 
 // Test seams.
 var (
@@ -138,6 +141,9 @@ func credentialFromHelper(helper, host string) (RegistryBasicAuth, bool) {
 	for _, bin := range dockerCredentialHelperPaths(helper) {
 		for _, server := range hostLookupKeys(host) {
 			out, err := runDockerCredentialHelper(bin, server)
+			if errors.Is(err, errCredentialInteraction) {
+				return RegistryBasicAuth{}, false
+			}
 			if err != nil {
 				continue
 			}
