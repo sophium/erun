@@ -206,3 +206,29 @@ func TestDockerKeychainDoesNotLaunchUtility(t *testing.T) {
 		t.Fatalf("native lookup: %q, %v", got, err)
 	}
 }
+
+func TestDockerKeychainInteractionStopsRetries(t *testing.T) {
+	t.Setenv("ERUN_DOCKER_CREDENTIAL_OSXKEYCHAIN_BIN", "")
+	useDockerConfigDir(t, writeDockerConfig(t, fmt.Sprintf(`{"credsStore":"osxkeychain","auths":{"registry.example":{"auth":"%s"}}}`, b64Auth("fallback:token"))))
+	useCredentialHelperPaths(t, func(string) []string {
+		return []string{"/one/docker-credential-osxkeychain", "/two/docker-credential-osxkeychain"}
+	})
+	calls := 0
+	useCredentialHelper(t, func(string, string) ([]byte, error) {
+		calls++
+		return []byte(`{"Username":"explicit","Secret":"example"}`), nil
+	})
+	check := func(desktop bool, username string, wantCalls int) {
+		t.Helper()
+		auth, ok := registryAuthForProcess("registry.example", desktop)
+		if !ok || auth.Username != username || calls != wantCalls {
+			t.Fatalf("desktop=%v calls=%d want=%d matched=%v", desktop, calls, wantCalls, ok && auth.Username == username)
+		}
+	}
+	for range 3 {
+		check(true, "fallback", 0)
+	}
+	check(false, "explicit", 1)
+	t.Setenv("ERUN_DOCKER_CREDENTIAL_OSXKEYCHAIN_BIN", "/selected")
+	check(true, "explicit", 2)
+}
