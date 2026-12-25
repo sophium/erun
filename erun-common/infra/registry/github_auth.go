@@ -17,6 +17,10 @@ var readGitHubCredential func(string) string
 // with an empty token means there is no configured account. An explicit
 // wrapper, unreadable config or keyring-backed account needs the provider.
 func GitHubToken(owner string) (token string, handled bool) {
+	return githubTokenForProcess(owner, core.DesktopPolicyEnabled())
+}
+
+func githubTokenForProcess(owner string, desktop bool) (token string, handled bool) {
 	if core.HasBinaryOverride("gh") {
 		return "", false
 	}
@@ -35,6 +39,11 @@ func GitHubToken(owner string) (token string, handled bool) {
 		return "", errors.Is(err, os.ErrNotExist)
 	}
 	token, handled = githubAccountToken(data, owner)
+	// Even a no-interaction query can display the login Keychain ACL
+	// dialog. Desktop discovery must never read the protected item.
+	if desktop {
+		return token, true
+	}
 	if handled || readGitHubCredential == nil {
 		return token, handled
 	}
