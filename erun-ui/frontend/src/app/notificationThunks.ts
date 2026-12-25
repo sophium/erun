@@ -1,6 +1,6 @@
 import type { UISelection } from '@/types';
 
-import { ClipboardSetText } from '../../wailsjs/runtime/runtime';
+import { ClipboardSetText } from './desktopClipboard';
 import { readError } from './errors';
 import type { NotificationFilter } from './notificationCenter';
 import { openSelection } from './sessionThunks';

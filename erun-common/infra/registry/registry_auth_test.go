@@ -195,3 +195,14 @@ func TestResolveGHCRBasicAuthPrefersDockerOverEnvToken(t *testing.T) {
 		t.Fatalf("got %+v ok=%v, want docker credential", auth, ok)
 	}
 }
+
+func TestDockerKeychainDoesNotLaunchUtility(t *testing.T) {
+	old := readNativeDockerCredential
+	defer func() { readNativeDockerCredential = old }()
+	t.Setenv("ERUN_DOCKER_CREDENTIAL_OSXKEYCHAIN_BIN", "")
+	readNativeDockerCredential = func(server string) ([]byte, error) { return []byte(server), nil }
+	got, err := execDockerCredentialHelper("/missing/docker-credential-osxkeychain", "registry.example")
+	if err != nil || string(got) != "registry.example" {
+		t.Fatalf("native lookup: %q, %v", got, err)
+	}
+}

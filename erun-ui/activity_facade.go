@@ -91,6 +91,7 @@ func (a *App) newActivityService() *activitysvc.Service {
 		Emit:            a.emit,
 		Sessions:        activitySessions{a: a},
 		AppSessionEnv:   appSessionEnvVar + "=1",
+		RunNativeDeploy: a.runNativeDeploy,
 		RunPin: func(ctx context.Context, selection uimodel.Selection, target string, preview, revert bool) (model.PinPlan, error) {
 			result, err := resolve.ResolveOpen(a.deps.store, model.OpenParams{Tenant: selection.Tenant, Environment: selection.Environment})
 			if err != nil {

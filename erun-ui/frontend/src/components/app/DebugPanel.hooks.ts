@@ -1,6 +1,6 @@
 import * as React from 'react';
 
-import { ClipboardSetText } from '../../../wailsjs/runtime/runtime';
+import { ClipboardSetText } from '../../app/desktopClipboard';
 
 export function useStickToBottom(content: string): {
   outputRef: React.RefObject<HTMLDivElement | null>;

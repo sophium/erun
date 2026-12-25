@@ -67,19 +67,19 @@ func CommandContext(ctx context.Context, name string, args ...string) *exec.Cmd 
 
 func newExecCommandContext(ctx context.Context, name string, args ...string) *exec.Cmd {
 	if strings.ContainsAny(name, "/\\") {
-		return exec.CommandContext(ctx, name, args...)
+		return checkDesktopUtility(exec.CommandContext(ctx, name, args...), name, args)
 	}
 	base := strings.TrimSuffix(name, ".exe")
 	envName := "ERUN_" + strings.ToUpper(strings.ReplaceAll(base, "-", "_")) + "_BIN"
 	if override := strings.TrimSpace(os.Getenv(envName)); override != "" {
 		return exec.CommandContext(ctx, override, args...)
 	}
-	return exec.CommandContext(ctx, name, args...)
+	return checkDesktopUtility(exec.CommandContext(ctx, name, args...), name, args)
 }
 
 func NewExecCommand(name string, args ...string) *exec.Cmd {
 	if strings.ContainsAny(name, "/\\") {
-		return exec.Command(name, args...)
+		return checkDesktopUtility(exec.Command(name, args...), name, args)
 	}
 	// Strip .exe so erun-app.exe resolves to the same ERUN_ERUN_APP_BIN override.
 	base := strings.TrimSuffix(name, ".exe")
@@ -87,7 +87,7 @@ func NewExecCommand(name string, args ...string) *exec.Cmd {
 	if override := strings.TrimSpace(os.Getenv(envName)); override != "" {
 		return exec.Command(override, args...)
 	}
-	return exec.Command(name, args...)
+	return checkDesktopUtility(exec.Command(name, args...), name, args)
 }
 
 type RawCommandRunnerFunc func(dir, name string, args []string, stdin io.Reader, stdout, stderr io.Writer) error

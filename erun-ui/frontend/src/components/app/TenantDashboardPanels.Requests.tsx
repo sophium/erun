@@ -29,7 +29,7 @@ import {
   type UITenantDashboard,
 } from '@/types';
 
-import { ClipboardSetText } from '../../../wailsjs/runtime/runtime';
+import { ClipboardSetText } from '../../app/desktopClipboard';
 import { InlineAlert, PermissionNotice } from './InlineAlert';
 import {
   DataCell,

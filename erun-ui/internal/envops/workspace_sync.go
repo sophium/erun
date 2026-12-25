@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sophium/erun/erun-ui/internal/commandtrace"
+
 	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/config/localports"
 	"github.com/sophium/erun/erun-common/base/model"
@@ -153,6 +155,8 @@ func (s *Service) stopWorkspaceSyncForKey(key string) {
 }
 
 func (s *Service) runWorkspaceSyncLoop(ctx context.Context, key string, selection uimodel.Selection, result config.OpenResult, localPath string) {
+	ctx, release := workspace.WithSyncTransport(workspace.WithMirrorTrace(ctx, commandtrace.Command))
+	defer release()
 	params := workspace.WorkspaceSyncParams{
 		HostAlias:  sshconn.SSHConnectionInfoForResult(result).HostAlias,
 		RemotePath: sshconn.SSHConnectionInfoForResult(result).WorkspacePath,

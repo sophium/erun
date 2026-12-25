@@ -220,6 +220,7 @@ func stubWorkspaceSyncSSH(t *testing.T, index, missing []string) {
 	if err := os.WriteFile(filepath.Join(stubDir, name), body, 0o755); err != nil {
 		t.Fatalf("write ssh stub: %v", err)
 	}
+	t.Setenv("ERUN_SSH_BIN", filepath.Join(stubDir, name))
 	t.Setenv("PATH", stubDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv(workspaceSyncSSHStubEnv, "1")
 	t.Setenv(workspaceSyncStubIndexEnv, strings.Join(index, ","))

@@ -10,7 +10,8 @@ import {
 import { useDiagnosticsReportAssembly } from '@/app/diagnosticsReportAssembly';
 import type { DiagnosticsContext } from '@/app/selectors';
 
-import { BrowserOpenURL, ClipboardSetText } from '../../../wailsjs/runtime/runtime';
+import { BrowserOpenURL } from '../../../wailsjs/runtime/runtime';
+import { ClipboardSetText } from '../../app/desktopClipboard';
 
 // Both report actions share useDiagnosticsReportAssembly so their evidence matches.
 

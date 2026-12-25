@@ -50,6 +50,9 @@ func ensureMCPPortForward(ctx core.Context, result config.OpenResult) (int, erro
 		return localPort, nil
 	}
 	args := kubectlMCPPortForwardArgs(result, localPort)
+	if handled, err := EnsureDesktopListener(ctx, args, localPort, CanReachLocalMCPEndpoint); handled {
+		return localPort, err
+	}
 	SweepDeadPortForwardsMatching(ctx, "mcp", args, localPort)
 	if CanConnectLocalPort(localPort) {
 		adopted, err := adoptForeignMCPPortForward(ctx, statePath, expectedState, args, localPort)

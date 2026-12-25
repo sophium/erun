@@ -1,9 +1,13 @@
 package activity
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/sophium/erun/erun-common/base/model"
+	"github.com/sophium/erun/erun-ui/internal/uimodel"
 
 	"github.com/sophium/erun/erun-common/base/config"
 )
@@ -95,5 +99,24 @@ func TestParseBuildResultVersion(t *testing.T) {
 				t.Fatalf("parseBuildResultVersion(%q) = %q, want %q", tc.stdout, got, tc.want)
 			}
 		})
+	}
+}
+
+func TestDesktopDeployDoesNotResolveExecutable(t *testing.T) {
+	t.Setenv("ERUN_APP_CLI", "")
+	s := &Service{}
+	s.d.AppendMCPAuthPublicKeyFlag = func(args []string) []string { return append(args, "--mcp-auth-public-key", "test.pub") }
+	s.d.RuntimeImageOverride = func(uimodel.Selection) string { return "example/image" }
+	called := false
+	s.d.RunNativeDeploy = func(ctx context.Context, target model.DeployTarget, local bool, onLine func(string)) error {
+		called = true
+		if local || target.MCPAuthPublicKeyPath != "test.pub" || target.VersionOverride != "1.2.3" || target.RuntimeImageOverride != "example/image" || !target.Force {
+			t.Fatalf("target %#v", target)
+		}
+		return nil
+	}
+	err := s.RunDeployOrchestration(t.Context(), uimodel.Selection{Tenant: "test", Environment: "dev", Version: "1.2.3"}, config.OpenResult{EnvConfig: config.EnvConfig{Type: config.EnvironmentTypeRemoteAgent}}, true)
+	if err != nil || !called {
+		t.Fatalf("native deploy %v, %v", called, err)
 	}
 }

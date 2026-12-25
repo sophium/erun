@@ -30,6 +30,9 @@ func CaptureGHCommand(args ...string) (string, error) {
 			return githubLogin(token)
 		}
 	}
+	if !core.HasBinaryOverride("gh") {
+		return "", fmt.Errorf("cannot resolve GitHub credentials in process, configure GH_TOKEN or set ERUN_GH_BIN for a custom client")
+	}
 	cmd := core.Command("gh", args...)
 	output, err := cmd.Output()
 	if err != nil {

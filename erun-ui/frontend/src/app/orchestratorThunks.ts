@@ -12,8 +12,9 @@ import {
   StopOrchestrator,
   UpdateOrchestrator,
 } from '../../wailsjs/go/main/App';
-import { BrowserOpenURL, ClipboardSetText } from '../../wailsjs/runtime/runtime';
+import { BrowserOpenURL } from '../../wailsjs/runtime/runtime';
 import { stateApi } from './api/stateApi';
+import { ClipboardSetText } from './desktopClipboard';
 import { buildDiagnosticsIssueURL, diagnosticsIssueBody } from './diagnosticsIssue';
 import { readError } from './errors';
 import type { IDEKind, OrchestratorGuidanceLayer } from './model';

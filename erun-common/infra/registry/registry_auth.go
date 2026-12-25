@@ -24,6 +24,7 @@ type RegistryBasicAuth struct {
 
 // Test seams.
 var (
+	readNativeDockerCredential  func(string) ([]byte, error)
 	DockerConfigDir             = defaultDockerConfigDir
 	dockerCredentialHelperPaths = defaultDockerCredentialHelperPaths
 	runDockerCredentialHelper   = execDockerCredentialHelper
@@ -196,6 +197,12 @@ func hostLookupKeys(host string) []string {
 }
 
 func execDockerCredentialHelper(binaryPath, serverURL string) ([]byte, error) {
+	if filepath.Base(binaryPath) == "docker-credential-osxkeychain" && !core.HasBinaryOverride("docker-credential-osxkeychain") && readNativeDockerCredential != nil {
+		return readNativeDockerCredential(serverURL)
+	}
+	if filepath.Base(binaryPath) == "docker-credential-osxkeychain" && core.HasBinaryOverride("docker-credential-osxkeychain") {
+		binaryPath = "docker-credential-osxkeychain"
+	}
 	cmd := core.Command(binaryPath, "get")
 	cmd.Stdin = strings.NewReader(serverURL)
 	return cmd.Output()

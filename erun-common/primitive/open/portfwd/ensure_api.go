@@ -59,6 +59,9 @@ func ensureAPIPortForward(ctx core.Context, result config.OpenResult) (int, erro
 		return localPort, nil
 	}
 	args := kubectlAPIPortForwardArgs(result, localPort)
+	if handled, err := EnsureDesktopListener(ctx, args, localPort, canReachLocalAPIEndpoint); handled {
+		return localPort, err
+	}
 	SweepDeadPortForwardsMatching(ctx, "api", args, localPort)
 	if CanConnectLocalPort(localPort) {
 		adopted, err := adoptForeignAPIPortForward(ctx, statePath, expectedState, args, localPort)

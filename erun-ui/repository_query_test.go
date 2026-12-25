@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/google/go-github/v74/github"
@@ -76,5 +77,14 @@ func checkDesktopGitHub(t *testing.T, dir string) {
 		if !handled || got != tt.want || (err != nil) != tt.denied {
 			t.Errorf("%v = %q handled %t error %v", tt.args, got, handled, err)
 		}
+	}
+}
+
+func TestUnknownRepositoryNeverInvokesGit(t *testing.T) {
+	t.Setenv("ERUN_GIT_BIN", "")
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	if _, err := execWorkingIssueCommand(t.Context(), dir, "git", "rev-parse", "--abbrev-ref", "HEAD"); err == nil || !strings.Contains(err.Error(), "ERUN_GIT_BIN") {
+		t.Fatalf("unexpected fallback %v", err)
 	}
 }

@@ -1,12 +1,7 @@
 import type { IDisposable, Terminal } from '@xterm/xterm';
 
 import { SendSessionInput } from '../../wailsjs/go/main/App';
-import {
-  ClipboardGetText,
-  ClipboardSetText,
-  OnFileDrop,
-  OnFileDropOff,
-} from '../../wailsjs/runtime/runtime';
+import { OnFileDrop, OnFileDropOff } from '../../wailsjs/runtime/runtime';
 import { sessionApi } from './api/sessionApi';
 import {
   classifyTerminalClipboardKey,
@@ -22,6 +17,7 @@ import {
   shellEscapeHostPath,
   terminalCopyOutcome,
 } from './clipboard';
+import { ClipboardGetText, ClipboardSetText } from './desktopClipboard';
 import { readError } from './errors';
 import { showTerminalError } from './notificationThunks';
 import { store } from './store';
