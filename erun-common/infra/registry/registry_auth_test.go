@@ -218,17 +218,17 @@ func TestDockerKeychainInteractionStopsRetries(t *testing.T) {
 		calls++
 		return []byte(`{"Username":"explicit","Secret":"example"}`), nil
 	})
-	for i := 0; i < 3; i++ {
-		auth, ok := registryAuthForProcess("registry.example", true)
-		if calls != 0 || !ok || auth.Username != "fallback" {
-			t.Fatalf("calls=%d fallback=%v", calls, ok)
+	check := func(desktop bool, username string, wantCalls int) {
+		t.Helper()
+		auth, ok := registryAuthForProcess("registry.example", desktop)
+		if !ok || auth.Username != username || calls != wantCalls {
+			t.Fatalf("desktop=%v calls=%d want=%d matched=%v", desktop, calls, wantCalls, ok && auth.Username == username)
 		}
 	}
-	if auth, ok := registryAuthForProcess("registry.example", false); !ok || auth.Username != "explicit" || calls != 1 {
-		t.Fatal("CLI lost configured helper")
+	for range 3 {
+		check(true, "fallback", 0)
 	}
+	check(false, "explicit", 1)
 	t.Setenv("ERUN_DOCKER_CREDENTIAL_OSXKEYCHAIN_BIN", "/selected")
-	if auth, ok := registryAuthForProcess("registry.example", true); !ok || auth.Username != "explicit" || calls != 2 {
-		t.Fatal("desktop ignored explicit override")
-	}
+	check(true, "explicit", 2)
 }
