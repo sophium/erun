@@ -37,7 +37,7 @@ import {
 } from '@/components/app/ActivityQueueDrawer.helpers';
 import { InlineAlert } from '@/components/app/InlineAlert';
 
-import { ClipboardSetText } from '../../../wailsjs/runtime/runtime';
+import { ClipboardSetText } from '../../app/desktopClipboard';
 
 export interface ActivityCardProps {
   entry: ActivityQueueEntry;

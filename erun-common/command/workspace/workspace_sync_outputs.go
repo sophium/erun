@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 
 	"github.com/sophium/erun/erun-common/base/core"
@@ -73,10 +72,7 @@ func remoteOutputsFileHashes(ctx context.Context, hostAlias, outputsRemote strin
 		return nil
 	}
 	script := fmt.Sprintf("cd %s && xargs -0 -r sha256sum --zero", core.ShellQuote(outputsRemote))
-	cmd := core.CommandContext(ctx, "ssh", workspaceSyncSSHArgs(hostAlias, script)...)
-	core.HideConsoleWindow(cmd)
-	cmd.Stdin = bytes.NewReader(encodeWorkspaceSyncPathList(paths))
-	output, err := cmd.Output()
+	output, err := mirrorOutput(ctx, hostAlias, script, encodeWorkspaceSyncPathList(paths))
 	if err != nil {
 		return nil
 	}
@@ -146,11 +142,13 @@ const remoteOutputsDirAbsentExitCode = 42
 // never mistakes failure for empty. A missing dir is no paths and no error.
 func remoteOutputsFiles(ctx context.Context, hostAlias, outputsRemote string) ([]string, error) {
 	script := fmt.Sprintf("cd %s 2>/dev/null || exit %d; find . -type f -printf '%%P\\0'", core.ShellQuote(outputsRemote), remoteOutputsDirAbsentExitCode)
-	cmd := core.CommandContext(ctx, "ssh", workspaceSyncSSHArgs(hostAlias, script)...)
-	core.HideConsoleWindow(cmd)
-	output, err := cmd.Output()
+	output, err := mirrorOutput(ctx, hostAlias, script, nil)
 	if err != nil {
-		var exitErr *exec.ExitError
+		var nativeExit interface{ ExitStatus() int }
+		if errors.As(err, &nativeExit) && nativeExit.ExitStatus() == remoteOutputsDirAbsentExitCode {
+			return nil, nil
+		}
+		var exitErr interface{ ExitCode() int }
 		if errors.As(err, &exitErr) && exitErr.ExitCode() == remoteOutputsDirAbsentExitCode {
 			return nil, nil
 		}

@@ -53,6 +53,8 @@ vendors:
     in: ["helm.sh/helm/v3", "helm.sh/helm/v3/**"]
   k8s-io-kubectl:
     in: ["k8s.io/kubectl", "k8s.io/kubectl/**"]
+  docker-native-keychain:
+    in: ["github.com/docker/docker-credential-helpers/osxkeychain"]
   github-com-docker-cli:
     in: ["github.com/docker/cli", "github.com/docker/cli/**"]
   github-com-spf13-cobra:
@@ -962,7 +964,10 @@ deps:
       - primitive-shared-opentarget
       - primitive-shared-projectseam
   command-workspace:
+    canUse:
+      - golang-org-x-crypto-ssh
     mayDependOn:
+      - base-config-sshconfig
       - base-config
       - base-core
       - base-model
@@ -1255,6 +1260,8 @@ deps:
       - base-model
       - infra-kube
     canUse:
+      - docker-native-keychain
+      - cgo
       - gopkg-in-yaml-v3
       - github-com-google-go-github-v74-github
       - github-com-spf13-pflag

@@ -38,7 +38,7 @@ import type { AppNotification, AppNotificationKind } from '@/app/state';
 import { openTenantDashboard } from '@/app/tenantDialogThunks';
 import { buildTitlebarFailureReport } from '@/app/titlebarFailureReport';
 
-import { ClipboardSetText } from '../../../wailsjs/runtime/runtime';
+import { ClipboardSetText } from '../../app/desktopClipboard';
 
 interface TitlebarMessageCenterDialogProps {
   initialFilter: AppNotificationKind | 'all' | null;

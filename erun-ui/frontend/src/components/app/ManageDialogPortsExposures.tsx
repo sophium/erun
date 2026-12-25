@@ -32,7 +32,8 @@ import { InlineAlert } from '@/components/app/InlineAlert';
 import { TextField } from '@/components/app/ManageDialog.fields';
 import { ExposeServicePicker } from '@/components/app/ManageDialogPortsServicePicker';
 
-import { BrowserOpenURL, ClipboardSetText } from '../../../wailsjs/runtime/runtime';
+import { BrowserOpenURL } from '../../../wailsjs/runtime/runtime';
+import { ClipboardSetText } from '../../app/desktopClipboard';
 
 type ManageDialog = AppState['manageDialog'];
 

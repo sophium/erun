@@ -78,6 +78,16 @@ func RunForward(ctx context.Context, args []string) error {
 }
 
 func runForwardSession(ctx context.Context, spec kubectlPortForwardArgv, local, remote int) error {
+	session, err := openForwardSession(ctx, spec, local, remote)
+	if err != nil {
+		return err
+	}
+	defer session.Stop()
+	_, _ = fmt.Fprintf(os.Stdout, "Forwarding from 127.0.0.1:%d -> %d\n", local, remote)
+	return <-session.Done
+}
+
+func openForwardSession(ctx context.Context, spec kubectlPortForwardArgv, local, remote int) (*kube.LibraryPortForwardSession, error) {
 	kind, name, _ := strings.Cut(spec.Target, "/")
 	var session *kube.LibraryPortForwardSession
 	var err error
@@ -87,12 +97,7 @@ func runForwardSession(ctx context.Context, spec kubectlPortForwardArgv, local, 
 	case "deployment":
 		session, err = kube.LibraryStartDeploymentPortForward(ctx, spec.Context, spec.Namespace, name, local, remote)
 	default:
-		return fmt.Errorf("invalid forward target")
+		return nil, fmt.Errorf("invalid forward target")
 	}
-	if err != nil {
-		return err
-	}
-	defer session.Stop()
-	_, _ = fmt.Fprintf(os.Stdout, "Forwarding from 127.0.0.1:%d -> %d\n", local, remote)
-	return <-session.Done
+	return session, err
 }

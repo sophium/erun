@@ -21,10 +21,24 @@ import (
 // RunDeployOrchestration composes build/push/deploy primitives (the desktop may not use
 // `build --deploy`, per erun-ui/AGENTS.md), threading the minted version so what deploys is what was built.
 func (s *Service) RunDeployOrchestration(ctx context.Context, selection uimodel.Selection, result config.OpenResult, force bool) error {
-	cli := s.d.ResolveCLIPath()
-	dir := s.d.StartDir(result.RepoPath)
 	onLine := s.TraceLineHandler(selection, KindLocal)
 
+	if os.Getenv("ERUN_APP_CLI") == "" {
+		if s.d.RunNativeDeploy == nil {
+			return errors.New("desktop deploy service unavailable")
+		}
+		local := result.EnvConfig.ResolvedType() == config.EnvironmentTypeLocalAgent
+		target := model.DeployTarget{Tenant: selection.Tenant, Environment: selection.Environment, Force: force, VersionOverride: strings.TrimSpace(selection.Version), Components: append([]string(nil), selection.Components...), RepoPath: result.RepoPath}
+		if !local {
+			target.RuntimeImageOverride = s.d.RuntimeImageOverride(selection)
+		}
+		if flags := s.d.AppendMCPAuthPublicKeyFlag(nil); len(flags) == 2 {
+			target.MCPAuthPublicKeyPath = flags[1]
+		}
+		return s.d.RunNativeDeploy(ctx, target, local, onLine)
+	}
+	cli := s.d.ResolveCLIPath()
+	dir := s.d.StartDir(result.RepoPath)
 	if result.EnvConfig.ResolvedType() == config.EnvironmentTypeLocalAgent {
 		return s.runBuildPushDeployOrchestration(ctx, cli, dir, onLine, selection, force)
 	}

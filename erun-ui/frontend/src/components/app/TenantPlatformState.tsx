@@ -45,7 +45,7 @@ import {
   type UITenantDashboard,
 } from '@/types';
 
-import { ClipboardSetText } from '../../../wailsjs/runtime/runtime';
+import { ClipboardSetText } from '../../app/desktopClipboard';
 import { InlineAlert } from './InlineAlert';
 import { SignInAction } from './PlatformSignInAlert';
 import { RequestInvitationDialog } from './RequestInvitationDialog';

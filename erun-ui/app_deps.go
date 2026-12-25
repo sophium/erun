@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strings"
 
@@ -355,6 +356,9 @@ func execWorkingIssueCommand(ctx context.Context, dir, name string, args ...stri
 	commandtrace.InDirectory(dir, name, args...)
 	if output, handled, err := desktopRepositoryQuery(ctx, dir, name, args); handled {
 		return strings.TrimSpace(output), err
+	}
+	if (name == "git" || name == "gh") && !core.HasBinaryOverride(name) {
+		return "", fmt.Errorf("cannot resolve repository query in process, check the repository and GitHub credentials or set ERUN_%s_BIN for a custom client", strings.ToUpper(name))
 	}
 	cmd := core.CommandContext(ctx, name, args...)
 	core.HideConsoleWindow(cmd)

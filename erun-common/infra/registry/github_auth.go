@@ -11,6 +11,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+var readGitHubCredential func(string) string
+
 // GitHubToken resolves github.com credentials without executing gh. Handled
 // with an empty token means there is no configured account. An explicit
 // wrapper, unreadable config or keyring-backed account needs the provider.
@@ -32,7 +34,39 @@ func GitHubToken(owner string) (token string, handled bool) {
 	if err != nil {
 		return "", errors.Is(err, os.ErrNotExist)
 	}
-	return githubAccountToken(data, owner)
+	token, handled = githubAccountToken(data, owner)
+	if handled || readGitHubCredential == nil {
+		return token, handled
+	}
+	return nativeAccountToken(data, owner)
+}
+
+func nativeAccountToken(data []byte, owner string) (token string, handled bool) {
+	var hosts map[string]struct {
+		User  string
+		Users map[string]any
+	}
+	if yaml.Unmarshal(data, &hosts) != nil {
+		return "", false
+	}
+	h := hosts["github.com"]
+	if owner == "" {
+		owner = h.User
+	}
+	for name := range h.Users {
+		if strings.EqualFold(name, owner) {
+			owner = name
+			break
+		}
+	}
+	if owner == "" {
+		return "", false
+	}
+	token = readGitHubCredential(owner)
+	if token == "" && strings.EqualFold(owner, h.User) {
+		token = readGitHubCredential("")
+	}
+	return token, token != ""
 }
 
 func githubAccountToken(data []byte, owner string) (token string, handled bool) {

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/sophium/erun/erun-common/base/core"
+
 	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/config/projectroot"
 	"github.com/sophium/erun/erun-common/primitive/open/portfwd"
@@ -42,6 +44,8 @@ Flags:
                       startup.
 `
 
+var clipboardBindings []interface{}
+
 func main() {
 	// Must run first: help and unknown flags must have no side effects at all.
 	parsed := parseHeadlessFlags(os.Args[1:])
@@ -54,8 +58,12 @@ func main() {
 		_, _ = fmt.Fprint(os.Stderr, cliUsage)
 		os.Exit(1)
 	}
+	core.EnableDesktopPolicy()
 	portfwd.ConfigureDesktopHelper(terminal.ResolveCLIExecutable)
-	if !launch(parsed) {
+	portfwd.EnableDesktopListeners()
+	ok := launch(parsed)
+	portfwd.CloseDesktopListeners()
+	if !ok {
 		os.Exit(1)
 	}
 }
@@ -227,9 +235,7 @@ func runWails(app *App) {
 			EnableFileDrop:     true,
 			DisableWebViewDrop: true,
 		},
-		Bind: []interface{}{
-			app,
-		},
+		Bind: append([]interface{}{app}, clipboardBindings...),
 	})
 	if err != nil {
 		log.Fatal(err)
@@ -279,7 +285,7 @@ func runHeadless(app *App, port int) error {
 	case <-signals:
 		log.Printf("erun-app headless: shutting down")
 		cancel()
-		<-errCh
+		listenErr = <-errCh
 	case listenErr = <-errCh:
 		cancel()
 	}

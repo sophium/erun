@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -38,6 +39,8 @@ func validateWorkspaceSyncParams(params *WorkspaceSyncParams) error {
 }
 
 func SyncWorkspaceOnce(ctx context.Context, params WorkspaceSyncParams) (model.WorkspaceSyncResult, error) {
+	ctx, release := WithSyncTransport(ctx)
+	defer release()
 	if err := validateWorkspaceSyncParams(&params); err != nil {
 		return model.WorkspaceSyncResult{}, err
 	}
@@ -134,9 +137,7 @@ func WorkspaceSyncSSHReady(ctx context.Context, hostAlias string) error {
 	if hostAlias == "" {
 		return fmt.Errorf("ssh host alias is required")
 	}
-	cmd := core.CommandContext(ctx, "ssh", workspaceSyncSSHArgs(hostAlias, "true")...)
-	core.HideConsoleWindow(cmd)
-	output, err := cmd.CombinedOutput()
+	output, err := mirrorOutput(ctx, hostAlias, "true", nil)
 	if err != nil {
 		return fmt.Errorf("ssh workspace is not ready: %w: %s", err, strings.TrimSpace(string(output)))
 	}
@@ -162,9 +163,7 @@ var errRemoteNotGitRepo = errors.New("remote workspace is not a git repository")
 
 func remoteWorkspaceGitVisibleFiles(ctx context.Context, hostAlias, remotePath string) ([]string, error) {
 	script := fmt.Sprintf("cd %s && git ls-files -coz --exclude-standard", core.ShellQuote(remotePath))
-	cmd := core.CommandContext(ctx, "ssh", workspaceSyncSSHArgs(hostAlias, script)...)
-	core.HideConsoleWindow(cmd)
-	output, err := cmd.CombinedOutput()
+	output, err := mirrorOutput(ctx, hostAlias, script, nil)
 	if err != nil {
 		detail := strings.TrimSpace(string(output))
 		if strings.Contains(detail, "not a git repository") {
@@ -182,9 +181,7 @@ func remoteWorkspaceGitVisibleFiles(ctx context.Context, hostAlias, remotePath s
 // false means the listing failed.
 func remoteWorkspaceMissingFiles(ctx context.Context, hostAlias, remotePath string) (map[string]struct{}, bool) {
 	script := fmt.Sprintf("cd %s && git ls-files -dz", core.ShellQuote(remotePath))
-	cmd := core.CommandContext(ctx, "ssh", workspaceSyncSSHArgs(hostAlias, script)...)
-	core.HideConsoleWindow(cmd)
-	output, err := cmd.Output()
+	output, err := mirrorOutput(ctx, hostAlias, script, nil)
 	if err != nil {
 		return nil, false
 	}
@@ -194,9 +191,7 @@ func remoteWorkspaceMissingFiles(ctx context.Context, hostAlias, remotePath stri
 // remoteWorkspaceSymlinkSet returns tracked symlink paths; nil on failure.
 func remoteWorkspaceSymlinkSet(ctx context.Context, hostAlias, remotePath string) map[string]struct{} {
 	script := fmt.Sprintf("cd %s && git ls-files -sz --exclude-standard", core.ShellQuote(remotePath))
-	cmd := core.CommandContext(ctx, "ssh", workspaceSyncSSHArgs(hostAlias, script)...)
-	core.HideConsoleWindow(cmd)
-	output, err := cmd.Output()
+	output, err := mirrorOutput(ctx, hostAlias, script, nil)
 	if err != nil {
 		return nil
 	}
@@ -273,9 +268,7 @@ func localWorkspaceSourceFileMeta(root string) (map[string]workspaceFileMeta, er
 // remoteWorkspaceFileMeta is best-effort: a path with no fingerprint is simply fetched.
 func remoteWorkspaceFileMeta(ctx context.Context, hostAlias, remotePath string) map[string]workspaceFileMeta {
 	script := fmt.Sprintf("cd %s && git ls-files -coz --exclude-standard | xargs -0 -r stat -c '%%s %%Y %%n'", core.ShellQuote(remotePath))
-	cmd := core.CommandContext(ctx, "ssh", workspaceSyncSSHArgs(hostAlias, script)...)
-	core.HideConsoleWindow(cmd)
-	output, err := cmd.Output()
+	output, err := mirrorOutput(ctx, hostAlias, script, nil)
 	if err != nil {
 		return nil
 	}
@@ -402,19 +395,16 @@ func publishStagedWorkspaceFiles(staging, localPath string) error {
 
 func streamRemoteWorkspaceArchive(ctx context.Context, hostAlias, remotePath, destination string, paths []string) error {
 	script := fmt.Sprintf("cd %s && tar --null --ignore-failed-read -T - -cf -", core.ShellQuote(remotePath))
-	sshCmd := core.CommandContext(ctx, "ssh", workspaceSyncSSHArgs(hostAlias, script)...)
-	core.HideConsoleWindow(sshCmd)
-	sshCmd.Stdin = bytes.NewReader(encodeWorkspaceSyncPathList(paths))
-	sshStdout, err := sshCmd.StdoutPipe()
-	if err != nil {
-		return err
-	}
+	sshStdout, writer := io.Pipe()
 	var sshStderr bytes.Buffer
-	sshCmd.Stderr = &sshStderr
-
-	if err := sshCmd.Start(); err != nil {
-		return fmt.Errorf("start remote archive: %w", err)
-	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		err := runMirror(ctx, hostAlias, script, bytes.NewReader(encodeWorkspaceSyncPathList(paths)), writer, &sshStderr)
+		_ = writer.CloseWithError(err)
+		done <- err
+	}()
 	args := []string{"-xf", "-", "-C", destination}
 	log.Printf("trace: %s", core.FormatShellCommand("", "tar", args...))
 	var tarErr error
@@ -430,10 +420,12 @@ func streamRemoteWorkspaceArchive(ctx context.Context, hostAlias, remotePath, de
 		tarErr = unpackWorkspaceArchive(sshStdout, destination)
 	}
 	if tarErr != nil {
-		_ = sshStdout.Close()
-		_ = sshCmd.Process.Kill()
+		cancel()
+	} else {
+		_, tarErr = io.Copy(io.Discard, sshStdout)
 	}
-	sshErr := sshCmd.Wait()
+	_ = sshStdout.Close()
+	sshErr := <-done
 	if sshErr != nil && (tarErr == nil || sshStderr.Len() > 0) {
 		return fmt.Errorf("create remote archive: %w: %s", sshErr, strings.TrimSpace(sshStderr.String()))
 	}

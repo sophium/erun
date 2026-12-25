@@ -7,6 +7,9 @@ import (
 )
 
 func TestGitHubTokenWithoutCLI(t *testing.T) {
+	old := readGitHubCredential
+	defer func() { readGitHubCredential = old }()
+	readGitHubCredential = nil
 	dir := t.TempDir()
 	for _, key := range []string{"ERUN_GH_BIN", "GH_TOKEN", "GITHUB_TOKEN"} {
 		t.Setenv(key, "")
@@ -35,6 +38,13 @@ func TestGitHubTokenWithoutCLI(t *testing.T) {
 	check("", "primary", true)
 	check("other", "", false)
 	check("unknown", "", true)
+	readGitHubCredential = func(account string) string {
+		if account == "other" {
+			return "native"
+		}
+		return ""
+	}
+	check("other", "native", true)
 	t.Setenv("GH_TOKEN", "environment")
 	check("", "environment", true)
 	check("TEAM", "scoped", true)

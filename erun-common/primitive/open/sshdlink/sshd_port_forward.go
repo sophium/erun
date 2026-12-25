@@ -49,7 +49,7 @@ func EnsureSSHDPortForward(ctx core.Context, result config.OpenResult) (model.SS
 	}
 
 	matches := stateMatchesSSHDTarget(state, expectedState)
-	if matches && !stateHasDeprecatedLocalProxy(state) && canReachLocalSSHEndpoint(info.Port) {
+	if reusableSSHD(matches, state, info.Port) {
 		// A reused forward keeps its original log, so re-apply the cap here.
 		portfwd.RotatePortForwardLogIfOversized(ctx, "sshd", sshdPortForwardLogPath(statePath))
 		return info, nil
@@ -65,6 +65,9 @@ func EnsureSSHDPortForward(ctx core.Context, result config.OpenResult) (model.SS
 		return info, nil
 	}
 	stopStaleSSHDPortForward(ctx, matches, state, info.Port)
+	if handled, err := portfwd.EnsureDesktopListener(ctx, args, info.Port, canReachLocalSSHEndpoint); handled {
+		return info, err
+	}
 	portfwd.SweepDeadPortForwardsMatching(ctx, "sshd", args, info.Port)
 	if portfwd.CanConnectLocalPort(info.Port) {
 		adopted, err := adoptForeignSSHDPortForward(ctx, statePath, expectedState, args, info)
@@ -275,4 +278,8 @@ func canReachLocalSSHEndpoint(port int) bool {
 	buffer := make([]byte, 4)
 	n, err := conn.Read(buffer)
 	return err == nil && n >= 4 && string(buffer[:4]) == "SSH-"
+}
+
+func reusableSSHD(matches bool, state sshdPortForwardState, port int) bool {
+	return matches && !stateHasDeprecatedLocalProxy(state) && canReachLocalSSHEndpoint(port)
 }

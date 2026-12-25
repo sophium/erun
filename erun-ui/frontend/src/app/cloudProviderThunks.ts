@@ -1,9 +1,9 @@
 import type { UICloudProviderStatus } from '@/types';
 
-import { ClipboardSetText } from '../../wailsjs/runtime/runtime';
 import { cloudApi } from './api/cloudApi';
 import { tenantInviteRequestApi } from './api/tenantInviteRequestApi';
 import { replaceCloudProvider } from './cloudContextState';
+import { ClipboardSetText } from './desktopClipboard';
 import { readError } from './errors';
 import { showNotification, showTerminalError, showTerminalMessage } from './notificationThunks';
 import { setSidebarCloudAliasBusy } from './slices/sidebarSlice';
