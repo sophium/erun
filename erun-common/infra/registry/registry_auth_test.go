@@ -208,14 +208,27 @@ func TestDockerKeychainDoesNotLaunchUtility(t *testing.T) {
 }
 
 func TestDockerKeychainInteractionStopsRetries(t *testing.T) {
+	t.Setenv("ERUN_DOCKER_CREDENTIAL_OSXKEYCHAIN_BIN", "")
 	useDockerConfigDir(t, writeDockerConfig(t, fmt.Sprintf(`{"credsStore":"osxkeychain","auths":{"registry.example":{"auth":"%s"}}}`, b64Auth("fallback:token"))))
 	useCredentialHelperPaths(t, func(string) []string {
 		return []string{"/one/docker-credential-osxkeychain", "/two/docker-credential-osxkeychain"}
 	})
 	calls := 0
-	useCredentialHelper(t, func(string, string) ([]byte, error) { calls++; return nil, errCredentialInteraction })
-	auth, ok := resolveRegistryBasicAuth("registry.example")
-	if calls != 1 || !ok || auth.Username != "fallback" {
-		t.Fatalf("calls=%d fallback=%v", calls, ok)
+	useCredentialHelper(t, func(string, string) ([]byte, error) {
+		calls++
+		return []byte(`{"Username":"explicit","Secret":"example"}`), nil
+	})
+	for i := 0; i < 3; i++ {
+		auth, ok := registryAuthForProcess("registry.example", true)
+		if calls != 0 || !ok || auth.Username != "fallback" {
+			t.Fatalf("calls=%d fallback=%v", calls, ok)
+		}
+	}
+	if auth, ok := registryAuthForProcess("registry.example", false); !ok || auth.Username != "explicit" || calls != 1 {
+		t.Fatal("CLI lost configured helper")
+	}
+	t.Setenv("ERUN_DOCKER_CREDENTIAL_OSXKEYCHAIN_BIN", "/selected")
+	if auth, ok := registryAuthForProcess("registry.example", true); !ok || auth.Username != "explicit" || calls != 2 {
+		t.Fatal("desktop ignored explicit override")
 	}
 }

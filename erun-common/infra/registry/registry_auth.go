@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,8 +21,6 @@ type RegistryBasicAuth struct {
 	Username string
 	Secret   string
 }
-
-var errCredentialInteraction = errors.New("credential requires user interaction")
 
 // Test seams.
 var (
@@ -87,11 +84,21 @@ func ghcrTokenBasicAuth(owner, token string) RegistryBasicAuth {
 
 // resolveRegistryBasicAuth looks up a credential the way docker does.
 func resolveRegistryBasicAuth(host string) (RegistryBasicAuth, bool) {
+	return registryAuthForProcess(host, core.DesktopPolicyEnabled())
+}
+
+func registryAuthForProcess(host string, desktop bool) (RegistryBasicAuth, bool) {
 	cfg, ok := loadDockerConfig()
 	if !ok {
 		return RegistryBasicAuth{}, false
 	}
 	if helper := dockerCredentialHelperFor(cfg, host); helper != "" {
+		// Docker stores Internet passwords in the login Keychain. Even a
+		// noninteractive LAContext can trigger its access-control dialog.
+		// Skip discovery entirely before trying URL variants and helper paths.
+		if desktop && helper == "osxkeychain" && !core.HasBinaryOverride("docker-credential-osxkeychain") {
+			return credentialFromInlineAuths(cfg, host)
+		}
 		if auth, ok := credentialFromHelper(helper, host); ok {
 			return auth, true
 		}
@@ -141,9 +148,6 @@ func credentialFromHelper(helper, host string) (RegistryBasicAuth, bool) {
 	for _, bin := range dockerCredentialHelperPaths(helper) {
 		for _, server := range hostLookupKeys(host) {
 			out, err := runDockerCredentialHelper(bin, server)
-			if errors.Is(err, errCredentialInteraction) {
-				return RegistryBasicAuth{}, false
-			}
 			if err != nil {
 				continue
 			}

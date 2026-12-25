@@ -49,3 +49,6 @@ func desktopGitRead(args []string) bool {
 		return false
 	}
 }
+
+// DesktopPolicyEnabled identifies the desktop process, including its background workers.
+func DesktopPolicyEnabled() bool { return desktopPolicy.Load() }
