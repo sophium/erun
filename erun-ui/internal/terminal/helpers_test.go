@@ -36,8 +36,7 @@ func newTestService(d Deps) *Service {
 // closeTestService closes every session and waits for their readers, as the
 // desktop's shutdown does.
 func closeTestService(s *Service) {
-	s.CloseAll()
-	s.Wait()
+	_ = s.CloseAll(context.Background())
 }
 
 // errMCPUnreachable stands in for the shell's marker, so a test can tell a

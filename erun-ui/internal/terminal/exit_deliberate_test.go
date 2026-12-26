@@ -124,10 +124,9 @@ func TestACloseThatCouldNotKillDoesNotOwnTheSurvivorsExitOnEveryTeardownPath(t *
 			},
 		},
 		{
-			name: "closeAllSessionsLocked",
+			name: "CloseAll",
 			close: func(app *Service, managed *Session) error {
-				app.closeAllSessionsLocked()
-				return nil
+				return app.CloseAll(t.Context())
 			},
 		},
 	} {
