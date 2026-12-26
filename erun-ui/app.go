@@ -339,8 +339,13 @@ func (a *App) shutdown(context.Context) {
 	// The refreshers' and sync workers' own locks are leaves, so stop them before taking the terminal lock.
 	a.cloudContexts.StopAllRefreshers()
 	a.envops.StopAllWorkspaceSyncs()
-	a.terminal.CloseAll()
-	a.terminal.Wait()
+	// Desktop cancellation has already fired. Give every terminal one
+	// shared grace period, independent of the number of open sessions.
+	drain, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := a.terminal.CloseAll(drain); err != nil {
+		log.Printf("erun-app: terminal cleanup incomplete on quit: %v", err)
+	}
 	if !a.restarting.Load() {
 		a.stopAttachedAgents()
 	}

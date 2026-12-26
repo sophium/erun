@@ -1,9 +1,11 @@
 package terminal
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/model"
@@ -205,26 +207,39 @@ func (s *Service) CloseManaged(managed *Session) error {
 	return err
 }
 
-// CloseAll closes every session. Wait then waits for their readers.
-func (s *Service) CloseAll() {
+// CloseAll detaches the sessions before signalling any child. A stuck
+// wait4 must neither hold the registry lock nor delay signalling siblings.
+// The deadline covers both reaping and the final stream readers. On timeout
+// the workers retain ownership of their PTYs until Close actually returns.
+func (s *Service) CloseAll(ctx context.Context) error {
 	s.mu.Lock()
-	s.closeAllSessionsLocked()
-	s.mu.Unlock()
-}
-
-// Wait blocks until every stream reader has exited. Readers take the lock on
-// exit, so it must be called without it.
-func (s *Service) Wait() {
-	s.sessionWG.Wait()
-}
-
-func (s *Service) closeAllSessionsLocked() {
+	sessions := make(map[*Session]PTY, len(s.sessions))
 	for _, managed := range s.sessions {
 		if session := s.closeManagedLocked(managed); session != nil {
-			withdrawExitOwnershipLocked(managed, session.Close())
+			sessions[managed] = session
 		}
 	}
 	s.sessions = make(map[string]*Session)
+	s.mu.Unlock()
+
+	var closing sync.WaitGroup
+	for managed, session := range sessions {
+		closing.Go(func() {
+			s.withdrawExitOwnership(managed, session.Close())
+		})
+	}
+	done := make(chan struct{})
+	go func() {
+		closing.Wait()
+		s.sessionWG.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 func (s *Service) closeSessionsForSelection(selection uimodel.Selection) {

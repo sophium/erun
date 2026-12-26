@@ -3,6 +3,7 @@
 package terminal
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -182,5 +183,25 @@ func TestCloseIsIdempotentAfterTheProcessExits(t *testing.T) {
 	}
 	if err := session.Close(); err != nil {
 		t.Fatalf("closing an already-closed session must succeed, got: %v", err)
+	}
+}
+
+func TestQuitReapsTerminalChildren(t *testing.T) {
+	s := newTestService(Deps{})
+	var children []PTY
+	for i := range 3 {
+		child := startSleepingSession(t)
+		children = append(children, child)
+		managedWithSession(s, child, i+1)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	if err := s.CloseAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, child := range children {
+		if child.Alive() {
+			t.Fatalf("terminal child %d survived quit", child.Pid())
+		}
 	}
 }
