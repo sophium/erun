@@ -3,8 +3,6 @@ package main
 import (
 	"context"
 	"log"
-	"runtime"
-	"strings"
 	"sync"
 	"time"
 )
@@ -27,29 +25,6 @@ func (a *App) stopAttachedAgents() {
 		})
 	}
 	wg.Wait()
-	if cli, ok := a.deps.claudeAgents.(execClaudeAgentCLI); ok && runtime.GOOS == "darwin" {
-		cli.waitForIdleExit(ctx)
-	}
-}
-
-// macOS keeps the Dock tile active until the last process in the app's
-// coalition exits. Allow the transient supervisor its idle grace period.
-// Never send a daemon-wide stop: other clients may be using it.
-func (cli execClaudeAgentCLI) waitForIdleExit(ctx context.Context) {
-	// Stop acknowledges a request before the worker has actually exited.
-	settleUntil := time.Now().Add(2 * time.Second)
-	for ctx.Err() == nil {
-		out, err := cli.run(ctx, "", "daemon", "status")
-		if err != nil || !strings.Contains(string(out), "transient") {
-			return
-		}
-		if time.Now().After(settleUntil) && !strings.Contains(string(out), "nothing holding this daemon open") {
-			return
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(500 * time.Millisecond):
-		}
-	}
+	// The transient supervisor belongs to launchd or another client.
+	// Its idle timer must never hold up desktop shutdown.
 }
