@@ -45,27 +45,25 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
 	"unsafe"
-
-	"golang.org/x/sync/singleflight"
 
 	"github.com/sophium/erun/erun-ui/internal/commandtrace"
 	"github.com/sophium/erun/erun-ui/internal/terminal"
 )
 
-var supervisorStart singleflight.Group
+var supervisorStart sync.Mutex
 
 func (cli execClaudeAgentCLI) PrepareSupervisor(parent context.Context) error {
-	_, err, _ := supervisorStart.Do("claude", func() (any, error) {
-		ctx, cancel := context.WithTimeout(parent, 8*time.Second)
-		defer cancel()
-		return nil, ensureSupervisor(ctx, func() ([]byte, error) {
-			commandtrace.Command(terminal.DefaultAITool, "daemon", "status")
-			return cli.run(ctx, "", "daemon", "status")
-		}, submitSupervisor)
-	})
-	return err
+	supervisorStart.Lock()
+	defer supervisorStart.Unlock()
+	ctx, cancel := context.WithTimeout(parent, 8*time.Second)
+	defer cancel()
+	return ensureSupervisor(ctx, func() ([]byte, error) {
+		commandtrace.Command(terminal.DefaultAITool, "daemon", "status")
+		return cli.run(ctx, "", "daemon", "status")
+	}, submitSupervisor)
 }
 
 func ensureSupervisor(ctx context.Context, status func() ([]byte, error), start func() error) error {
