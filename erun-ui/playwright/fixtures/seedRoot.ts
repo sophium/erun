@@ -456,6 +456,7 @@ function writeStubBinary(name: string): void {
       '  mv "$tmp" "$agents"',
       '}',
       'case "$1" in',
+      '  daemon) echo "control.sock: reachable"; exit 0 ;;',
       '  agents)',
       '    sep=""',
       "    printf '['",

@@ -217,9 +217,21 @@ type orchestratorAgentRequest struct {
 	restart  bool
 }
 
+func (s *Service) agentsForLaunch() ([]ClaudeAgent, error) {
+	cli := s.d.ClaudeAgents()
+	// Both --bg and attaching a stopped worker can start the supervisor.
+	// Keep preparation off the read-only activity polling and shutdown paths.
+	if host, ok := cli.(interface{ PrepareSupervisor(context.Context) error }); ok {
+		if err := host.PrepareSupervisor(s.d.Context()); err != nil {
+			return nil, err
+		}
+	}
+	return cli.List()
+}
+
 func (s *Service) ensureOrchestratorAgent(req orchestratorAgentRequest) (orchestratorAgentLaunch, error) {
 	id := req.spec.id
-	agents, err := s.d.ClaudeAgents().List()
+	agents, err := s.agentsForLaunch()
 	if err != nil {
 		return orchestratorAgentLaunch{}, err
 	}

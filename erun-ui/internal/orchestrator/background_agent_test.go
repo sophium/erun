@@ -442,3 +442,18 @@ func TestABackgroundAgentCannotStopToAsk(t *testing.T) {
 		t.Fatalf("a background agent must deny the ask tool: %q", args)
 	}
 }
+
+type unavailableSupervisor struct{ AgentCLI }
+
+func (unavailableSupervisor) PrepareSupervisor(context.Context) error {
+	return errors.New("supervisor unavailable")
+}
+
+func TestSupervisorFailurePreventsImplicitDesktopSpawn(t *testing.T) {
+	agents := newFakeClaudeAgents()
+	s := &Service{d: Deps{Context: t.Context, ClaudeAgents: func() AgentCLI { return unavailableSupervisor{agents} }}}
+	_, err := s.ensureOrchestratorAgent(orchestratorAgentRequest{})
+	if err == nil || err.Error() != "supervisor unavailable" || len(agents.creates) != 0 {
+		t.Fatalf("unexpected agent creation after supervisor failure: %v, %v", err, agents.creates)
+	}
+}
