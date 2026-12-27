@@ -12,6 +12,7 @@ import (
 
 	configpkg "github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/config/localports"
+	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/command/jobs"
 	"github.com/sophium/erun/erun-ui/internal/uimodel"
 )
@@ -332,8 +333,12 @@ func (s *Service) writeOrchestratorMCPConfig(id string, envs []configpkg.Orchest
 	if len(envs) == 0 {
 		return "", nil, nil, nil
 	}
-	// Without an erun binary there is no proxy, so launch without envs.
-	executable, err := jobs.ResolveErunExecutable()
+	// Stdio clients launch the desktop binary in proxy mode without a GUI.
+	resolve := jobs.ResolveErunExecutable
+	if core.DesktopPolicyEnabled() && os.Getenv("ERUN_ERUN_BIN") == "" {
+		resolve = os.Executable
+	}
+	executable, err := resolve()
 	if err != nil {
 		return "", nil, nil, fmt.Errorf("%w: %w", errOrchestratorMCPExecutable, err)
 	}

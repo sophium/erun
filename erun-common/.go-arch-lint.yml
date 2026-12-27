@@ -5,6 +5,8 @@ allow:
   deepScan: false
 
 vendors:
+  buildkit:
+    in: ["github.com/moby/buildkit/**", "github.com/tonistiigi/fsutil"]
   atlas-migrate:
     in: ["ariga.io/atlas/sql/migrate"]
   github-com-godbus-dbus-v5:
@@ -49,12 +51,16 @@ vendors:
     in: ["github.com/go-git/go-billy/v5/osfs"]
   github-com-go-git-go-git-v5:
     in: ["github.com/go-git/go-git/v5", "github.com/go-git/go-git/v5/**"]
-  helm-sh-helm-v3:
-    in: ["helm.sh/helm/v3", "helm.sh/helm/v3/**"]
+  helm-sh-helm-v4:
+    in: ["helm.sh/helm/v4", "helm.sh/helm/v4/**"]
+  k8s-io-cli-runtime:
+    in: ["k8s.io/cli-runtime", "k8s.io/cli-runtime/**"]
   k8s-io-kubectl:
     in: ["k8s.io/kubectl", "k8s.io/kubectl/**"]
   docker-native-keychain:
     in: ["github.com/docker/docker-credential-helpers/osxkeychain"]
+  docker-registry-api:
+    in: ["github.com/docker/docker/api/types/registry"]
   github-com-docker-cli:
     in: ["github.com/docker/cli", "github.com/docker/cli/**"]
   github-com-spf13-cobra:
@@ -254,6 +260,12 @@ components:
     in: "infra/cloud/shelllaunch"
   infra-codesign:
     in: "infra/codesign"
+  base-kubeauth:
+    in: "base/kubeauth"
+  base-jetbrainsconfig:
+    in: "base/jetbrainsconfig"
+  base-sshknownhosts:
+    in: "base/sshknownhosts"
   base-hostopen:
     in: "base/hostopen"
   infra-gitx:
@@ -426,6 +438,14 @@ components:
     in: "primitive/shared/releaseflow"
 
 deps:
+  base-jetbrainsconfig:
+    mayDependOn:
+      - base-model
+  base-sshknownhosts:
+    mayDependOn:
+      - base-core
+    canUse:
+      - golang-org-x-crypto-ssh
   base-config:
     mayDependOn:
       - base-core
@@ -632,6 +652,8 @@ deps:
       - primitive-shared-opentarget
   command-inputs:
     mayDependOn:
+      - infra-cloud-shelllaunch
+      - infra-mcp
       - base-config
       - base-config-runtimetarget
       - base-core
@@ -967,6 +989,7 @@ deps:
     canUse:
       - golang-org-x-crypto-ssh
     mayDependOn:
+      - primitive-open-sshdlink
       - base-config-sshconfig
       - base-config
       - base-core
@@ -1207,17 +1230,30 @@ deps:
     canUse:
       - github-com-go-git-go-git-v5
       - github-com-go-billy-osfs
+  base-kubeauth:
+    mayDependOn:
+      - base-core
+    canUse:
+      - github-com-aws-aws-sdk-go-v2
+      - github-com-aws-aws-sdk-go-v2-config
+      - github-com-aws-aws-sdk-go-v2-service-sts
+      - github-com-spf13-pflag
+      - k8s-io-cli-runtime
+      - k8s-io-client-go
   infra-helm:
     mayDependOn:
+      - base-kubeauth
       - base-config-projectpaths
       - base-config-runtimetarget
       - base-core
       - base-model
     canUse:
-      - helm-sh-helm-v3
+      - github-com-spf13-pflag
+      - helm-sh-helm-v4
       - gopkg-in-yaml-v3
   infra-kube:
     mayDependOn:
+      - base-kubeauth
       - base-config
       - base-config-configbackup
       - base-config-containerregistry
@@ -1228,7 +1264,7 @@ deps:
       - base-seam-runtimepod
     canUse:
       - k8s-io-kubectl
-      - helm-sh-helm-v3
+      - helm-sh-helm-v4
       - github-com-adrg-xdg
       - k8s-io-api
       - k8s-io-apimachinery
@@ -1260,6 +1296,7 @@ deps:
       - base-model
       - infra-kube
     canUse:
+      - buildkit
       - docker-native-keychain
       - cgo
       - gopkg-in-yaml-v3
@@ -1267,6 +1304,7 @@ deps:
       - github-com-spf13-pflag
       - github-com-spf13-cobra
       - github-com-docker-cli
+      - docker-registry-api
       - github-com-aws-aws-sdk-go-v2-config
       - github-com-aws-aws-sdk-go-v2-service-ecr
   infra-remoteinit:

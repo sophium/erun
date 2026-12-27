@@ -47,6 +47,14 @@ Flags:
 var clipboardBindings []interface{}
 
 func main() {
+	if len(os.Args) >= 3 && os.Args[1] == "mcp" && os.Args[2] == "proxy" {
+		core.EnableDesktopPolicy()
+		if err := runDesktopProxy(os.Args[3:]); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	// Must run first: help and unknown flags must have no side effects at all.
 	parsed := parseHeadlessFlags(os.Args[1:])
 	if parsed.Help {

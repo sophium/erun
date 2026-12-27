@@ -41,6 +41,8 @@ func (a *App) runNativeDeploy(parent context.Context, target model.DeployTarget,
 		find = func() (string, string, error) { return projectroot.FindProjectRootFromDir(dir) }
 	}
 	target.RepoPath = ""
+	ctx, finish := core.ActivateEnvTrace(ctx, target.Tenant, target.Environment)
+	defer finish()
 	if local {
 		if err = a.buildAndPushNative(ctx, find, dir, &target); err != nil {
 			return err
@@ -51,13 +53,11 @@ func (a *App) runNativeDeploy(parent context.Context, target model.DeployTarget,
 	}
 	ctx.Command = "erun deploy"
 	traceNativeDeploy(dir, target)
-	ctx, finish := core.ActivateEnvTrace(ctx, target.Tenant, target.Environment)
-	defer finish()
 	specs, err := spec.ResolveCurrentDeploySpecs(ctx, store, find, dockerspec.ResolveDockerBuildContext, kubecheck.ResolveKubernetesDeployContext, time.Now, target)
 	if err != nil {
 		return err
 	}
-	deploy := helmrun.WrapHelmChartDeployerWithNamespaceEnsure(kube.EnsureKubernetesNamespace, helmrun.DeployHelmChart)
+	deploy := helmrun.WrapHelmChartDeployerWithNamespaceEnsure(kube.EnsureKubernetesNamespace, helmrun.LibraryDeployer(parent))
 	if err = run.RunDeploySpecs(ctx, specs, deploy); err != nil {
 		return err
 	}

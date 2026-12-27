@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -77,6 +78,10 @@ func LocalShellSetupScript(result configpkg.OpenResult) string {
 }
 
 func ExecShell(req configpkg.ShellLaunchParams) error {
+	return ExecStreams(context.Background(), req, os.Stdin, os.Stdout, os.Stderr)
+}
+
+func ExecStreams(ctx context.Context, req configpkg.ShellLaunchParams, stdin io.Reader, stdout, stderr io.Writer) error {
 	// Stdin keeps the key out of every argv and exec audit log.
 	if err := seedRemoteSSHKey(req); err != nil {
 		return err
@@ -89,8 +94,11 @@ func ExecShell(req configpkg.ShellLaunchParams) error {
 
 	// Not Command(): its CREATE_NO_WINDOW detaches the console, so `exec -it`
 	// gets no TTY.
-	err = kube.LibraryExecInDeploymentStreams(context.Background(), req.KubernetesContext, req.Namespace,
-		runtimetarget.RuntimeReleaseName(req.Tenant), "", []string{"/bin/sh", "-lc", script}, os.Stdin, os.Stdout, os.Stderr, true)
+	err = kube.LibraryExecInDeploymentStreams(ctx, req.KubernetesContext, req.Namespace,
+		runtimetarget.RuntimeReleaseName(req.Tenant), "", []string{"/bin/sh", "-lc", script}, stdin, stdout, stderr, true)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if err != nil {
 		if isShellReattachDeployExit(err) {
 			return ErrShellReattachDeploy
@@ -104,6 +112,24 @@ func ExecShell(req configpkg.ShellLaunchParams) error {
 		return podwait.EnrichShellDeploymentError(req, err, podwait.ReadDiagnostics)
 	}
 	return nil
+}
+
+func TraceShellPreview(ctx core.Context, shellReq configpkg.ShellLaunchParams) {
+	if preview, err := PreviewShellLaunch(shellReq); err == nil {
+		if len(preview.SeedArgs) > 0 {
+			ctx.TraceCommand("", "kubectl", preview.SeedArgs...)
+			ctx.Trace("open: SSH private key streamed to the runtime pod on stdin (kept off the command line)")
+		}
+		ctx.TraceCommand("", "kubectl", preview.WaitArgs...)
+		execArgs := append([]string{}, preview.ExecArgs...)
+		if len(execArgs) > 0 {
+			execArgs[len(execArgs)-1] = "<bootstrap-script>"
+		}
+		ctx.TraceCommand("", "kubectl", execArgs...)
+		ctx.TraceBlock("bootstrap-script", preview.Script)
+	} else {
+		ctx.Logger.Debug("unable to render remote shell bootstrap trace: " + err.Error())
+	}
 }
 
 func PreviewShellLaunch(req configpkg.ShellLaunchParams) (ShellLaunchPreview, error) {

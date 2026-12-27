@@ -141,7 +141,7 @@ func (a *App) newTerminalService() *terminal.Service {
 		AppSessionEnv:   appSessionEnvVar + "=1",
 		ResolveCLIPath:  func() string { return a.deps.resolveCLIPath() },
 		StartTerminal: func(params terminal.StartParams) (terminal.PTY, error) {
-			return a.deps.startTerminal(params)
+			return a.startDesktopSession(params)
 		},
 		RunIDECommand: func(ctx context.Context, params terminal.StartParams) (string, error) {
 			return a.deps.runIDECommand(ctx, params)

@@ -8,8 +8,8 @@ import (
 	"github.com/sophium/erun/cmd/shared/prompt"
 	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/core"
+	jetbrainsconfig "github.com/sophium/erun/erun-common/base/jetbrainsconfig"
 	"github.com/sophium/erun/erun-common/primitive/open/sshconn"
-	jetbrainsconfig "github.com/sophium/erun/internal/jetbrainsconfig"
 )
 
 type jetBrainsGatewayDoctorRepair struct {

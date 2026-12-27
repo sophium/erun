@@ -490,7 +490,8 @@ func serviceForwardPort(ctx context.Context, clientset *kubernetes.Clientset, na
 func streamPodCommand(ctx context.Context, config *rest.Config, clientset *kubernetes.Clientset, selected *corev1.Pod, container string, command []string, stdin io.Reader, stdout, stderr io.Writer, tty bool) error {
 	request := clientset.CoreV1().RESTClient().Post().Resource("pods").Name(selected.Name).Namespace(selected.Namespace).SubResource("exec")
 	terminal := term.TTY{In: stdin, Out: stdout}
-	tty = tty && terminal.IsTerminalIn()
+	sizes, virtual := stdin.(interface{ NextSize() (uint16, uint16, bool) })
+	tty = tty && (virtual || terminal.IsTerminalIn())
 	request.VersionedParams(&corev1.PodExecOptions{Container: strings.TrimSpace(container), Command: command, Stdin: stdin != nil, Stdout: stdout != nil, Stderr: stderr != nil && !tty, TTY: tty}, scheme.ParameterCodec)
 	executor, err := remotecommand.NewSPDYExecutor(config, "POST", request.URL())
 	if err != nil {
@@ -498,6 +499,11 @@ func streamPodCommand(ctx context.Context, config *rest.Config, clientset *kuber
 	}
 	opts := remotecommand.StreamOptions{Stdin: stdin, Stdout: stdout, Stderr: stderr, Tty: tty}
 	if !tty {
+		return executor.StreamWithContext(ctx, opts)
+	}
+	if virtual {
+		opts.Stderr = nil
+		opts.TerminalSizeQueue = virtualSizes{sizes.NextSize}
 		return executor.StreamWithContext(ctx, opts)
 	}
 	terminal.Raw = true
@@ -534,4 +540,14 @@ func namedServicePort(pods *corev1.PodList, name string) int {
 		}
 	}
 	return 0
+}
+
+type virtualSizes struct{ next func() (uint16, uint16, bool) }
+
+func (q virtualSizes) Next() *remotecommand.TerminalSize {
+	w, h, ok := q.next()
+	if !ok {
+		return nil
+	}
+	return &remotecommand.TerminalSize{Width: w, Height: h}
 }

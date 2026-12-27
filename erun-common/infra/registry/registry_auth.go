@@ -96,7 +96,7 @@ func registryAuthForProcess(host string, desktop bool) (RegistryBasicAuth, bool)
 		// Docker stores Internet passwords in the login Keychain. Even a
 		// noninteractive LAContext can trigger its access-control dialog.
 		// Skip discovery entirely before trying URL variants and helper paths.
-		if desktop && helper == "osxkeychain" && !core.HasBinaryOverride("docker-credential-osxkeychain") {
+		if desktop && !core.HasBinaryOverride("docker-credential-"+helper) {
 			return credentialFromInlineAuths(cfg, host)
 		}
 		if auth, ok := credentialFromHelper(helper, host); ok {

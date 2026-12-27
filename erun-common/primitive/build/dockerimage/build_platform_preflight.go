@@ -2,8 +2,11 @@ package dockerimage
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"strings"
+
+	"github.com/sophium/erun/erun-common/infra/registry"
 
 	"github.com/sophium/erun/erun-common/base/core"
 )
@@ -26,6 +29,9 @@ func verifyDockerBuildPlatforms(required []string) error {
 }
 
 func dockerBuildxPlatforms() (map[string]bool, error) {
+	if core.DesktopPolicyEnabled() && !core.HasBinaryOverride("docker") {
+		return registry.BuilderPlatforms(context.Background())
+	}
 	cmd := core.Command("docker", "buildx", "inspect")
 	out := new(bytes.Buffer)
 	cmd.Stdout = out

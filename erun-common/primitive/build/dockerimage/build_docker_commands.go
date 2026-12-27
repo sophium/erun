@@ -231,17 +231,16 @@ func tagStableBaseVersionAfterBuild(buildInput imagebuild.DockerBuildSpec, platf
 // RunDockerBuildOnce captures --progress=plain output below debug verbosity and flushes
 // it on failure; it returns the captured output for step timing.
 func RunDockerBuildOnce(args []string, dir, authContextTag string, push bool, verbosity int, stdout, stderr io.Writer) (string, error) {
-	cmd := core.Command("docker", args...)
-	cmd.Dir = dir
+	var out, detail io.Writer
 	capture := &core.CommandOutputCapture{}
 	if verbosity >= core.VerbosityDebug {
-		cmd.Stdout = core.TeeWriter(stdout, &capture.Stdout)
-		cmd.Stderr = core.TeeWriter(stderr, &capture.Stderr)
+		out = core.TeeWriter(stdout, &capture.Stdout)
+		detail = core.TeeWriter(stderr, &capture.Stderr)
 	} else {
-		cmd.Stdout = &capture.Stdout
-		cmd.Stderr = &capture.Stderr
+		out = &capture.Stdout
+		detail = &capture.Stderr
 	}
-	err := cmd.Run()
+	err := runImageBuild(args, dir, out, detail)
 	message := capture.Combined()
 	if err == nil {
 		return message, nil
@@ -270,4 +269,13 @@ func RunDockerBuildOnce(args []string, dir, authContextTag string, push bool, ve
 		return message, diagnose.DockerBuildStepError{Reason: reason, Err: err}
 	}
 	return message, err
+}
+
+func runImageBuild(args []string, dir string, out, detail io.Writer) error {
+	if core.DesktopPolicyEnabled() && !core.HasBinaryOverride("docker") {
+		return registrypkg.BuildImage(context.Background(), args, dir, detail)
+	}
+	cmd := core.Command("docker", args...)
+	cmd.Dir, cmd.Stdout, cmd.Stderr = dir, out, detail
+	return cmd.Run()
 }

@@ -32,6 +32,13 @@ func Run(trace core.Context, result config.OpenResult) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	return PrepareChannels(trace, result)
+}
+
+// PrepareChannels refreshes credentials and forwards for an already running pod.
+func PrepareChannels(trace core.Context, result config.OpenResult) error {
+	ctx := trace.OperationContext()
+	target := stop.RuntimeScaleTargetForResult(result)
 	refreshCredentials(trace, result)
 	if err := ctx.Err(); err != nil {
 		return err

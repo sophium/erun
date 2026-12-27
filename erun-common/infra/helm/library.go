@@ -3,17 +3,20 @@ package helm
 import (
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/sophium/erun/erun-common/base/core"
 
-	"helm.sh/helm/v3/pkg/action"
-	"helm.sh/helm/v3/pkg/cli"
-	"helm.sh/helm/v3/pkg/downloader"
-	"helm.sh/helm/v3/pkg/getter"
-	"helm.sh/helm/v3/pkg/registry"
+	"github.com/sophium/erun/erun-common/base/kubeauth"
+	"helm.sh/helm/v4/pkg/action"
+	"helm.sh/helm/v4/pkg/cli"
+	"helm.sh/helm/v4/pkg/downloader"
+	"helm.sh/helm/v4/pkg/getter"
+	"helm.sh/helm/v4/pkg/kube"
+	"helm.sh/helm/v4/pkg/registry"
 )
 
 func Rollback(contextName, namespace, name, timeout string, out io.Writer) error {
@@ -24,8 +27,11 @@ func Rollback(contextName, namespace, name, timeout string, out io.Writer) error
 	if namespace != "" {
 		settings.SetNamespace(namespace)
 	}
-	cfg := new(action.Configuration)
-	if err := cfg.Init(settings.RESTClientGetter(), settings.Namespace(), os.Getenv("HELM_DRIVER"), func(format string, args ...any) { _, _ = fmt.Fprintf(out, format+"\n", args...) }); err != nil {
+	if out == nil {
+		out = io.Discard
+	}
+	cfg := action.NewConfiguration(action.ConfigurationSetLogger(slog.NewTextHandler(out, nil)))
+	if err := cfg.Init(kubeauth.DesktopGetter(settings.RESTClientGetter()), settings.Namespace(), os.Getenv("HELM_DRIVER")); err != nil {
 		return err
 	}
 	d, err := time.ParseDuration(timeout)
@@ -34,7 +40,7 @@ func Rollback(contextName, namespace, name, timeout string, out io.Writer) error
 	}
 	r := action.NewRollback(cfg)
 	r.Timeout = d
-	r.Wait = true
+	r.WaitStrategy = kube.StatusWatcherStrategy
 	return r.Run(name)
 }
 
@@ -106,7 +112,8 @@ func chartCommand(spec CommandSpec, w io.Writer) error {
 func runChartAction(spec CommandSpec, w io.Writer, settings *cli.EnvSettings, client *registry.Client) error {
 	a := spec.Args
 	var err error
-	cfg := &action.Configuration{RegistryClient: client}
+	cfg := action.NewConfiguration()
+	cfg.RegistryClient = client
 	var msg string
 	switch a[0] {
 	case "dependency":
@@ -128,7 +135,7 @@ func runChartAction(spec CommandSpec, w io.Writer, settings *cli.EnvSettings, cl
 		p.Settings = settings
 		msg, err = p.Run(filepath.Join(spec.Dir, a[1]), a[2])
 	case "pull":
-		p := action.NewPullWithOpts(action.WithConfig(cfg))
+		p := action.NewPull(action.WithConfig(cfg))
 		p.Settings = settings
 		if err := configurePull(p, a); err != nil {
 			return err

@@ -11,8 +11,9 @@ import (
 	"time"
 
 	"github.com/sophium/erun/erun-common/base/core"
-	"helm.sh/helm/v3/pkg/release"
-	"helm.sh/helm/v3/pkg/storage/driver"
+	ri "helm.sh/helm/v4/pkg/release"
+	release "helm.sh/helm/v4/pkg/release/v1"
+	"helm.sh/helm/v4/pkg/storage/driver"
 	v1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	typed "k8s.io/client-go/kubernetes/typed/core/v1"
@@ -109,9 +110,17 @@ func readNamedRelease(d driver.Driver, args []string, output string) ([]byte, er
 	if len(history) == 0 {
 		return nil, driver.ErrReleaseNotFound
 	}
-	r := history[0]
-	for _, candidate := range history[1:] {
-		if candidate.Version > r.Version {
+	return renderLatest(history, args, output)
+}
+
+func renderLatest(history []ri.Releaser, args []string, output string) ([]byte, error) {
+	var r *release.Release
+	for _, raw := range history {
+		candidate, ok := raw.(*release.Release)
+		if !ok || candidate == nil {
+			return nil, fmt.Errorf("unexpected Helm release type %T", raw)
+		}
+		if r == nil || candidate.Version > r.Version {
 			r = candidate
 		}
 	}
@@ -148,12 +157,19 @@ func listHelmReleases(d driver.Driver, filter string, statuses map[string]bool) 
 	if err != nil {
 		return nil, err
 	}
-	releases, err := d.List(func(r *release.Release) bool { return re.MatchString(r.Name) })
+	releases, err := d.List(func(ri.Releaser) bool { return true })
 	if err != nil {
 		return nil, err
 	}
 	latest := map[string]*release.Release{}
-	for _, r := range releases {
+	for _, raw := range releases {
+		r, ok := raw.(*release.Release)
+		if !ok || r == nil {
+			return nil, fmt.Errorf("unexpected Helm release type %T", raw)
+		}
+		if !re.MatchString(r.Name) {
+			continue
+		}
 		k := r.Namespace + "/" + r.Name
 		if latest[k] == nil || latest[k].Version < r.Version {
 			latest[k] = r

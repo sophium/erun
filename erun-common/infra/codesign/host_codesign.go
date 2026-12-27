@@ -97,7 +97,7 @@ func signWhileWritable(path string, trace commandTrace) (string, string, error) 
 	if keychain := localCodesignKeychain(); keychain != "" {
 		// The keychain relocks across reboots.
 		trace("", "security", "unlock-keychain", "-p", "<redacted>", keychain)
-		if core.HasBinaryOverride("security") || !nativeUnlock(keychain) {
+		if core.HasBinaryOverride("security") || (!nativeUnlock(keychain) && !core.DesktopPolicyEnabled()) {
 			_, _ = core.Command("security", "unlock-keychain", "-p", LocalCodesignKeychainPassword, keychain).CombinedOutput()
 		}
 		if output, err := runHostCodesign(trace, "-s", LocalCodesignIdentity, "--keychain", keychain, "-f", path); err == nil {
@@ -225,6 +225,16 @@ func hostArtifactIsSigned(path string, trace commandTrace) (bool, string, error)
 
 func runHostCodesign(trace commandTrace, args ...string) (string, error) {
 	trace("", "codesign", args...)
+	if core.DesktopPolicyEnabled() && !core.HasBinaryOverride("codesign") {
+		if args[0] == "-d" {
+			return "", fmt.Errorf("could not inspect the native code signature")
+		}
+		var keychain string
+		if len(args) == 6 && args[2] == "--keychain" {
+			keychain = args[3]
+		}
+		return "", nativeSign(args[len(args)-1], keychain)
+	}
 	output, err := core.Command("codesign", args...).CombinedOutput()
 	return strings.TrimSpace(string(output)), err
 }

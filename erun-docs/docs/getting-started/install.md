@@ -8,9 +8,11 @@ Install ERun through your platform's package manager. On macOS and Windows one c
 
 ## Prerequisites
 
-On your machine:
+The desktop app talks directly to Kubernetes, Helm and the Docker engine. You can use those workflows without installing their command-line tools or adding `erun` to your shell path. A local image build still needs a running Docker engine with BuildKit. An editor or AI client you choose to launch must be installed separately.
 
-- **`git`** — ERun resolves the project root by walking up to find a `.git` directory; every tenant maps to one git repository.
+For Amazon EKS, the desktop can sign tokens using your AWS profile. If a kubeconfig requests an unsupported external credential plugin, select a context with supported credentials. Check the [diagnostics console](/desktop/diagnostics-console) for the failing step.
+
+- **A Git checkout for local source builds.** ERun resolves the project root by walking up to find a `.git` directory; every tenant maps to one git repository.
 - **A Kubernetes cluster.** You pick where it lives:
   - **Local.** Enable Kubernetes in your favourite Docker tool — Docker Desktop, OrbStack, Rancher Desktop. ERun takes it from there. **Recommended on macOS and Linux.**
   - **Cloud.** No prerequisites — ERun provisions a minimal, secure Kubernetes cluster for you on demand. **Recommended on Windows** (local Kubernetes on Windows runs through WSL2 / Hyper-V and Docker Desktop bind mounts, all of which add friction the cloud path skips).
@@ -42,7 +44,7 @@ Each [release](https://github.com/sophium/erun/releases) carries two `.deb` file
 | `erun` | `erun_<version>_<arch>.deb` | The `erun` CLI, with the `emcp` and `eapi` executables. |
 | `erun-desktop` | `erun-desktop_<version>_<arch>.deb` | The `erun-app` desktop application, its menu entry and icon. |
 
-Download both from the release and install them with `apt`, which pulls in the libraries the desktop app needs (GTK 3, WebKitGTK 4.1):
+For the desktop alone, install only `erun-desktop`. To install both interfaces, download both from the release and install them with `apt`, which pulls in the libraries the desktop app needs (GTK 3, WebKitGTK 4.1):
 
 ```bash
 version=1.0.300   # the release you want

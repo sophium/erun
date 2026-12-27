@@ -264,7 +264,10 @@ func EnsureEnvironmentAwake(ctx core.Context, params WakeEnvironmentParams) (Wak
 	result := WakeEnvironmentResult{EnvConfig: params.Result.EnvConfig}
 
 	// An unreadable state must not abort the open: presume running, which never scales anything away.
-	state, err := ReadRuntimeRunState(ctx, target)
+	state, err := ReadRuntimeRunStateContext(ctx.OperationContext(), ctx, target)
+	if ctx.OperationContext().Err() != nil {
+		return WakeEnvironmentResult{}, ctx.OperationContext().Err()
+	}
 	if err != nil {
 		ctx.Trace("open: could not read the runtime's replica count (" + err.Error() + "); assuming it is running and continuing")
 		state = RuntimeRunState{Present: true, DesiredReplicas: 1}
