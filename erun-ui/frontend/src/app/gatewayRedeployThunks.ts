@@ -49,6 +49,9 @@ export const confirmGatewayRedeploy =
       items.map(async (item) => {
         const selection: UISelection = { tenant: item.tenant, environment: item.environment };
         const result = (await StartDeploySession(selection, cols, rows)) as StartSessionResult;
+        if (result.orchestrated) {
+          return;
+        }
         dispatch(
           recordTab(selectionKey(selection), result.sessionId, result.slot ?? 0, 'local', 'Local'),
         );

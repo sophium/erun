@@ -57,7 +57,7 @@ func (a *App) runNativeDeploy(parent context.Context, target model.DeployTarget,
 	if err != nil {
 		return err
 	}
-	deploy := helmrun.WrapHelmChartDeployerWithNamespaceEnsure(kube.EnsureKubernetesNamespace, helmrun.DeployHelmChart)
+	deploy := helmrun.WrapHelmChartDeployerWithNamespaceEnsure(kube.EnsureKubernetesNamespace, helmrun.LibraryDeployer(parent))
 	if err = run.RunDeploySpecs(ctx, specs, deploy); err != nil {
 		return err
 	}

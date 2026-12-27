@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -77,6 +78,10 @@ func LocalShellSetupScript(result configpkg.OpenResult) string {
 }
 
 func ExecShell(req configpkg.ShellLaunchParams) error {
+	return ExecStreams(context.Background(), req, os.Stdin, os.Stdout, os.Stderr)
+}
+
+func ExecStreams(ctx context.Context, req configpkg.ShellLaunchParams, stdin io.Reader, stdout, stderr io.Writer) error {
 	// Stdin keeps the key out of every argv and exec audit log.
 	if err := seedRemoteSSHKey(req); err != nil {
 		return err
@@ -89,8 +94,11 @@ func ExecShell(req configpkg.ShellLaunchParams) error {
 
 	// Not Command(): its CREATE_NO_WINDOW detaches the console, so `exec -it`
 	// gets no TTY.
-	err = kube.LibraryExecInDeploymentStreams(context.Background(), req.KubernetesContext, req.Namespace,
-		runtimetarget.RuntimeReleaseName(req.Tenant), "", []string{"/bin/sh", "-lc", script}, os.Stdin, os.Stdout, os.Stderr, true)
+	err = kube.LibraryExecInDeploymentStreams(ctx, req.KubernetesContext, req.Namespace,
+		runtimetarget.RuntimeReleaseName(req.Tenant), "", []string{"/bin/sh", "-lc", script}, stdin, stdout, stderr, true)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if err != nil {
 		if isShellReattachDeployExit(err) {
 			return ErrShellReattachDeploy

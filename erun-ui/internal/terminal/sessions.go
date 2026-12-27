@@ -64,6 +64,9 @@ func (s *Service) resolveOpenIDEParams(selection uimodel.Selection, ide string) 
 	} else if !result.EnvConfig.SSHD.Enabled {
 		return StartParams{}, fmt.Errorf("open %s requires sshd-enabled remote environment; run `erun sshd init %s %s` first", ide, selection.Tenant, selection.Environment)
 	}
+	if result.RemoteRepo() && useNativeEditor() {
+		return remoteEditor(result, ide, params)
+	}
 	return params, nil
 }
 

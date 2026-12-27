@@ -11,6 +11,7 @@ import (
 )
 
 type Selection struct {
+	InstallOnly       bool   `json:"-"` // A redeploy must never build the local checkout.
 	Tenant            string `json:"tenant"`
 	Environment       string `json:"environment"`
 	Version           string `json:"version,omitempty"`
@@ -37,6 +38,7 @@ type Selection struct {
 
 func NormalizeSelection(selection Selection) Selection {
 	return Selection{
+		InstallOnly:       selection.InstallOnly,
 		Tenant:            strings.TrimSpace(selection.Tenant),
 		Environment:       strings.TrimSpace(selection.Environment),
 		Version:           strings.TrimSpace(selection.Version),

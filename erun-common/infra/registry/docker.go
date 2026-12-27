@@ -4,10 +4,14 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/docker/cli/cli/config/types"
+	engineregistry "github.com/docker/docker/api/types/registry"
 
 	"github.com/sophium/erun/erun-common/base/core"
 
@@ -22,6 +26,10 @@ import (
 // requested operation with its own streams, cancellation and daemon client.
 var dockerInit sync.Mutex
 
+// Keep SDK logins in memory. Persisting them through the CLI config would
+// invoke a credential helper or write an unencrypted token to disk.
+var desktopLogins = map[string]types.AuthConfig{}
+
 func Docker(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if core.HasBinaryOverride("docker") {
 		return dockerOverride(ctx, args, stdin, stdout, stderr)
@@ -32,6 +40,15 @@ func Docker(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 	if !supportedDockerOperation(args) {
 		return fmt.Errorf("unsupported Docker operation %q", args[0])
 	}
+	return withDocker(ctx, stdin, stdout, stderr, func(cli *command.DockerCli) error {
+		if core.DesktopPolicyEnabled() && args[0] == "login" {
+			return desktopLogin(ctx, cli, args, stdin)
+		}
+		return dispatchDocker(ctx, cli, args, cli.Out(), cli.Err())
+	})
+}
+
+func withDocker(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, run func(*command.DockerCli) error) error {
 	input, stdout, stderr := dockerStreams(stdin, stdout, stderr)
 	cli, err := command.NewDockerCli(command.WithBaseContext(ctx), command.WithInputStream(input), command.WithOutputStream(stdout), command.WithErrorStream(stderr))
 	if err != nil {
@@ -62,7 +79,16 @@ func Docker(ctx context.Context, args []string, stdin io.Reader, stdout, stderr 
 		return fmt.Errorf("cannot resolve Docker endpoint")
 	}
 
-	return dispatchDocker(ctx, cli, args, stdout, stderr)
+	if core.DesktopPolicyEnabled() {
+		// The CLI library otherwise discovers and starts docker-credential-* binaries.
+		cfg := cli.ConfigFile()
+		cfg.CredentialsStore = ""
+		cfg.CredentialHelpers = nil
+		dockerInit.Lock()
+		maps.Copy(cfg.GetAuthConfigs(), desktopLogins)
+		dockerInit.Unlock()
+	}
+	return run(cli)
 }
 
 func supportedDockerOperation(args []string) bool {
@@ -136,4 +162,28 @@ func dispatchDocker(ctx context.Context, cli *command.DockerCli, args []string, 
 	cmd.SetErr(stderr)
 	cmd.SetArgs(args)
 	return cmd.ExecuteContext(ctx)
+}
+
+func desktopLogin(ctx context.Context, cli *command.DockerCli, args []string, in io.Reader) error {
+	if len(args) != 5 || args[2] != "-u" || args[4] != "--password-stdin" || in == nil {
+		return fmt.Errorf("expected a registry, username and password on stdin")
+	}
+	data, err := io.ReadAll(in)
+	if err != nil {
+		return err
+	}
+	auth := types.AuthConfig{Username: args[3], ServerAddress: args[1], Password: strings.TrimSuffix(strings.TrimSuffix(string(data), "\n"), "\r")}
+	result, err := cli.Client().RegistryLogin(ctx, engineregistry.AuthConfig{Username: auth.Username, ServerAddress: auth.ServerAddress, Password: auth.Password})
+	if err != nil {
+		return err
+	}
+	if result.IdentityToken != "" {
+		auth.Password = ""
+		auth.IdentityToken = result.IdentityToken
+	}
+	dockerInit.Lock()
+	desktopLogins[args[1]] = auth
+	dockerInit.Unlock()
+	_, err = fmt.Fprintln(cli.Out(), result.Status)
+	return err
 }

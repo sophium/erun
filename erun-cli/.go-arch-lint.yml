@@ -17,8 +17,6 @@ vendors:
     in: ["github.com/spf13/pflag", "github.com/spf13/pflag/**"]
   golang-org-x-term:
     in: ["golang.org/x/term", "golang.org/x/term/**"]
-  golang-org-x-crypto-ssh:
-    in: ["golang.org/x/crypto/ssh", "golang.org/x/crypto/ssh/**"]
 
 excludeFiles:
   - "^.*/node_modules/.*$"
@@ -124,10 +122,6 @@ components:
     in: "cmd/version"
   internal:
     in: "internal"
-  internal-jetbrainsconfig:
-    in: "internal/jetbrainsconfig"
-  internal-sshknownhosts:
-    in: "internal/sshknownhosts"
   root:
     in: "."
 
@@ -325,9 +319,5 @@ deps:
     anyProjectDeps: true
     canUse:
       - github-com-spf13-cobra
-  internal-sshknownhosts:
-    anyProjectDeps: true
-    canUse:
-      - golang-org-x-crypto-ssh
   root:
     anyProjectDeps: true

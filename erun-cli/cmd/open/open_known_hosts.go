@@ -5,8 +5,8 @@ import (
 
 	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/core"
+	sshknownhosts "github.com/sophium/erun/erun-common/base/sshknownhosts"
 	"github.com/sophium/erun/erun-common/primitive/open/sshconn"
-	sshknownhosts "github.com/sophium/erun/internal/sshknownhosts"
 )
 
 var ensureLocalSSHDKnownHostFunc = ensureLocalSSHDKnownHost

@@ -369,3 +369,46 @@ func runDeleteDeploymentCommand(command helm.CommandSpec, verbosity int, stdout,
 	}
 	return nil
 }
+
+// LibraryDeployer binds the desktop lifetime to both the release and its pod watch.
+func LibraryDeployer(parent context.Context) helmdeploy.HelmChartDeployerFunc {
+	return func(p helmdeploy.HelmDeployParams) error {
+		if err := parent.Err(); err != nil {
+			return err
+		}
+		path, cleanup, err := resolveHelmDeployChartPath(p)
+		if err != nil {
+			return err
+		}
+		if cleanup != nil {
+			defer cleanup()
+		}
+		spec := helmDeployCommandSpec(p, path)
+		out := io.Discard
+		if p.Verbosity >= core.VerbosityDebug && p.Stdout != nil {
+			out = p.Stdout
+		}
+		return runWatchedUpgrade(parent, p, func(ctx context.Context) error { return helm.Upgrade(ctx, spec, out) }, watchReleasePods)
+	}
+}
+
+func runWatchedUpgrade(parent context.Context, p helmdeploy.HelmDeployParams, upgrade func(context.Context) error, watch func(context.Context, podWatchParams) podWatchOutcome) error {
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	done := make(chan podWatchOutcome, 1)
+	go func() {
+		result := watch(ctx, podWatchParams{ReleaseName: p.ReleaseName, Namespace: p.Namespace, KubernetesContext: p.KubernetesContext, StatusOut: p.Stderr})
+		if result.Failure != nil {
+			cancel()
+		}
+		done <- result
+	}()
+	err := upgrade(ctx)
+	cancel()
+	result := <-done
+	var stderr strings.Builder
+	if err != nil {
+		stderr.WriteString(err.Error())
+	}
+	return classifyHelmDeployResult(p, result, err, &helmOutputCapture{stdout: new(bytes.Buffer), stderr: new(bytes.Buffer)}, &stderr)
+}

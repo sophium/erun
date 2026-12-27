@@ -113,7 +113,7 @@ func (s contributeSessions) Spawn(launch contribute.Launch) (int, contribute.Rea
 		Cols:       launch.Cols,
 		Rows:       launch.Rows,
 	}
-	session, err := a.deps.startTerminal(params)
+	session, err := a.startDesktopSession(params)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -132,7 +132,7 @@ func (s contributeSessions) Spawn(launch contribute.Launch) (int, contribute.Rea
 			BlocksIdleStop:         true,
 			ClearIdleBlockOnOutput: true,
 			Respawn: func() (terminal.PTY, error) {
-				return a.deps.startTerminal(terminal.ReconnectParams(params))
+				return a.startDesktopSession(terminal.ReconnectParams(params))
 			},
 			StartedAt: time.Now(),
 			LastCols:  launch.Cols,

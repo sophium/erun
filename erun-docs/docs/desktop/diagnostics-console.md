@@ -4,6 +4,8 @@ title: Diagnostics console
 
 # Diagnostics console
 
+Commands in the trace show the equivalent command line even when the desktop calls a library directly. For example, a Helm upgrade shows its release, chart, namespace and flags. Seeing `helm` here does not mean the desktop started a Helm process. Sensitive arguments stay redacted. Dry runs use the same command formatting.
+
 The panel at the bottom of the terminal area follows whatever you're looking at, so it always has real evidence rather than a blank pane:
 
 - **An environment selected.** The env's persistent trace log: every erun command that ran for it, at full trace detail, timestamped — including commands that finished before you opened the console. Capture is always on; the log is capped and rotated automatically (see [where it lives](/reference/config-locations#trace-log)). For a remote environment the timeline merges two vantage points: the commands you ran from this machine and, while the environment is open, the Agent-driven ones from inside the pod — the in-pod lines are marked `[pod]`.

@@ -4,11 +4,13 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"os"
 	goruntime "runtime"
 	"strings"
 	"time"
 
 	configpkg "github.com/sophium/erun/erun-common/base/config"
+	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/model"
 	"github.com/sophium/erun/erun-common/primitive/open/resolve"
 	"github.com/sophium/erun/erun-ui/internal/uimodel"
@@ -23,6 +25,12 @@ func (s *Service) StartInitSession(selection uimodel.Selection, cols, rows int) 
 // StartDeploySession installs a published version and never builds; with no
 // picked version it redeploys the current one.
 func (s *Service) StartDeploySession(selection uimodel.Selection, cols, rows int) (uimodel.StartSessionResult, error) {
+	if core.DesktopPolicyEnabled() && os.Getenv("ERUN_APP_CLI") == "" {
+		selection.InstallOnly = true
+		if result, ok := s.d.MaybeStartDeployOrchestration(selection, false); ok {
+			return result, nil
+		}
+	}
 	return s.runErunCommandInLocal(selection, cols, rows, s.d.AppendMCPAuthPublicKeyFlag(buildDeployArgs(selection)))
 }
 
@@ -50,6 +58,7 @@ func (s *Service) StartCreateVersionSession(selection uimodel.Selection, cols, r
 	if !result.EnvConfig.BuildsHere() || result.RemoteRepo() {
 		return uimodel.StartSessionResult{}, fmt.Errorf("%s/%s has no local source to build; deploy a published version instead", selection.Tenant, selection.Environment)
 	}
+	selection.Version = ""
 	go func() {
 		_ = s.d.RunDeployOrchestration(s.d.Context(), selection, result, false)
 	}()
@@ -93,6 +102,9 @@ func (s *Service) runErunCommandInLocal(selection uimodel.Selection, cols, rows 
 		return uimodel.StartSessionResult{}, err
 	}
 
+	if core.DesktopPolicyEnabled() && os.Getenv("ERUN_APP_CLI") == "" {
+		return s.startLibraryCommand(selection, cols, rows, args)
+	}
 	local, err := s.ensureLocalSession(selection, 0, cols, rows)
 	if err != nil {
 		return uimodel.StartSessionResult{}, err
@@ -330,4 +342,30 @@ func (s *Service) LogSpawnedCommandToLocal(selection uimodel.Selection, dedupKey
 		SessionID: serial,
 		Data:      base64.StdEncoding.EncodeToString([]byte(line)),
 	})
+}
+
+// Keep an existing Local shell intact when a desktop command needs input.
+func (s *Service) startLibraryCommand(selection uimodel.Selection, cols, rows int, args []string) (uimodel.StartSessionResult, error) {
+	cols, rows = ClampSize(cols, rows)
+	s.mu.Lock()
+	slot := 0
+	for {
+		existing := s.sessions[localSessionKey(selection, slot)]
+		if existing == nil || existing.Closed {
+			break
+		}
+		slot++
+	}
+	pty, err := s.d.StartTerminal(StartParams{CommandSelection: &selection, Args: args, Cols: cols, Rows: rows})
+	if err != nil {
+		s.mu.Unlock()
+		return uimodel.StartSessionResult{}, err
+	}
+	s.nextSerial++
+	managed := &Session{PTY: pty, Selection: selection, Key: localSessionKey(selection, slot), Serial: s.nextSerial, Slot: slot, Kind: KindLocal, StartedAt: time.Now()}
+	s.sessions[managed.Key] = managed
+	s.mu.Unlock()
+	s.RecordActivity(selection)
+	s.SpawnStream(managed)
+	return uimodel.StartSessionResult{SessionID: managed.Serial, Selection: selection, Slot: slot, Kind: string(KindLocal)}, nil
 }

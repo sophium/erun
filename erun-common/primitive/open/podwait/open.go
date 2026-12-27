@@ -1,6 +1,7 @@
 package podwait
 
 import (
+	"context"
 	"io"
 	"os"
 
@@ -15,8 +16,15 @@ import (
 )
 
 func WaitForShellDeployment(req configpkg.ShellLaunchParams) error {
+	return WaitForShellDeploymentContext(context.Background(), req)
+}
+
+func WaitForShellDeploymentContext(ctx context.Context, req configpkg.ShellLaunchParams) error {
 	if execmode.CurrentExecutionMode(kube.KubectlDeploymentWaitExecutionOperation) == execmode.ExecutionModeLibrary {
-		if err := kube.LibraryWaitForDeploymentAvailable(req.KubernetesContext, req.Namespace, runtimetarget.RuntimeReleaseName(req.Tenant), runtimewait.DefaultShellLaunchWaitTimeout); err != nil {
+		if err := kube.LibraryWaitForDeploymentAvailableContext(ctx, req.KubernetesContext, req.Namespace, runtimetarget.RuntimeReleaseName(req.Tenant), runtimewait.DefaultShellLaunchWaitTimeout); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			return EnrichShellDeploymentError(req, err, ReadDiagnostics)
 		}
 		return nil

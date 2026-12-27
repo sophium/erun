@@ -11,6 +11,7 @@ import (
 	"github.com/sophium/erun/erun-common/base/config/containerregistry"
 	"github.com/sophium/erun/erun-common/base/config/execmode"
 	"github.com/sophium/erun/erun-common/base/core"
+	"github.com/sophium/erun/erun-common/base/kubeauth"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -51,7 +52,8 @@ func kubernetesClientConfigLoader(contextName string) clientcmd.ClientConfig {
 	if contextName = strings.TrimSpace(contextName); contextName != "" {
 		overrides.CurrentContext = contextName
 	}
-	return clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules, overrides)
+	loader := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(rules, overrides)
+	return kubeauth.Loader(loader)
 }
 
 // KubernetesClientsetForContext builds a typed clientset from the ambient kubeconfig.

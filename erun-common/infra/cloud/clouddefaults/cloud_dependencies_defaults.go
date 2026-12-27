@@ -135,10 +135,7 @@ func defaultRunAWSConfigureSSO(ctx core.Context, config cloud.AWSProfileConfig) 
 	if err := validateAWSProfileConfig(config); err != nil {
 		return err
 	}
-	settings := []struct {
-		key   string
-		value string
-	}{
+	settings := []profileSetting{
 		{key: "sso_start_url", value: config.SSOStartURL},
 		{key: "sso_region", value: config.SSORegion},
 		{key: "sso_account_id", value: config.AccountID},
@@ -149,7 +146,7 @@ func defaultRunAWSConfigureSSO(ctx core.Context, config cloud.AWSProfileConfig) 
 	for _, setting := range settings {
 		args := []string{"configure", "set", setting.key, setting.value, "--profile", config.Profile}
 		ctx.TraceCommand("", "aws", args...)
-		if ctx.DryRun {
+		if ctx.DryRun || core.DesktopPolicyEnabled() {
 			continue
 		}
 		stdout, _ := cmdcapture.CaptureWriter(ctx.Stdout)
@@ -157,6 +154,9 @@ func defaultRunAWSConfigureSSO(ctx core.Context, config cloud.AWSProfileConfig) 
 		if err := core.RawCommandRunner("", "aws", args, nil, stdout, stderr); err != nil {
 			return fmt.Errorf("aws configure set %s: %s", setting.key, cmdcapture.CommandErrorMessage(err, stderrBuffer.String(), "AWS SSO setup failed"))
 		}
+	}
+	if core.DesktopPolicyEnabled() && !ctx.DryRun {
+		return writeSSOProfile(config.Profile, settings)
 	}
 	return nil
 }
@@ -202,6 +202,9 @@ func defaultRunAWSLogin(ctx core.Context, profile string) error {
 	if ctx.DryRun {
 		return nil
 	}
+	if core.DesktopPolicyEnabled() {
+		return desktopSSOLogin(ctx, profile)
+	}
 	stdout, _ := cmdcapture.CaptureWriter(ctx.Stdout)
 	stderr, stderrBuffer := cmdcapture.CaptureWriter(ctx.Stderr)
 	if err := core.RawCommandRunner("", "aws", args, ctx.Stdin, stdout, stderr); err != nil {
@@ -218,6 +221,9 @@ func defaultRunAWSLogout(ctx core.Context, profile string) error {
 	ctx.TraceCommand("", "aws", args...)
 	if ctx.DryRun {
 		return nil
+	}
+	if core.DesktopPolicyEnabled() {
+		return desktopSSOLogout(ctx.OperationContext(), profile)
 	}
 	stdout, _ := cmdcapture.CaptureWriter(ctx.Stdout)
 	stderr, stderrBuffer := cmdcapture.CaptureWriter(ctx.Stderr)

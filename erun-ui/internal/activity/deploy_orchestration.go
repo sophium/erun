@@ -27,7 +27,7 @@ func (s *Service) RunDeployOrchestration(ctx context.Context, selection uimodel.
 		if s.d.RunNativeDeploy == nil {
 			return errors.New("desktop deploy service unavailable")
 		}
-		local := result.EnvConfig.ResolvedType() == config.EnvironmentTypeLocalAgent
+		local := !selection.InstallOnly && deployNeedsBuildOrchestration(result, selection.Version, force)
 		target := model.DeployTarget{Tenant: selection.Tenant, Environment: selection.Environment, Force: force, VersionOverride: strings.TrimSpace(selection.Version), Components: append([]string(nil), selection.Components...), RepoPath: result.RepoPath}
 		if !local {
 			target.RuntimeImageOverride = s.d.RuntimeImageOverride(selection)
@@ -111,7 +111,8 @@ func (s *Service) MaybeStartDeployOrchestration(selection uimodel.Selection, for
 		Tenant:      selection.Tenant,
 		Environment: selection.Environment,
 	})
-	if err != nil || !deployNeedsBuildOrchestration(result, selection.Version, force) {
+	native := useLibraryDeploy(result)
+	if err != nil || (!native && !deployNeedsBuildOrchestration(result, selection.Version, force)) {
 		return uimodel.StartSessionResult{}, false
 	}
 	go func() {
@@ -257,4 +258,8 @@ func parseBuildResultVersion(stdout string) string {
 		return ""
 	}
 	return strings.TrimSpace(result.Version)
+}
+
+func useLibraryDeploy(result config.OpenResult) bool {
+	return core.DesktopPolicyEnabled() && os.Getenv("ERUN_APP_CLI") == "" && result.EnvConfig.HasPod()
 }

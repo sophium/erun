@@ -58,13 +58,15 @@ type PTY interface {
 }
 
 type StartParams struct {
-	Dir          string
-	Executable   string
-	Args         []string
-	Env          []string
-	Cols         int
-	Rows         int
-	InitialInput []byte
+	EditorLink       bool
+	CommandSelection *uimodel.Selection
+	Dir              string
+	Executable       string
+	Args             []string
+	Env              []string
+	Cols             int
+	Rows             int
+	InitialInput     []byte
 }
 
 // NO_COLOR/FORCE_COLOR defeat the PTY's TERM on presence alone; the Claude Code
@@ -150,6 +152,13 @@ func RunIDECommand(ctx context.Context, params StartParams) (string, error) {
 		return "", err
 	}
 	commandtrace.InDirectory(params.Dir, params.Executable, params.Args...)
+	if params.EditorLink {
+		handled, err := hostopen.IDELink(params.Executable, params.Args)
+		if !handled {
+			return "", fmt.Errorf("no desktop handler for remote editor")
+		}
+		return "", err
+	}
 	if handled, err := hostopen.Editor(params.Executable, params.Args); handled {
 		return "", err
 	}
