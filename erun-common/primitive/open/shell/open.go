@@ -114,6 +114,24 @@ func ExecStreams(ctx context.Context, req configpkg.ShellLaunchParams, stdin io.
 	return nil
 }
 
+func TraceShellPreview(ctx core.Context, shellReq configpkg.ShellLaunchParams) {
+	if preview, err := PreviewShellLaunch(shellReq); err == nil {
+		if len(preview.SeedArgs) > 0 {
+			ctx.TraceCommand("", "kubectl", preview.SeedArgs...)
+			ctx.Trace("open: SSH private key streamed to the runtime pod on stdin (kept off the command line)")
+		}
+		ctx.TraceCommand("", "kubectl", preview.WaitArgs...)
+		execArgs := append([]string{}, preview.ExecArgs...)
+		if len(execArgs) > 0 {
+			execArgs[len(execArgs)-1] = "<bootstrap-script>"
+		}
+		ctx.TraceCommand("", "kubectl", execArgs...)
+		ctx.TraceBlock("bootstrap-script", preview.Script)
+	} else {
+		ctx.Logger.Debug("unable to render remote shell bootstrap trace: " + err.Error())
+	}
+}
+
 func PreviewShellLaunch(req configpkg.ShellLaunchParams) (ShellLaunchPreview, error) {
 	script, err := buildRemoteShellScript(req)
 	if err != nil {

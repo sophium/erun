@@ -273,7 +273,7 @@ func (r *resolvedOpenRunner) run() error {
 		return err
 	}
 
-	r.traceShellPreview(shellReq)
+	shell.TraceShellPreview(r.ctx, shellReq)
 	if r.ctx.DryRun {
 		r.ctx.Trace("open: dry-run complete; would have launched shell")
 		return nil
@@ -421,24 +421,6 @@ func (r *resolvedOpenRunner) emitNoShellSetup() error {
 		promptRunner = nil
 	}
 	return emitLocalShellSetupForOpenResult(r.ctx, r.result, promptRunner, r.ctx.Stdout, r.ctx.Stderr)
-}
-
-func (r *resolvedOpenRunner) traceShellPreview(shellReq config.ShellLaunchParams) {
-	if preview, err := shell.PreviewShellLaunch(shellReq); err == nil {
-		if len(preview.SeedArgs) > 0 {
-			r.ctx.TraceCommand("", "kubectl", preview.SeedArgs...)
-			r.ctx.Trace("open: SSH private key streamed to the runtime pod on stdin (kept off the command line)")
-		}
-		r.ctx.TraceCommand("", "kubectl", preview.WaitArgs...)
-		execArgs := append([]string{}, preview.ExecArgs...)
-		if len(execArgs) > 0 {
-			execArgs[len(execArgs)-1] = "<bootstrap-script>"
-		}
-		r.ctx.TraceCommand("", "kubectl", execArgs...)
-		r.ctx.TraceBlock("bootstrap-script", preview.Script)
-	} else {
-		r.ctx.Logger.Debug("unable to render remote shell bootstrap trace: " + err.Error())
-	}
 }
 
 func (r *resolvedOpenRunner) runShellLoop(shellReq config.ShellLaunchParams) error {

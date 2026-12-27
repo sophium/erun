@@ -11,6 +11,7 @@ import (
 	"github.com/sophium/erun/erun-common/base/config"
 	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/model"
+	"github.com/sophium/erun/erun-common/command/lifecycle/reconnect"
 	"github.com/sophium/erun/erun-common/command/lifecycle/stop"
 	"github.com/sophium/erun/erun-common/infra/cloud/shelllaunch"
 	"github.com/sophium/erun/erun-common/primitive/open/appsession"
@@ -57,27 +58,34 @@ func (a *App) startPodSession(p terminal.StartParams) (terminal.PTY, error) {
 
 func (a *App) runPodTerminal(ctx context.Context, result config.OpenResult, args []string, in io.Reader, out io.Writer) error {
 	trace := core.Context{Parent: ctx, Command: "erun open", Logger: core.NewLoggerWithWriters(core.VerbosityInfo, out, out)}
-	if !slices.Contains(args, "--reconnect") {
-		wake, err := stop.EnsureEnvironmentAwake(trace, stop.WakeEnvironmentParams{Result: result, SaveEnvConfig: a.deps.store.SaveEnvConfig})
-		if err != nil {
-			return err
-		}
-		result.EnvConfig = wake.EnvConfig
+	trace, finish := core.ActivateEnvTrace(trace, result.Tenant, result.Environment)
+	defer finish()
+	result, err := shell.EnsureLocalPortRangePersisted(trace, a.deps.store.SaveEnvConfig, result)
+	if err != nil {
+		return err
 	}
+	wake, err := stop.EnsureEnvironmentAwake(trace, stop.WakeEnvironmentParams{Result: result, SaveEnvConfig: a.deps.store.SaveEnvConfig, Reconnect: slices.Contains(args, "--reconnect")})
+	if err != nil {
+		return err
+	}
+	result.EnvConfig = wake.EnvConfig
 	req := shelllaunch.ShellLaunchParamsFromResult(result)
 	req.AppSession = args[4]
 	req.AI = slices.Contains(args, "--ai")
 	req.Contribute = slices.Contains(args, "--contribute")
-	return a.attachPod(ctx, result, req, in, out)
+	shell.TraceShellPreview(trace, req)
+	return a.attachPod(trace, result, req, in, out)
 }
 
-func (a *App) attachPod(ctx context.Context, result config.OpenResult, req config.ShellLaunchParams, in io.Reader, out io.Writer) error {
+func (a *App) attachPod(trace core.Context, result config.OpenResult, req config.ShellLaunchParams, in io.Reader, out io.Writer) error {
+	ctx := trace.OperationContext()
 	for ctx.Err() == nil {
 		if err := podwait.WaitForShellDeploymentContext(ctx, req); err != nil {
 			return err
 		}
-		if err := reconnectDesktop(ctx, result, nil); err != nil {
-			return err
+		if err := reconnect.PrepareChannels(trace, result); err != nil {
+			// A failed optional forward must not take down a working shell.
+			trace.Trace(err.Error())
 		}
 		err := shell.ExecStreams(ctx, req, in, out, out)
 		switch {
