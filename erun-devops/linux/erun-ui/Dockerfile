@@ -109,10 +109,10 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go -C /src/erun-common run ./cmd/debpkg build \
         --name erun-desktop --version "${ERUN_VERSION}" --version-file /src/erun-devops/VERSION \
         --arch "${TARGETARCH}" --maintainer "${ERUN_DEB_MAINTAINER}" \
-        --section devel --recommends erun --homepage https://github.com/sophium/erun \
+        --section devel --homepage https://github.com/sophium/erun \
         --description "ERun desktop application" \
-        --description-line "The erun-app desktop client for ERun tenants and environments. It runs" \
-        --description-line "the erun CLI, which the erun package provides." \
+        --description-line "The erun-app desktop client for ERun tenants and environments." \
+        --description-line "The optional erun package provides the command-line interface." \
         --cgo --tags desktop,production,webkit2_41 \
         --go-build /src/erun-ui:.:/usr/bin/erun-app:main.buildVersion \
         --shlibdeps /usr/bin/erun-app \
