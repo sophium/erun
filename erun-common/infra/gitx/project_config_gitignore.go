@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"os/exec"
-	"path"
 	"path/filepath"
 	"strings"
 
@@ -88,18 +87,6 @@ func localConfigIgnored(root, rel string) (bool, bool) {
 	return configIndex(repo, root, rel)
 }
 
-// Only two path components are possible. A leading or middle **/ can
-// consume zero directories. A trailing /** requires a descendant.
-func configPatternMatches(pattern, target string) bool {
-	if strings.Contains(pattern, "**/") {
-		if configGlobStar(pattern, target) {
-			return true
-		}
-	}
-	yes, _ := path.Match(pattern, target)
-	return yes
-}
-
 func globalIgnoreFile(root string) (string, bool) {
 	global, ok := localOption(root, "core", "excludesfile")
 	if !ok {
@@ -127,29 +114,6 @@ func globalIgnoreFile(root string) (string, bool) {
 		return "", false
 	}
 	return global, true
-}
-
-func configGlobStar(pattern, target string) bool {
-	// Zero or one consumed directory suffices for this fixed-depth path.
-	parts := strings.Split(pattern, "/")
-	var literal []string
-	for i, v := range parts {
-		if v == "**" && i < len(parts)-1 {
-			continue
-		}
-		literal = append(literal, v)
-	}
-	if yes, _ := path.Match(strings.Join(literal, "/"), target); yes {
-		return true
-	}
-	if parts[0] == "**" && len(literal) == 1 {
-		_, name, hasDir := strings.Cut(target, "/")
-		if hasDir {
-			yes, _ := path.Match(literal[0], name)
-			return yes
-		}
-	}
-	return false
 }
 
 func configExcludes(repo *git.Repository, root, dir, file, rel string, fold bool) (bool, bool) {
@@ -225,14 +189,14 @@ func matchConfigSources(root, dir, file, rel, global string, storage *filesystem
 
 func applyConfigRules(rules []excludeRule, dir, file, rel string, i int, parent, ignored bool) (bool, bool) {
 	for _, r := range rules {
-		if i != 3 && configPatternMatches(r.pattern, dir) {
+		if i != 3 && excludesMatch(r.pattern, dir) {
 			parent = !r.negate
 		}
 		target := file
 		if r.rooted && i != 3 {
 			target = rel
 		}
-		if !r.directory && configPatternMatches(r.pattern, target) {
+		if !r.directory && excludesMatch(r.pattern, target) {
 			ignored = !r.negate
 		}
 	}

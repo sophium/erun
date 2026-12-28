@@ -33,42 +33,33 @@ func readExcludes(rules []excludeRule, source, base string, fold bool) ([]exclud
 	return parseExcludes(rules, data, base, fold)
 }
 
-// Git's ** between slashes matches zero or more whole directories.
+// A ** component can consume zero or more directories. Retry only the
+// latest ** so repeated globstars cannot cause exponential backtracking.
+// A trailing /** must consume at least one path component.
 func excludesMatch(pattern, name string) bool {
-	if strings.HasPrefix(pattern, "**/") {
-		rest := pattern[3:]
-		for {
-			if yes, _ := path.Match(rest, name); yes {
+	var retryPattern, retryName string
+	for name != "" {
+		part, rest, more := strings.Cut(pattern, "/")
+		if part == "**" {
+			if !more {
 				return true
 			}
-			_, tail, more := strings.Cut(name, "/")
-			if !more {
-				return false
-			}
-			name = tail
+			retryPattern, retryName = rest, name
+			pattern = rest
+			continue
 		}
-	}
-	if before, after, ok := strings.Cut(pattern, "/**/"); ok {
-		n := strings.Count(before, "/") + 1
-		parts := strings.SplitN(name, "/", n+1)
-		if len(parts) <= n {
+		component, tail, _ := strings.Cut(name, "/")
+		if yes, _ := path.Match(part, component); yes && more == (tail != "") {
+			pattern, name = rest, tail
+			continue
+		}
+		_, retryName, _ = strings.Cut(retryName, "/")
+		if retryName == "" {
 			return false
 		}
-		yes, _ := path.Match(before, strings.Join(parts[:n], "/"))
-		return yes && excludesMatch("**/"+after, parts[n])
+		pattern, name = retryPattern, retryName
 	}
-	if strings.HasSuffix(pattern, "/**") {
-		before := strings.TrimSuffix(pattern, "/**")
-		n := strings.Count(before, "/") + 1
-		parts := strings.SplitN(name, "/", n+1)
-		if len(parts) <= n {
-			return false
-		}
-		yes, _ := path.Match(before, strings.Join(parts[:n], "/"))
-		return yes
-	}
-	yes, _ := path.Match(pattern, name)
-	return yes
+	return pattern == ""
 }
 
 func asciiPath(s string) bool {
@@ -207,23 +198,25 @@ func (scan *untrackedScan) visit(name string, e os.DirEntry, rules []excludeRule
 }
 
 func ignoredEntry(name string, e os.DirEntry, rules []excludeRule, fold bool) bool {
-	ignored := false
-	for _, r := range rules {
+	leaf := e.Name()
+	if fold {
+		leaf, name = strings.ToLower(leaf), strings.ToLower(name)
+	}
+	// Only the last matching rule determines inclusion.
+	for i := len(rules) - 1; i >= 0; i-- {
+		r := rules[i]
 		if r.directory && !e.IsDir() {
 			continue
 		}
-		target := e.Name()
+		target := leaf
 		if r.rooted {
-			target = strings.TrimPrefix(name, r.base)
-		}
-		if fold {
-			target = strings.ToLower(target)
+			target = name[len(r.base):]
 		}
 		if excludesMatch(r.pattern, target) {
-			ignored = !r.negate
+			return !r.negate
 		}
 	}
-	return ignored
+	return false
 }
 
 func parseExcludes(rules []excludeRule, data []byte, base string, fold bool) ([]excludeRule, bool) {
@@ -232,7 +225,8 @@ func parseExcludes(rules []excludeRule, data []byte, base string, fold bool) ([]
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		if len(line) > 4096 || strings.ContainsAny(line, "\\[\x00?") || strings.Contains(line, "***") {
+		line = strings.ReplaceAll(line, `\ `, " ")
+		if len(line) > 4096 || strings.ContainsAny(line, "\\\x00") || strings.Contains(line, "***") {
 			return nil, false
 		}
 		if fold {
@@ -245,12 +239,20 @@ func parseExcludes(rules []excludeRule, data []byte, base string, fold bool) ([]
 		line = strings.TrimSuffix(strings.TrimPrefix(line, "!"), "/")
 		rule.rooted = strings.Contains(line, "/")
 		rule.pattern = strings.TrimPrefix(line, "/")
-		if strings.Count(rule.pattern, "**") > 1 {
+		// Git spells a negated class [!...] as well as [^...].
+		// Leave unsupported classes to Git instead of silently missing a rule.
+		rule.pattern = strings.ReplaceAll(rule.pattern, "[!", "[^")
+		if !validExcludePattern(rule.pattern) {
 			return nil, false
 		}
 		rules = append(rules, rule)
 	}
 	return rules, true
+}
+
+func validExcludePattern(pattern string) bool {
+	_, err := path.Match(pattern, "")
+	return err == nil && !strings.Contains(pattern, "[[:")
 }
 
 func gitMarker(name string, fold bool) bool {
