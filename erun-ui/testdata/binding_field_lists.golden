@@ -203,6 +203,7 @@ class {branch: string; remote?: string}
 class {branch?: string; commit?: string; shortCommit?: string}
 class {buildId: string; tenantId: string; reviewId?: string; reviewName?: string; environmentId?: string; environmentName?: string; successful: boolean; commitId: string; version: string; profile?: #; createdAt?: string; updatedAt?: string}
 class {canCreate: boolean; restricted?: string; accessRemedy?: #}
+class {checkout: string; from: string; to: string; paths: string[]; included: boolean}
 class {command?: string; roleName?: string}
 class {commentId: string; creatorUserId?: string; creatorUsername?: string; status: string; parentCommentId?: string; commitId: string; filePath: string; line: number; body: string; createdAt?: string}
 class {components: #[]; runtimeChart: #}
@@ -239,6 +240,7 @@ class {id: string; running: boolean; program?: string}
 class {id: string; status: string; title: string; detail: string; fix?: string}
 class {id: string; tenant: string; environment: string}
 class {image: string; kind: string}
+class {includeCheckout?: string; scope?: string; selectedCommit?: string; target?: string}
 class {inviteRequestId: string; issuer: string; subject: string; email?: string; displayName?: string; kind: string; tenantName: string; environmentName?: string; note?: string; status: string; declineReason?: string; mintedInviteToken?: string; createdAt?: string; updatedAt?: string}
 class {issueKey: string; issueRef?: string; issueRefSource?: string; rung: string; job?: #; review?: #}
 class {issueKey: string; items: #[]}
@@ -286,6 +288,7 @@ class {orchestratorId: string}
 class {path: string; oldPath?: string; newPath?: string; status: string; additions: number; deletions: number; binary?: boolean; contentOmitted?: string; hunks?: #[]}
 class {path: string}
 class {plan: string[]; quotaOk: boolean}
+class {previouslyIgnored?: #; workingDirectory?: string; rawDiff: string; summary: #; files?: #[]; tree?: #[]; reviewBase?: #; reviewCommits?: #[]; scope?: string; selectedCommit?: string; includesWorktree?: boolean}
 class {provider: string; alias: string; options: string[]}
 class {provider?: string; useGateway: boolean; model: string; effort: string}
 class {rangeStart: number; rangeEnd: number; mcp: number; api: number; ssh: number; contributeApp: number; mcpStatus: #; apiStatus: #; sshStatus: #; contributeAppStatus: #}
@@ -305,7 +308,6 @@ class {reviewId: string; tenantId: string; authorUserId?: string; authorUsername
 class {revision: number; describe: string; localChange: #}
 class {role: string; shared: string}
 class {runtime: #; unavailable?: string}
-class {scope?: string; selectedCommit?: string; target?: string}
 class {service: string; backendService?: string; targetIP: string; port?: number}
 class {service: string; hostname: string; scheme: string; backendService?: string; tlsReady?: boolean; tlsNotReadyReason?: string}
 class {service: string; namespace: string; port: number; insecure: boolean; label: string}
@@ -371,4 +373,3 @@ class {version: string; commit?: string; date?: string}
 class {version: string; registry?: string}
 class {version?: string; sameAsRuntimeVersion?: boolean}
 class {wildcardName: string}
-class {workingDirectory?: string; rawDiff: string; summary: #; files?: #[]; tree?: #[]; reviewBase?: #; reviewCommits?: #[]; scope?: string; selectedCommit?: string; includesWorktree?: boolean}
