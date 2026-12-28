@@ -52,7 +52,7 @@ func ResolveGitDiff(projectRoot string, runGit gitcmd.GitCommandRunnerFunc) (mod
 	if err := runGit(projectRoot, stdout, stderr, currentScopeGitDiffArgs(gitDiffHeadFound(projectRoot, runGit))...); err != nil {
 		return model.DiffResult{}, fmt.Errorf("git diff: %w%s", err, core.FormatGitCommandStderr(stderr.String()))
 	}
-	omitted, err := appendUntrackedGitDiff(projectRoot, stdout, runGit)
+	omitted, err := appendUntrackedGitDiff(projectRoot, stdout, runGit, nil)
 	if err != nil {
 		return model.DiffResult{}, err
 	}
@@ -99,7 +99,8 @@ func ResolveGitDiffWithOptions(projectRoot string, options model.DiffOptions, ru
 	if err := runGit(projectRoot, stdout, stderr, diffArgs...); err != nil {
 		return model.DiffResult{}, fmt.Errorf("git diff: %w%s", err, core.FormatGitCommandStderr(stderr.String()))
 	}
-	omitted, err := appendUntrackedGitDiff(projectRoot, stdout, runGit)
+	group := newCheckoutGroup(projectRoot, options)
+	omitted, err := appendUntrackedGitDiff(projectRoot, stdout, runGit, group)
 	if err != nil {
 		return model.DiffResult{}, err
 	}
@@ -107,6 +108,7 @@ func ResolveGitDiffWithOptions(projectRoot string, options model.DiffOptions, ru
 	result := ParseGitDiff(stdout.String())
 	markOmittedContent(result.Files, omitted)
 	result.WorkingDirectory = projectRoot
+	result.PreviouslyIgnored = group.summary()
 	result.ReviewBase = base
 	result.ReviewCommits = commits
 	result.Scope = scope

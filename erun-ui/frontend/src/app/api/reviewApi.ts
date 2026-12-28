@@ -5,6 +5,7 @@ import { wailsApi } from './wailsApi';
 import { wailsQueryFn } from './wailsBaseQuery';
 
 export interface UIDiffOptions {
+  includeCheckout?: string;
   scope?: string;
   selectedCommit?: string;
   target?: string;

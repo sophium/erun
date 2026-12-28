@@ -1,16 +1,25 @@
 package model
 
+type PreviouslyIgnored struct {
+	Checkout string   `json:"checkout"`
+	From     string   `json:"from"`
+	To       string   `json:"to"`
+	Paths    []string `json:"paths"`
+	Included bool     `json:"included"`
+}
+
 type DiffResult struct {
-	WorkingDirectory string         `json:"workingDirectory,omitempty"`
-	RawDiff          string         `json:"rawDiff"`
-	Summary          DiffSummary    `json:"summary"`
-	Files            []DiffFile     `json:"files,omitempty"`
-	Tree             []DiffTreeNode `json:"tree,omitempty"`
-	ReviewBase       DiffReviewBase `json:"reviewBase,omitempty"`
-	ReviewCommits    []DiffCommit   `json:"reviewCommits,omitempty"`
-	Scope            string         `json:"scope,omitempty"`
-	SelectedCommit   string         `json:"selectedCommit,omitempty"`
-	IncludesWorktree bool           `json:"includesWorktree,omitempty"`
+	PreviouslyIgnored *PreviouslyIgnored `json:"previouslyIgnored,omitempty"`
+	WorkingDirectory  string             `json:"workingDirectory,omitempty"`
+	RawDiff           string             `json:"rawDiff"`
+	Summary           DiffSummary        `json:"summary"`
+	Files             []DiffFile         `json:"files,omitempty"`
+	Tree              []DiffTreeNode     `json:"tree,omitempty"`
+	ReviewBase        DiffReviewBase     `json:"reviewBase,omitempty"`
+	ReviewCommits     []DiffCommit       `json:"reviewCommits,omitempty"`
+	Scope             string             `json:"scope,omitempty"`
+	SelectedCommit    string             `json:"selectedCommit,omitempty"`
+	IncludesWorktree  bool               `json:"includesWorktree,omitempty"`
 }
 
 type DiffSummary struct {
@@ -74,8 +83,10 @@ type DiffCommit struct {
 }
 
 type DiffOptions struct {
-	Scope          string `json:"scope,omitempty"`
-	SelectedCommit string `json:"selectedCommit,omitempty"`
+	GroupPreviouslyIgnored bool   `json:"-"`
+	IncludeCheckout        string `json:"-"`
+	Scope                  string `json:"scope,omitempty"`
+	SelectedCommit         string `json:"selectedCommit,omitempty"`
 	// Target is "env" (default, the runtime working directory) or "erun" (the contribute-mode clone).
 	Target string `json:"target,omitempty"`
 }
