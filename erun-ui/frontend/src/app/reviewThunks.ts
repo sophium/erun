@@ -153,11 +153,32 @@ async function fetchTargetDiff(
   ).unwrap();
 }
 
+interface ReviewLoadOptions {
+  silent?: boolean;
+  inclusion?: { envKey: string; checkout: string };
+}
+
+function checkoutOptions(
+  target: ReviewTarget,
+  diff: DiffResult | null,
+  inclusion: ReviewLoadOptions['inclusion'],
+): { includeCheckout?: string } {
+  if (target.kind !== 'directory') return {};
+  const previous = diff?.previouslyIgnored;
+  const value =
+    inclusion?.envKey === target.envKey
+      ? inclusion.checkout
+      : previous?.included
+        ? previous.checkout
+        : '';
+  return value ? { includeCheckout: value } : {};
+}
+
 async function loadOneReviewDiff(
   dispatch: Parameters<AppThunk>[0],
   getState: () => ReturnType<typeof import('./store').store.getState>,
   target: ReviewTarget,
-  options: { silent?: boolean },
+  options: ReviewLoadOptions,
 ): Promise<void> {
   const { envKey } = target;
   const slot = getState().review.diffByEnv[envKey] ?? emptyEnvDiffState;
@@ -166,7 +187,9 @@ async function loadOneReviewDiff(
     dispatch(setEnvDiffError({ envKey, error: '', reconnectable: slot.errorReconnectable }));
   }
   // A directory has no environment clone, so it always diffs its own tree.
+  const request = getState().requestCounters.reviewDiff;
   const diffOptions = {
+    ...checkoutOptions(target, slot.diff, options.inclusion),
     scope: slot.scope,
     selectedCommit: slot.commit,
     target:
@@ -176,7 +199,9 @@ async function loadOneReviewDiff(
     // RTK Query's condition() drops a forced refetch while the same query is
     // pending, so a manual refresh mid-tick must wait or it inherits the stale result.
     const diff = await fetchTargetDiff(dispatch, target, diffOptions);
-    applyReviewDiffSuccess(dispatch, getState, envKey, diff);
+    if (request === getState().requestCounters.reviewDiff) {
+      applyReviewDiffSuccess(dispatch, getState, envKey, diff);
+    }
   } catch (error: unknown) {
     applyReviewDiffFailure(dispatch, getState, envKey, error, Boolean(options.silent));
   } finally {
@@ -187,7 +212,7 @@ async function loadOneReviewDiff(
 }
 
 export const loadReviewDiff =
-  (options: { silent?: boolean } = {}): AppThunk<Promise<void>> =>
+  (options: ReviewLoadOptions = {}): AppThunk<Promise<void>> =>
   async (dispatch, getState, extra) => {
     const controller = requireController(extra);
     const targets = reviewTargets(getState());

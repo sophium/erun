@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/sophium/erun/erun-common/base/core"
 	"github.com/sophium/erun/erun-common/base/model"
 	"github.com/sophium/erun/erun-common/base/seam/gitcmd"
+	"github.com/sophium/erun/erun-common/infra/gitx"
 )
 
 // Untracked content costs one git process and the whole file per path, and a
@@ -23,9 +23,33 @@ const (
 	maxUntrackedContentBytes = 8 << 20
 )
 
+type checkoutGroup struct {
+	previous *gitx.PreviousCheckout
+	result   model.PreviouslyIgnored
+}
+
+func newCheckoutGroup(root string, options model.DiffOptions) *checkoutGroup {
+	if !options.GroupPreviouslyIgnored {
+		return nil
+	}
+	previous := gitx.ReadPreviousCheckout(root)
+	if previous == nil {
+		return nil
+	}
+	return &checkoutGroup{previous: previous, result: model.PreviouslyIgnored{From: previous.From, To: previous.To, Checkout: previous.ID, Included: options.IncludeCheckout == previous.ID}}
+}
+
+func (g *checkoutGroup) separate(file string) bool {
+	if g == nil || !g.previous.Matches(file) {
+		return false
+	}
+	g.result.Paths = append(g.result.Paths, file)
+	return !g.result.Included
+}
+
 // appendUntrackedGitDiff returns the untracked paths whose content it left out,
 // each with the reason.
-func appendUntrackedGitDiff(projectRoot string, rawDiff *bytes.Buffer, runGit gitcmd.GitCommandRunnerFunc) (map[string]string, error) {
+func appendUntrackedGitDiff(projectRoot string, rawDiff *bytes.Buffer, runGit gitcmd.GitCommandRunnerFunc, group *checkoutGroup) (map[string]string, error) {
 	untrackedOutput := new(bytes.Buffer)
 	untrackedStderr := new(bytes.Buffer)
 	if err := runGit(projectRoot, untrackedOutput, untrackedStderr, "ls-files", "--others", "--exclude-standard", "-z"); err != nil {
@@ -34,8 +58,7 @@ func appendUntrackedGitDiff(projectRoot string, rawDiff *bytes.Buffer, runGit gi
 	omitted := map[string]string{}
 	budget := untrackedContentBudget{}
 	for _, file := range splitNULTerminated(untrackedOutput.String()) {
-		file = strings.TrimSpace(file)
-		if file == "" {
+		if file == "" || group.separate(file) {
 			continue
 		}
 		if reason := budget.admit(untrackedFileSize(projectRoot, file)); reason != "" {
@@ -92,4 +115,11 @@ func markOmittedContent(files []model.DiffFile, omitted map[string]string) {
 			files[i].ContentOmitted = reason
 		}
 	}
+}
+
+func (g *checkoutGroup) summary() *model.PreviouslyIgnored {
+	if g == nil || len(g.result.Paths) == 0 {
+		return nil
+	}
+	return &g.result
 }

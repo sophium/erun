@@ -62,6 +62,7 @@ func (s *Service) LoadDirectoryDiff(directory string, options uimodel.DiffOption
 		return model.DiffResult{}, fmt.Errorf("load directory diff %s: not a directory", path)
 	}
 	return diff.ResolveGitDiffWithOptions(path, model.DiffOptions{
+		GroupPreviouslyIgnored: true, IncludeCheckout: options.IncludeCheckout,
 		Scope:          strings.TrimSpace(options.Scope),
 		SelectedCommit: strings.TrimSpace(options.SelectedCommit),
 		Target:         diff.DiffTargetEnv,

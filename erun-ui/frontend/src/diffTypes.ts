@@ -1,4 +1,11 @@
 export interface DiffResult {
+  previouslyIgnored?: {
+    checkout: string;
+    from: string;
+    to: string;
+    paths: string[];
+    included: boolean;
+  };
   workingDirectory?: string;
   rawDiff: string;
   summary: DiffSummary;

@@ -187,7 +187,7 @@ func (scan *untrackedScan) visit(name string, e os.DirEntry, rules []excludeRule
 	if tracked[name] {
 		return !e.IsDir()
 	}
-	if ignoredEntry(name, e, rules, scan.fold) {
+	if ignoredPath(name, e.Name(), e.IsDir(), rules, scan.fold) {
 		return true
 	}
 	if e.IsDir() {
@@ -197,15 +197,14 @@ func (scan *untrackedScan) visit(name string, e os.DirEntry, rules []excludeRule
 	return true
 }
 
-func ignoredEntry(name string, e os.DirEntry, rules []excludeRule, fold bool) bool {
-	leaf := e.Name()
+func ignoredPath(name, leaf string, directory bool, rules []excludeRule, fold bool) bool {
 	if fold {
 		leaf, name = strings.ToLower(leaf), strings.ToLower(name)
 	}
 	// Only the last matching rule determines inclusion.
 	for i := len(rules) - 1; i >= 0; i-- {
 		r := rules[i]
-		if r.directory && !e.IsDir() {
+		if r.directory && !directory {
 			continue
 		}
 		target := leaf

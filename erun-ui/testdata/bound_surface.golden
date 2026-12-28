@@ -70,8 +70,8 @@ LoadCloudContextStatuses() ([]S13b441e68c, error)
 LoadCloudProviderStatuses() ([]S19aabe44f5, error)
 LoadClusterRegistry(S9dbe6a2edc) (S95ee0fd6fe, error)
 LoadDeployComponents(S47452a445a) (S4603b9d465, error)
-LoadDiff(S47452a445a, S235cabda24) (Sceded7b77b, error)
-LoadDirectoryDiff(string, S235cabda24) (Sceded7b77b, error)
+LoadDiff(S47452a445a, S44035d5596) (S280b7338e0, error)
+LoadDirectoryDiff(string, S44035d5596) (S280b7338e0, error)
 LoadERunConfig() (S2680327028, error)
 LoadEnvTrace(S47452a445a) (S6f93eab7ef, error)
 LoadEnvironmentConfig(S47452a445a) (S9abd6debf2, error)
@@ -80,7 +80,7 @@ LoadEnvironmentJobs(string, string) ([]Sabe8b14e21, error)
 LoadGatewayCredentialStatus() (S706820ae70, error)
 LoadGatewayModels(string) ([]Sf8382731a5, error)
 LoadGatewayRoutingDrift() ([]S5484b542a0, error)
-LoadHostDiff(S47452a445a, S235cabda24) (Sceded7b77b, error)
+LoadHostDiff(S47452a445a, S44035d5596) (S280b7338e0, error)
 LoadHostGatewayDefaults() (Saf5d24504a, error)
 LoadHostedRegistry() (S99f311250a, error)
 LoadIdleStatus(S47452a445a) (Sbf0c027a0d, error)
@@ -195,11 +195,11 @@ S1ad88e899c = {name: string, path: string, parentPath,omitempty: string, type: s
 S1c55980374 = {service: string, namespace: string, port: int, insecure: bool, label: string}
 S1df8a2c893 = {tenant: string}
 S1fc2c81b9b = {tenant: string, environment: string, action: string}
-S235cabda24 = {scope,omitempty: string, selectedCommit,omitempty: string, target,omitempty: string}
 S252c090f6b = {environments: []Scccce9fa75, orchestrators: []Sd0b4f0b197}
 S256ed43d4e = {tenant: string, environment: string, namespace,omitempty: string, kubernetesContext,omitempty: string, namespaceDeleteError,omitempty: string, cloudContextStopError,omitempty: string}
 S265a79a85b = {name,omitempty: string, port: int}
 S2680327028 = {defaultTenant: string, cloudProviders,omitempty: []S19aabe44f5, cloudContexts,omitempty: []S13b441e68c, openRouter,omitempty: *Sd0f71acdbe, openRouterDefaults,omitempty: *Saf5d24504a}
+S280b7338e0 = {previouslyIgnored,omitempty: *Sd960bc9ec4, workingDirectory,omitempty: string, rawDiff: string, summary: Sb0db297e80, files,omitempty: []Sbd90598a80, tree,omitempty: []S1ad88e899c, reviewBase,omitempty: S32df103215, reviewCommits,omitempty: []Sdef5af16cd, scope,omitempty: string, selectedCommit,omitempty: string, includesWorktree,omitempty: bool}
 S2897b99ae3 = {name: string, idle: bool, reason,omitempty: string, secondsIdleFor,omitempty: int64}
 S297792204a = {cpu: S05f33aceb5, memory: S05f33aceb5, message,omitempty: string, notice,omitempty: string}
 S2be8cbf540 = {available: bool, unavailable,omitempty: string, quotaCores,omitempty: float64, quota,omitempty: string, utilizationPercent,omitempty: float64, utilization,omitempty: string, usageUsec,omitempty: int64}
@@ -215,6 +215,7 @@ S414ef76273 = {service: string, backendService,omitempty: string, targetIP: stri
 S417cfa1576 = {tenant: string, environment: string, available: bool, message,omitempty: string, cpu: S2be8cbf540, memory: Sd4ba9913a5, disk,omitempty: []Sbd42d202e8, warnings,omitempty: []string, excludesBuilds,omitempty: bool, dind,omitempty: *S5bbaf19b29, requests,omitempty: *Scdd7870c0f}
 S42598a99b1 = {results: []S3a36592265}
 S42b02dc1b5 = {name: string, durationSeconds: float64, cgroup,omitempty: *S3fb03327cf}
+S44035d5596 = {includeCheckout,omitempty: string, scope,omitempty: string, selectedCommit,omitempty: string, target,omitempty: string}
 S44a316a17a = {branch: string, remote: string, commit: string}
 S4603b9d465 = {components: []Sc5b7a503e2, runtimeChart: Sa0cb3e3c60}
 S4688f56906 = {userId: string, tenantId: string, username: string}
@@ -327,7 +328,6 @@ Scb3a981584 = {tenant: string, name: string, type: string, contextId,omitempty: 
 Scccce9fa75 = {id: string, tenant: string, environment: string}
 Scd81c7b72d = {name: string, secondsHeld,omitempty: int64, jobId,omitempty: string}
 Scdd7870c0f = {runtime: S088e6b7c93, unavailable,omitempty: string}
-Sceded7b77b = {workingDirectory,omitempty: string, rawDiff: string, summary: Sb0db297e80, files,omitempty: []Sbd90598a80, tree,omitempty: []S1ad88e899c, reviewBase,omitempty: S32df103215, reviewCommits,omitempty: []Sdef5af16cd, scope,omitempty: string, selectedCommit,omitempty: string, includesWorktree,omitempty: bool}
 Sd0461257d8 = {tenants: []Sd82958a870, selected,omitempty: *S47452a445a, message,omitempty: string, build: Sb20a7b2732, versionSuggestions,omitempty: []S9bb2832348, versionSuggestionNotices,omitempty: []Seb28dd8c1d, cloudProviders,omitempty: []S19aabe44f5, configUnreadable,omitempty: bool}
 Sd0b4f0b197 = {id: string, name: string}
 Sd0f71acdbe = {baseUrl,omitempty: string, authTokenRef,omitempty: string, defaultModel,omitempty: string, models,omitempty: []S8e4977ed93}
@@ -337,6 +337,7 @@ Sd32351f053 = {items: []Sf6bcb80816}
 Sd3429f91e9 = {tenant: string, name: string, cloudProviderAlias: string, region: string, instanceType,omitempty: string, diskType,omitempty: string, diskSizeGb,omitempty: int, preview,omitempty: bool}
 Sd4ba9913a5 = {available: bool, unavailable,omitempty: string, unlimited,omitempty: bool, currentBytes,omitempty: int64, current,omitempty: string, peakBytes,omitempty: int64, peak,omitempty: string, limitBytes,omitempty: int64, limit,omitempty: string, percentOfLimit,omitempty: float64, oomKills: int64}
 Sd82958a870 = {name: string, defaultEnvironment,omitempty: string, cloudProviderAliases,omitempty: []string, primaryCloudProviderAlias,omitempty: string, environments: []S9233187f64}
+Sd960bc9ec4 = {checkout: string, from: string, to: string, paths: []string, included: bool}
 Sdadba8f2a7 = {resolvable: bool, reason,omitempty: string}
 Sdb9538124f = {tenant: string, environment: string, healthy: bool, checks: []Sc0249851c8}
 Sdef5af16cd = {hash: string, shortHash: string, subject: string, author: string, date: string}

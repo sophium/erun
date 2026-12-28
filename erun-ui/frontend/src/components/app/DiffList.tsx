@@ -14,6 +14,7 @@ import type { DiffFile, DiffHunk, DiffResult } from '@/types';
 
 import { DiffEnvSectionHeader } from './DiffList.EnvSectionHeader';
 import { DiffLineRow } from './DiffList.LineRow';
+import { PreviouslyIgnored } from './PreviouslyIgnored';
 
 export function DiffList(): React.ReactElement {
   const targets = useAppSelector(selectReviewTargets);
@@ -57,6 +58,15 @@ function DiffEnvSection({
   return (
     <>
       {header}
+      {slot.diff?.previouslyIgnored && !slot.error && (
+        <PreviouslyIgnored
+          key={slot.diff.previouslyIgnored.checkout}
+          group={slot.diff.previouslyIgnored}
+          envKey={target.envKey}
+          loading={slot.loading}
+          filter={diffFilter}
+        />
+      )}
       <DiffEnvSectionBody
         target={target}
         slot={slot}
@@ -467,8 +477,9 @@ export function DiffEmptyState({
   commitCount: number;
 }): React.ReactElement {
   const dispatch = useAppDispatch();
+  const group = useEnvDiffSlot(envKey).diff?.previouslyIgnored;
   if (scope !== 'current' || commitCount === 0) {
-    return <ReviewStatus>No changes</ReviewStatus>;
+    return <ReviewStatus>{group ? 'No other changes in this view' : 'No changes'}</ReviewStatus>;
   }
   return (
     <div
@@ -476,7 +487,7 @@ export function DiffEmptyState({
       className="mx-1.5 my-2 flex flex-col items-start gap-2 rounded-[var(--radius)] border border-border bg-muted/40 px-3 py-2.5 text-[13px] leading-[1.4] text-muted-foreground"
     >
       <span>
-        No local changes —{' '}
+        {group ? 'No other local changes' : 'No local changes'} —{' '}
         {commitCount === 1 ? '1 commit is' : `${String(commitCount)} commits are`} not shown in this
         view.
       </span>
