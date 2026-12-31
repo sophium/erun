@@ -100,7 +100,7 @@ func stubRunnerExe(t testing.TB) string {
 			return
 		}
 		moduleRoot := filepath.Clean(filepath.Join(filepath.Dir(thisFile), "..", ".."))
-		outDir, err := os.MkdirTemp("", "erun-stub-runner")
+		outDir, err := harnessexec.SuiteTempDir("erun-stub-runner")
 		if err != nil {
 			errStubRunner = err
 			return
@@ -381,7 +381,7 @@ var (
 func PodExecBinary(t testing.TB) string {
 	t.Helper()
 	podExecBuildOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "erun-podexec-*")
+		dir, err := harnessexec.SuiteTempDir("erun-podexec-*")
 		if err != nil {
 			errPodExecBuild = fmt.Errorf("mkdir podexec cache: %w", err)
 			return

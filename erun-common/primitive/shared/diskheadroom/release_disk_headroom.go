@@ -90,9 +90,10 @@ type diskHeadroomPruneFunc func(floor uint64, limit time.Duration) error
 // DiskHeadroomPolicy differs per caller: a release refuses when still below the floor,
 // a build only warns.
 type DiskHeadroomPolicy struct {
-	Label  string
-	Refuse bool
-	Limits DiskHeadroomTimeouts
+	CheckImageGC bool
+	Label        string
+	Refuse       bool
+	Limits       DiskHeadroomTimeouts
 }
 
 var ReleaseDiskHeadroomPolicy = DiskHeadroomPolicy{Label: "release", Refuse: true, Limits: DiskHeadroomDefaultTimeouts}
@@ -120,7 +121,7 @@ func EnsureDiskHeadroomWith(ctx core.Context, policy DiskHeadroomPolicy, readFre
 		ctx.Trace(fmt.Sprintf("%s: docker root free disk space is not observable from this process (%s); skipping the headroom check", policy.Label, readErr))
 		return nil
 	}
-	floor := ResolveMinDiskHeadroomBytes(measured.Total)
+	floor := policy.diskFloor(ctx, measured.Total)
 	ctx.Trace(fmt.Sprintf("%s: docker root has %s free of %s (floor %s)", policy.Label, FormatGiB(measured.Free), FormatGiB(measured.Total), FormatGiB(floor)))
 	if measured.Free >= floor {
 		return nil
@@ -354,22 +355,6 @@ func diskHeadroomReadFailure(limit time.Duration, what string, err error) error 
 		return fmt.Errorf("%s could not run: the executable is not on PATH", what)
 	}
 	return fmt.Errorf("%s failed: %w", what, err)
-}
-
-// ResolveMinDiskHeadroomBytes takes the larger of the absolute and proportional floors;
-// the env override replaces both.
-func ResolveMinDiskHeadroomBytes(total uint64) uint64 {
-	if raw := strings.TrimSpace(os.Getenv(ReleaseMinDiskHeadroomEnv)); raw != "" {
-		if value, err := strconv.ParseUint(raw, 10, 64); err == nil {
-			return value
-		}
-	}
-	floor := ReleaseMinDiskHeadroomBytes
-	// Divide first: total*percent can overflow.
-	if proportional := total / 100 * MinDiskHeadroomPercent; proportional > floor {
-		floor = proportional
-	}
-	return floor
 }
 
 // diskHeadroomProbeImage is a pinned image with df, for reading the daemon's root from inside.

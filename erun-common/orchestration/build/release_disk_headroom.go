@@ -5,7 +5,7 @@ import (
 	"github.com/sophium/erun/erun-common/primitive/shared/diskheadroom"
 )
 
-var buildDiskHeadroomPolicy = diskheadroom.DiskHeadroomPolicy{Label: "build", Refuse: false, Limits: diskheadroom.DiskHeadroomDefaultTimeouts}
+var buildDiskHeadroomPolicy = diskheadroom.DiskHeadroomPolicy{Label: "build", CheckImageGC: true, Refuse: false, Limits: diskheadroom.DiskHeadroomDefaultTimeouts}
 
 // EnsureBuildDiskHeadroom is the build preflight; it warns instead of refusing.
 func EnsureBuildDiskHeadroom(ctx core.Context) error {

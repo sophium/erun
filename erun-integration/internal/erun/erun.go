@@ -80,7 +80,7 @@ func buildBinary() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	binDir, err := os.MkdirTemp("", "erun-integration-bin-")
+	binDir, err := harnessexec.SuiteTempDir("erun-integration-bin-")
 	if err != nil {
 		return "", err
 	}
@@ -108,7 +108,7 @@ func buildBinary() (string, error) {
 
 	coverDir = os.Getenv(CoverDirEnv)
 	if coverDir == "" {
-		coverDir, err = os.MkdirTemp("", "erun-integration-cover-")
+		coverDir, err = harnessexec.SuiteTempDir("erun-integration-cover-")
 		if err != nil {
 			return "", err
 		}

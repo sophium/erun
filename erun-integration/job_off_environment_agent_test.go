@@ -131,7 +131,7 @@ func emcpBinaryPath(t *testing.T) string {
 			errEmcpBuild = err
 			return
 		}
-		binDir, err := os.MkdirTemp("", "erun-integration-emcp-bin-")
+		binDir, err := harnessexec.SuiteTempDir("erun-integration-emcp-bin-")
 		if err != nil {
 			errEmcpBuild = err
 			return
