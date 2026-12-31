@@ -145,15 +145,19 @@ func dispatchDocker(ctx context.Context, cli *command.DockerCli, args []string, 
 	if args[0] == "info" {
 		rest := args[1:]
 		// The CLI info command enumerates plugin executables even for this
-		// single server field. Query the engine directly instead.
-		if len(rest) != 2 || rest[0] != "-f" || rest[1] != "{{.DockerRootDir}}" {
+		// single server field. Only expose the two fields needed by disk checks.
+		if len(rest) != 2 || rest[0] != "-f" || (rest[1] != "{{.DockerRootDir}}" && rest[1] != "{{.OperatingSystem}}") {
 			return fmt.Errorf("unsupported Docker info format")
 		}
 		info, err := cli.Client().Info(ctx)
 		if err != nil {
 			return err
 		}
-		_, err = fmt.Fprintln(stdout, info.DockerRootDir)
+		field := info.DockerRootDir
+		if rest[1] == "{{.OperatingSystem}}" {
+			field = info.OperatingSystem
+		}
+		_, err = fmt.Fprintln(stdout, field)
 		return err
 	}
 	cmd := &cobra.Command{Use: "docker", SilenceUsage: true, SilenceErrors: true}

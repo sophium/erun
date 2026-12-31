@@ -98,7 +98,9 @@ if [ "$TARGET_GOOS" = "darwin" ]; then
 
 	rm -rf "$APP_BUNDLE"
 	mkdir -p "$APP_MACOS" "$APP_RESOURCES" "$ICONSET"
-	cp "$TARGET" "$APP_MACOS/erun-app"
+	# APFS clones share blocks until signing changes either executable.
+	# Cross-build hosts and filesystems without cloning still need a copy.
+	cp -c "$TARGET" "$APP_MACOS/erun-app" 2>/dev/null || cp "$TARGET" "$APP_MACOS/erun-app"
 
 	for icon_size in 16 32 128 256 512; do
 		sips -z "$icon_size" "$icon_size" "$ICON_SOURCE" --out "$ICONSET/icon_${icon_size}x${icon_size}.png" >/dev/null

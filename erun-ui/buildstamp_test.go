@@ -67,3 +67,10 @@ func readBuildScript(t *testing.T, path string) string {
 	}
 	return string(body)
 }
+
+func TestDesktopBundleClonesBeforeFallingBackToCopy(t *testing.T) {
+	script := readBuildScript(t, "build.sh")
+	if !strings.Contains(script, `cp -c "$TARGET" "$APP_MACOS/erun-app" 2>/dev/null || cp "$TARGET" "$APP_MACOS/erun-app"`) {
+		t.Fatal("bundle executable needs an independent clone with a portable copy fallback")
+	}
+}

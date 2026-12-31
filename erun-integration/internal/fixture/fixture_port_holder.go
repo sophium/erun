@@ -26,7 +26,7 @@ var (
 func PortSimBinary(t testing.TB) string {
 	t.Helper()
 	portSimBuildOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "erun-portsim-*")
+		dir, err := harnessexec.SuiteTempDir("erun-portsim-*")
 		if err != nil {
 			errPortSimBuild = fmt.Errorf("mkdir portsim cache: %w", err)
 			return
