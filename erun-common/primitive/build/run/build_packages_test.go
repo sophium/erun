@@ -59,15 +59,19 @@ func TestPackageFailureStopsSequentialBuild(t *testing.T) {
 	dir := t.TempDir()
 	builds := []imagebuild.DockerBuildSpec{buildSpecFromDockerfile(t, dir, "base", "scratch")}
 	for _, tc := range []struct {
-		name, from string
-		jobs       int
-		preview    bool
+		name, from        string
+		jobs              int
+		preview, pressure bool
 	}{
-		{"one worker", "scratch", 1, false}, {"preview", "scratch", 2, true}, {"local base", "base", 2, false},
+		{"one worker", "scratch", 1, false, false},
+		{"preview", "scratch", 2, true, false},
+		{"local base", "base", 2, false, false},
+		{"disk pressure", "scratch", 2, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := dependencyContext(io.Discard, io.Discard)
 			ctx.BuildJobs, ctx.DryRun = tc.jobs, tc.preview
+			ctx.SeparatePackageChecks = tc.pressure
 			packages := []model.LinuxPackageSpec{{DockerfilePath: buildSpecFromDockerfile(t, dir, "desktop", tc.from).DockerfilePath}}
 			failure := errors.New("package failed")
 			build := func(imagebuild.DockerBuildSpec, io.Writer, io.Writer) error { t.Error("unexpected image"); return nil }

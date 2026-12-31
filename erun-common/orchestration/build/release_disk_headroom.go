@@ -8,7 +8,9 @@ import (
 var buildDiskHeadroomPolicy = diskheadroom.DiskHeadroomPolicy{Label: "build", CheckImageGC: true, Refuse: false, Limits: diskheadroom.DiskHeadroomDefaultTimeouts}
 
 // EnsureBuildDiskHeadroom is the build preflight; it warns instead of refusing.
-func EnsureBuildDiskHeadroom(ctx core.Context) error {
-	diskheadroom.EnsureBuildCacheRetention(ctx, buildDiskHeadroomPolicy)
-	return diskheadroom.EnsureDiskHeadroomWith(ctx, buildDiskHeadroomPolicy, diskheadroom.DockerRootDiskBytes, diskheadroom.DockerReclaimableBytes, diskheadroom.DockerBuildCacheReclaimable, diskheadroom.RunDiskHeadroomPrune)
+func EnsureBuildDiskHeadroom(ctx *core.Context) error {
+	policy := buildDiskHeadroomPolicy
+	policy.SeparatePackageChecks = func() { ctx.SeparatePackageChecks = true }
+	diskheadroom.EnsureBuildCacheRetention(*ctx, policy)
+	return diskheadroom.EnsureDiskHeadroomWith(*ctx, policy, diskheadroom.DockerRootDiskBytes, diskheadroom.DockerReclaimableBytes, diskheadroom.DockerBuildCacheReclaimable, diskheadroom.RunDiskHeadroomPrune)
 }

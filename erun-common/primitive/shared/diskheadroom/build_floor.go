@@ -44,12 +44,13 @@ func imageGCFloor(total uint64) uint64 {
 	return max(defaultDiskFloor(total), min(total/3, total/100*15+ReleaseMinDiskHeadroomBytes))
 }
 
-func (policy DiskHeadroomPolicy) diskFloor(ctx core.Context, total uint64) uint64 {
+func (policy DiskHeadroomPolicy) diskFloor(ctx core.Context, measured DiskHeadroomMeasurement) uint64 {
+	total := measured.Total
 	if value, ok := diskFloorOverride(); ok {
 		return value
 	}
 	floor := defaultDiskFloor(total)
-	if !policy.CheckImageGC || imageGCFloor(total) == floor {
+	if !policy.CheckImageGC || total == 0 {
 		return floor
 	}
 	const format = "{{.OperatingSystem}}"
@@ -57,6 +58,15 @@ func (policy DiskHeadroomPolicy) diskFloor(ctx core.Context, total uint64) uint6
 	out, err := diskHeadroomOutput(policy.Limits.Read, "docker", "info", "-f", format)
 	if err != nil || !strings.EqualFold(strings.TrimSpace(string(out)), "OrbStack") {
 		return floor
+	}
+	// Concurrent package and image builds consumed over 24 GiB before
+	// export on a 148 GiB daemon. Trade overlap for space when a 32 GiB
+	// working set would cross the threshold. Do not prune extra caches
+	// just to enable parallel execution.
+	parallelFloor := total/100*15 + (32 << 30)
+	if policy.SeparatePackageChecks != nil && measured.Free < parallelFloor {
+		ctx.Trace(fmt.Sprintf("%s: below %s free on OrbStack, package checks cannot overlap image builds", policy.Label, FormatGiB(parallelFloor)))
+		policy.SeparatePackageChecks()
 	}
 	target := imageGCFloor(total)
 	ctx.Trace(fmt.Sprintf("%s: reserving %s on OrbStack for build growth and Kubernetes image garbage collection (assumed threshold 85%%)", policy.Label, FormatGiB(target)))

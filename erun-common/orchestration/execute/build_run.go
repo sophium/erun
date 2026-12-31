@@ -91,7 +91,7 @@ func runResolvedBuildExecution(ctx core.Context, execution dockerspec.BuildExecu
 		}
 	} else {
 		// A release checks headroom itself; builds are what grow the BuildKit cache between releases.
-		if err := buildrun.EnsureBuildDiskHeadroom(ctx); err != nil {
+		if err := buildrun.EnsureBuildDiskHeadroom(&ctx); err != nil {
 			return err
 		}
 		if _, err := buildrun.RunBuildExecutionBuilds(ctx, execution, deploySpecs, runScript, build, push); err != nil {

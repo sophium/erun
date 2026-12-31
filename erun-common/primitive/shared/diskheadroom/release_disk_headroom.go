@@ -91,9 +91,11 @@ type diskHeadroomPruneFunc func(floor uint64, limit time.Duration) error
 // a build only warns.
 type DiskHeadroomPolicy struct {
 	CheckImageGC bool
-	Label        string
-	Refuse       bool
-	Limits       DiskHeadroomTimeouts
+	// SeparatePackageChecks lets a plain build avoid overlapping two large working sets.
+	SeparatePackageChecks func()
+	Label                 string
+	Refuse                bool
+	Limits                DiskHeadroomTimeouts
 }
 
 var ReleaseDiskHeadroomPolicy = DiskHeadroomPolicy{Label: "release", Refuse: true, Limits: DiskHeadroomDefaultTimeouts}
@@ -121,7 +123,7 @@ func EnsureDiskHeadroomWith(ctx core.Context, policy DiskHeadroomPolicy, readFre
 		ctx.Trace(fmt.Sprintf("%s: docker root free disk space is not observable from this process (%s); skipping the headroom check", policy.Label, readErr))
 		return nil
 	}
-	floor := policy.diskFloor(ctx, measured.Total)
+	floor := policy.diskFloor(ctx, measured)
 	ctx.Trace(fmt.Sprintf("%s: docker root has %s free of %s (floor %s)", policy.Label, FormatGiB(measured.Free), FormatGiB(measured.Total), FormatGiB(floor)))
 	if measured.Free >= floor {
 		return nil
