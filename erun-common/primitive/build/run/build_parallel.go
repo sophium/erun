@@ -144,12 +144,16 @@ func runBuildDependencies(ctx core.Context, builds []imagebuild.DockerBuildSpec,
 
 	dispatch := newBuildDispatch(ctx, builds, dependencies, build, jobs)
 	dispatch.run()
-	for i, buildInput := range builds {
-		if dispatch.outcomes[i] != "" {
-			reportDockerBuildTestOutcome(ctx, buildInput, dispatch.outcomes[i])
+	return dispatch.report()
+}
+
+func (d *buildDispatch) report() error {
+	for i, buildInput := range d.builds {
+		if d.outcomes[i] != "" {
+			reportDockerBuildTestOutcome(d.ctx, buildInput, d.outcomes[i])
 		}
 	}
-	return dispatch.firstFailure()
+	return d.firstFailure()
 }
 
 type buildDispatch struct {

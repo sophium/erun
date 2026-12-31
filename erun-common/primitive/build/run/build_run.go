@@ -140,6 +140,10 @@ func describeMissingPlatforms(platforms []string) string {
 // RunDockerBuilds builds every discovered image, independent ones concurrently. Trace lines are
 // emitted in dependency order before anything builds, so only timing varies.
 func RunDockerBuilds(ctx core.Context, builds []imagebuild.DockerBuildSpec, build imagebuild.DockerImageBuilderFunc) error {
+	return runDockerBuilds(ctx, builds, build, resolveBuildJobs(ctx, len(builds)), nil)
+}
+
+func runDockerBuilds(ctx core.Context, builds []imagebuild.DockerBuildSpec, build imagebuild.DockerImageBuilderFunc, jobs int, checks func(core.Context) error) error {
 	ordered := order.MarkLocalBaseImageBuilds(order.OrderedDockerBuildSpecs(builds))
 	dependencies, err := buildDependencies(ordered)
 	if err != nil {
@@ -152,7 +156,7 @@ func RunDockerBuilds(ctx core.Context, builds []imagebuild.DockerBuildSpec, buil
 		return err
 	}
 	defer stopDaemonEndpoint()
-	jobs := resolveBuildJobs(ctx, len(ordered))
+
 	if jobs <= 1 {
 		// Sequential keeps each image's decision lines next to its own build output.
 		for _, buildInput := range ordered {
@@ -168,6 +172,9 @@ func RunDockerBuilds(ctx core.Context, builds []imagebuild.DockerBuildSpec, buil
 	}
 	if ctx.DryRun {
 		return nil
+	}
+	if checks != nil {
+		return newBuildDispatch(ctx, ordered, dependencies, build, jobs).runWithChecks(checks)
 	}
 	return runBuildDependencies(ctx, ordered, dependencies, build, jobs)
 }

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 
 	"github.com/sophium/erun/erun-common/base/model"
 )
@@ -305,4 +306,30 @@ func redactPreviewURLs(redacted []string) {
 
 func scriptPlaceholder(args []string) bool {
 	return len(args) == 1 && (args[0] == "<bootstrap-script>" || args[0] == "<remote-script>")
+}
+
+// WithSerializedOutput protects callers that capture several streams in one buffer.
+func (c Context) WithSerializedOutput() Context {
+	var mu sync.Mutex
+	wrap := func(w io.Writer) io.Writer {
+		if w == nil {
+			return nil
+		}
+		return lockedOutput{&mu, w}
+	}
+	c.Stdout, c.Stderr = wrap(c.Stdout), wrap(c.Stderr)
+	c.Logger = c.Logger.WithWriters(wrap(c.Logger.StdoutWriter()), wrap(c.Logger.StderrWriter()))
+	c.Logger.traceSink = wrap(c.Logger.traceSink)
+	return c
+}
+
+type lockedOutput struct {
+	mu  *sync.Mutex
+	dst io.Writer
+}
+
+func (w lockedOutput) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.dst.Write(p)
 }

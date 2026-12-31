@@ -37,6 +37,12 @@ func RunBuildExecutionBuilds(ctx core.Context, execution dockerspec.BuildExecuti
 		if err := linuxpkgcheck.ExportReleaseLinuxPackages(ctx, *execution.Release); err != nil {
 			return nil, err
 		}
+	} else if len(execution.LinuxPackages) > 0 && len(execution.DockerPushes) == 0 && len(deploySpecs) == 0 {
+		checks := func(c core.Context) error { return linuxpkgcheck.RunLinuxPackageChecks(c, execution.LinuxPackages) }
+		if err := run.RunWithPackageChecks(ctx, execution.DockerBuilds, build, execution.LinuxPackages, checks); err != nil {
+			return nil, err
+		}
+		return pushedTags, pushpkg.PackageComponentCharts(ctx, execution.ComponentCharts)
 	} else if err := linuxpkgcheck.RunLinuxPackageChecks(ctx, execution.LinuxPackages); err != nil {
 		return nil, err
 	}
