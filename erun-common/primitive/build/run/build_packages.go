@@ -12,7 +12,7 @@ import (
 // RunWithPackageChecks shares the plain build's worker budget with the serial package checks.
 func RunWithPackageChecks(ctx core.Context, builds []imagebuild.DockerBuildSpec, build imagebuild.DockerImageBuilderFunc, packages []model.LinuxPackageSpec, checks func(core.Context) error) error {
 	jobs := resolveBuildJobs(ctx, len(builds)+1)
-	if ctx.DryRun || ctx.SeparatePackageChecks || jobs <= 1 || !independentPackageWork(builds, packages) {
+	if ctx.DryRun || jobs <= 1 || !independentPackageWork(builds, packages) {
 		if err := checks(ctx); err != nil {
 			return err
 		}

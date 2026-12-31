@@ -33,8 +33,6 @@ type Context struct {
 	// BuildJobs caps concurrent image builds; zero means resolve it, one is sequential.
 	// It lives here because policy must not leak into the env-agnostic resolvers.
 	BuildJobs int
-	// SeparatePackageChecks keeps package and image working sets apart under disk pressure.
-	SeparatePackageChecks bool
 	// PlatformAlias is the operator's explicit erun cloud alias choice; empty means none.
 	PlatformAlias string
 	Stdin         io.Reader
