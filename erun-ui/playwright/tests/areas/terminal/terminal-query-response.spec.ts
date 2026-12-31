@@ -168,9 +168,7 @@ test.describe('terminal query responses (#347)', () => {
     await extraTab.click();
 
     const invokes = captureInvokes(page);
-    // Replies stay out of the session: its tty would echo step 1's reply at a
-    // time of its own, and echoed bytes landing between step 3's two halves end
-    // that query as an unknown sequence. The request is still captured.
+    // Capture replies without letting the tty echo them into the saved buffer.
     await page.route('**/__erun_invoke', async (route, request) => {
       if (parseInvoke(request)?.method === 'SendSessionInput') {
         await route.fulfill({
@@ -188,17 +186,21 @@ test.describe('terminal query responses (#347)', () => {
     await emitTerminalOutput(page, extraId, CPR_QUERY);
     await expect.poll(() => cprRepliesTo(invokes, extraId).length, withTestBudget()).toBe(1);
 
-    // 2. Switch away and back to replay the buffer. Wait for the store to land
-    //    first: output for an inactive session is buffered and never answered.
+    // 2. RepaintSession is requested after the replay writes have been queued.
+    // Tab selection alone can precede that hand-off.
     await localTab.click();
+    const replayQueued = page.waitForRequest((request) => {
+      const call = parseInvoke(request);
+      return call?.method === 'RepaintSession' && call.args[0] === extraId;
+    });
     await extraTab.click();
     await expect(extraTab).toHaveAttribute('aria-selected', 'true', withTestBudget());
+    await replayQueued;
 
-    // 3. Drain with a plain CSI query split across two events (whole, the output
-    //    filter strips it as an echoed response); xterm parses FIFO, so its
-    //    reply proves every replayed chunk was parsed.
-    await emitTerminalOutput(page, extraId, '\x1b[');
-    await emitTerminalOutput(page, extraId, '6n');
+    // 3. xterm reads the first parameter. An empty second parameter keeps the
+    // display filter from stripping the probe as an echo. Send it in one event:
+    // separate EventsEmit requests can arrive out of order.
+    await emitTerminalOutput(page, extraId, '\x1b[6;n');
     await expect
       .poll(
         () => cprRepliesTo(invokes, extraId).filter((r) => !r.startsWith('\x1b[?')).length,
