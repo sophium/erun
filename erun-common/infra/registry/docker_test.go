@@ -73,3 +73,32 @@ func TestDockerDoctorPrunesOnlyRequestedStore(t *testing.T) {
 		})
 	}
 }
+
+func TestDockerInfoBuildFieldsWithoutDockerBinary(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("API-Version", "1.48")
+		if r.URL.Path == "/_ping" {
+			return
+		}
+		if !strings.HasSuffix(r.URL.Path, "/info") {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"OperatingSystem":"OrbStack","DockerRootDir":"/var/lib/docker"}`)
+	}))
+	defer server.Close()
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("ERUN_DOCKER_BIN", "")
+	t.Setenv("DOCKER_CONTEXT", "")
+	t.Setenv("DOCKER_HOST", "tcp"+strings.TrimPrefix(server.URL, "http"))
+	for field, want := range map[string]string{"{{.OperatingSystem}}": "OrbStack", "{{.DockerRootDir}}": "/var/lib/docker"} {
+		var out strings.Builder
+		if err := Docker(context.Background(), []string{"info", "-f", field}, nil, &out, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		if strings.TrimSpace(out.String()) != want {
+			t.Fatalf("%s returned %q", field, out.String())
+		}
+	}
+}
