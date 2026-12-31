@@ -21,7 +21,7 @@ RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && \
     ln -s /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx && \
     npm install -g yarn@1.22.22
 
-# Below the source copies so the layer stays cached.
+# Before the source copies so the layer stays cached.
 ARG PLAYWRIGHT_VERSION
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
@@ -29,14 +29,26 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 
 WORKDIR /src
 
+ENV YARN_CACHE_FOLDER=/usr/local/share/.cache/yarn \
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+
+# Keep Chromium in the layer so cache-mount eviction cannot remove it.
+COPY erun-ui/playwright/package.json erun-ui/playwright/yarn.lock /src/erun-ui/playwright/
+RUN --mount=type=cache,target=/usr/local/share/.cache/yarn \
+    cd erun-ui/playwright && \
+    yarn install --frozen-lockfile --prefer-offline --network-timeout 600000 && \
+    yarn playwright install chromium
+
 COPY package.json yarn.lock /src/
-# The root workspace lists erun-console; its manifest keeps the frozen lockfile valid.
-COPY erun-console/package.json /src/erun-console/package.json
+COPY erun-console/package.json /src/erun-console/
+COPY erun-kit/package.json /src/erun-kit/
+COPY erun-ui/frontend/package.json /src/erun-ui/frontend/
+RUN --mount=type=cache,target=/usr/local/share/.cache/yarn \
+    yarn install --frozen-lockfile --prefer-offline --network-timeout 600000
+
 COPY erun-kit /src/erun-kit
 COPY erun-common /src/erun-common
 COPY erun-ui /src/erun-ui
-
-ENV YARN_CACHE_FOLDER=/usr/local/share/.cache/yarn
 
 # The bindings generator compiles the package, whose assets embed frontend/dist.
 RUN --mount=type=cache,target=/go/pkg/mod \
@@ -44,7 +56,6 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/usr/local/share/.cache/yarn \
     mkdir -p erun-ui/frontend/dist && \
     go -C erun-ui tool wails generate module && \
-    yarn install --frozen-lockfile --prefer-offline --network-timeout 600000 && \
     yarn --cwd erun-ui/frontend build && \
     go -C erun-ui build -tags "desktop,production,webkit2_41" -o bin/erun-app .
 
@@ -79,13 +90,8 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go build -tags "desktop,production" -ldflags "-H windowsgui" -o /tmp/erun-app-windows-amd64.exe . && \
     rm /tmp/erun-app-windows-amd64.exe
 
-RUN --mount=type=cache,target=/root/.cache/ms-playwright \
-    --mount=type=cache,target=/usr/local/share/.cache/yarn \
-    cd erun-ui/playwright && \
-    yarn install --frozen-lockfile --prefer-offline --network-timeout 600000 && \
-    yarn typecheck && yarn lint && yarn format:check && \
-    yarn playwright install chromium && \
-    yarn test
+RUN cd erun-ui/playwright && \
+    yarn typecheck && yarn lint && yarn format:check && yarn test
 
 # An empty ERUN_VERSION falls back to erun-devops/VERSION.
 FROM test AS package
